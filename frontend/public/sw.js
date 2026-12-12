@@ -1,0 +1,82 @@
+/*
+ * Service worker do Blush: deixa o app abrir sem internet.
+ * - Páginas: busca na rede primeiro e guarda uma cópia; sem rede, usa a cópia.
+ * - Arquivos do build (/_next/static) e ícones: do cache primeiro (o nome já muda a cada versão).
+ * - Dados (Firestore) nunca passam por aqui: o próprio Firebase guarda a cópia no aparelho.
+ */
+const VERSION = 'blush-v1'
+const PAGES = `${VERSION}-pages`
+const ASSETS = `${VERSION}-assets`
+const MAX_ASSETS = 250
+const START_PAGES = ['/dashboard', '/schedule', '/clients', '/cliente', '/financial', '/close-day', '/settings', '/login']
+
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(PAGES)
+      .then(cache => Promise.all(START_PAGES.map(p => cache.add(p).catch(() => undefined))))
+      .then(() => self.skipWaiting()),
+  )
+})
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => !k.startsWith(`${VERSION}-`)).map(k => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  )
+})
+
+async function trim(cache, max) {
+  const keys = await cache.keys()
+  for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i])
+}
+
+/** Rede primeiro; sem rede, a última cópia (ignorando ?id=, ?tab= etc.). */
+async function networkFirst(request, key, fallback) {
+  const cache = await caches.open(PAGES)
+  try {
+    const response = await fetch(request)
+    if (response.ok && response.type === 'basic') cache.put(key, response.clone())
+    return response
+  } catch (err) {
+    const hit = await cache.match(key, { ignoreSearch: true })
+    if (hit) return hit
+    if (fallback) {
+      const page = await cache.match(fallback)
+      if (page) return page
+    }
+    throw err
+  }
+}
+
+async function cacheFirst(request) {
+  const cache = await caches.open(ASSETS)
+  const hit = await cache.match(request)
+  if (hit) return hit
+  const response = await fetch(request)
+  if (response.ok && response.type === 'basic') {
+    cache.put(request, response.clone())
+    trim(cache, MAX_ASSETS)
+  }
+  return response
+}
+
+self.addEventListener('fetch', event => {
+  const { request } = event
+  if (request.method !== 'GET') return
+  const url = new URL(request.url)
+  if (url.origin !== self.location.origin) return // Firebase e Google seguem direto
+
+  if (request.mode === 'navigate') {
+    event.respondWith(networkFirst(request, url.pathname, '/dashboard'))
+    return
+  }
+  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/')) {
+    event.respondWith(cacheFirst(request))
+    return
+  }
+  // Dados das telas para a navegação interna do Next (arquivos .txt)
+  if (url.pathname.endsWith('.txt')) {
+    event.respondWith(networkFirst(request, url.pathname))
+  }
+})

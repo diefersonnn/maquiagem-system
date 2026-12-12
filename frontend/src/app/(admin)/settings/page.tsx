@@ -1,491 +1,266 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Suspense, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import {
-  getServices, createService, updateService, deleteService,
-  getPaymentMethods, createPaymentMethod, deletePaymentMethod,
-  getSettings, updateSetting,
-} from '@/lib/firestore'
-import { auth } from '@/lib/firebase'
-import {
-  updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider
-} from 'firebase/auth'
-import { Service, PaymentMethod } from '@/types'
-import { formatCurrency } from '@/lib/utils'
-import {
-  Settings, Scissors, CreditCard, Shield, Plus, X, Edit2, Trash2,
-  Save, Sun, Moon, User, Calendar, Clock, Cloud
+  ArrowLeft, ChevronRight, Clock, CreditCard, DatabaseBackup, LogOut, MessageCircle, Moon, Plus, Sparkles, UserRound,
+  type LucideIcon,
 } from 'lucide-react'
-import { useToast } from '@/app/providers'
+import type { PaymentMethod, Service } from '@/types'
+import PageHeader from '@/components/layout/PageHeader'
+import { Loading, Switch } from '@/components/ui/bits'
+import BackupPanel from '@/components/settings/BackupPanel'
+import { PaymentMethodSheet, ServiceSheet } from '@/components/settings/CatalogSheets'
+import ProfileForm from '@/components/settings/ProfileForm'
+import TemplateEditor from '@/components/settings/TemplateEditor'
 import { useTheme } from '@/app/providers'
 import { useAuth } from '@/hooks/useAuth'
+import { useRefData } from '@/lib/refdata'
+import { saveSetting } from '@/lib/firestore'
+import { useWrite } from '@/lib/useWrite'
+import { cn, formatCurrency } from '@/lib/utils'
+import { DEFAULT_TEMPLATES, SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
-export default function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<'services' | 'payments' | 'agenda' | 'profile'>('services')
-  const { addToast } = useToast()
-  const { theme, toggleTheme } = useTheme()
-  const { user } = useAuth()
-  const queryClient = useQueryClient()
+type SectionId = 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'perfil' | 'backup' | 'aparencia'
 
-  // ─── Services ──────────────────────────────────────────────────────────────
-  const { data: services = [] } = useQuery<Service[]>({
-    queryKey: ['services'],
-    queryFn: () => getServices() as Promise<Service[]>,
-  })
+const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon }[] = [
+  { id: 'servicos', label: 'Serviços', hint: 'Nomes e preços sugeridos', icon: Sparkles },
+  { id: 'pagamentos', label: 'Formas de pagamento', hint: 'Pix, cartão, dinheiro…', icon: CreditCard },
+  { id: 'agenda', label: 'Agenda', hint: 'Intervalo entre atendimentos', icon: Clock },
+  { id: 'mensagens', label: 'Mensagens prontas', hint: 'Lembrete, chamar de volta e aniversário', icon: MessageCircle },
+  { id: 'perfil', label: 'Perfil e senha', hint: 'Seu nome e a senha de acesso', icon: UserRound },
+  { id: 'backup', label: 'Backup', hint: 'Baixar uma cópia de todos os dados', icon: DatabaseBackup },
+  { id: 'aparencia', label: 'Aparência', hint: 'Modo escuro', icon: Moon },
+]
 
-  const [editService, setEditService] = useState<Service | null>(null)
-  const [newService, setNewService] = useState({ name: '', price: '' })
-  const [showServiceForm, setShowServiceForm] = useState(false)
+const INTERVAL_PRESETS = [0, 30, 45, 60, 90]
 
-  const saveServiceMutation = useMutation({
-    mutationFn: async (data: any) => {
-      if (editService) return updateService(editService.id, data)
-      return createService(data)
-    },
-    onSuccess: () => {
-      addToast('success', editService ? 'Serviço atualizado!' : 'Serviço criado!')
-      queryClient.invalidateQueries({ queryKey: ['services'] })
-      setShowServiceForm(false)
-      setEditService(null)
-      setNewService({ name: '', price: '' })
-    },
-    onError: () => addToast('error', 'Erro ao salvar serviço'),
-  })
+function ListRow({ title, subtitle, right, onClick, muted }: { title: string; subtitle?: string; right?: React.ReactNode; onClick: () => void; muted?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} className="flex items-center gap-3 w-full min-h-[60px] px-4 py-2.5 text-left hover:bg-ink/[.03] active:bg-ink/[.06]">
+      <span className="flex-1 min-w-0">
+        <span className={cn('block font-semibold truncate', muted && 'text-muted')}>{title}</span>
+        {subtitle && <span className="block text-[14px] text-muted truncate">{subtitle}</span>}
+      </span>
+      {right}
+      <ChevronRight size={18} className="text-muted shrink-0" />
+    </button>
+  )
+}
 
-  const deleteServiceMutation = useMutation({
-    mutationFn: (id: string) => deleteService(id),
-    onSuccess: () => {
-      addToast('success', 'Serviço desativado')
-      queryClient.invalidateQueries({ queryKey: ['services'] })
-    },
-  })
+function ServicesSection() {
+  const ref = useRefData()
+  const [editing, setEditing] = useState<Service | 'new' | null>(null)
+  const list = [...ref.activeServices, ...ref.services.filter(s => !s.active)]
+  return (
+    <>
+      <button type="button" className="btn-soft w-full mb-4" onClick={() => setEditing('new')}><Plus size={20} /> Novo serviço</button>
+      {list.length === 0 ? (
+        <p className="card p-5 text-muted">Nenhum serviço ainda.</p>
+      ) : (
+        <div className="card overflow-hidden divide-y divide-line">
+          {list.map(s => (
+            <ListRow
+              key={s.id}
+              title={s.name}
+              subtitle={s.active ? undefined : 'Desativado'}
+              muted={!s.active}
+              right={<span className="font-semibold num">{formatCurrency(s.price)}</span>}
+              onClick={() => setEditing(s)}
+            />
+          ))}
+        </div>
+      )}
+      {editing && <ServiceSheet service={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+    </>
+  )
+}
 
-  // ─── Payment Methods ────────────────────────────────────────────────────────
-  const { data: paymentMethods = [] } = useQuery<PaymentMethod[]>({
-    queryKey: ['payment-methods-all'],
-    queryFn: () => getPaymentMethods() as Promise<PaymentMethod[]>,
-  })
+function PaymentsSection() {
+  const ref = useRefData()
+  const [editing, setEditing] = useState<PaymentMethod | 'new' | null>(null)
+  const list = [...ref.activePaymentMethods, ...ref.paymentMethods.filter(p => !p.active)]
+  return (
+    <>
+      <button type="button" className="btn-soft w-full mb-4" onClick={() => setEditing('new')}><Plus size={20} /> Nova forma de pagamento</button>
+      {list.length === 0 ? (
+        <p className="card p-5 text-muted">Nenhuma forma de pagamento ainda.</p>
+      ) : (
+        <div className="card overflow-hidden divide-y divide-line">
+          {list.map(p => (
+            <ListRow key={p.id} title={p.name} subtitle={p.active ? undefined : 'Desativada'} muted={!p.active} onClick={() => setEditing(p)} />
+          ))}
+        </div>
+      )}
+      {editing && <PaymentMethodSheet method={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+    </>
+  )
+}
 
-  const [newPayment, setNewPayment] = useState('')
-  const [showPaymentForm, setShowPaymentForm] = useState(false)
-
-  const savePaymentMutation = useMutation({
-    mutationFn: (name: string) => createPaymentMethod(name),
-    onSuccess: () => {
-      addToast('success', 'Forma de pagamento adicionada!')
-      queryClient.invalidateQueries({ queryKey: ['payment-methods-all'] })
-      setShowPaymentForm(false)
-      setNewPayment('')
-    },
-    onError: () => addToast('error', 'Erro ao salvar'),
-  })
-
-  const deletePaymentMutation = useMutation({
-    mutationFn: (id: string) => deletePaymentMethod(id),
-    onSuccess: () => {
-      addToast('success', 'Forma de pagamento removida')
-      queryClient.invalidateQueries({ queryKey: ['payment-methods-all'] })
-    },
-  })
-
-  // ─── Agenda Settings ────────────────────────────────────────────────────────
-  const { data: systemSettings, refetch: refetchSettings } = useQuery({
-    queryKey: ['system-settings'],
-    queryFn: () => getSettings(),
-    enabled: activeTab === 'agenda',
-  })
-
-  const [intervalMinutes, setIntervalMinutes] = useState(45)
-
-  useEffect(() => {
-    if (systemSettings?.appointment_interval_minutes) {
-      setIntervalMinutes(parseInt(systemSettings.appointment_interval_minutes.value, 10))
-    }
-  }, [systemSettings])
-
-  const saveIntervalMutation = useMutation({
-    mutationFn: (value: number) => updateSetting('appointment_interval_minutes', String(value)),
-    onSuccess: () => {
-      addToast('success', 'Intervalo atualizado!')
-      refetchSettings()
-    },
-    onError: () => addToast('error', 'Erro ao salvar configuração'),
-  })
-
-  // ─── Profile ────────────────────────────────────────────────────────────────
-  const [profileForm, setProfileForm] = useState({
-    name: user?.name || '',
-    currentPassword: '',
-    newPassword: '',
-  })
-  const [profileLoading, setProfileLoading] = useState(false)
-
-  const handleSaveProfile = async () => {
-    const fbUser = auth.currentUser
-    if (!fbUser) return
-    setProfileLoading(true)
-    try {
-      if (profileForm.name && profileForm.name !== fbUser.displayName) {
-        await updateProfile(fbUser, { displayName: profileForm.name })
-      }
-      if (profileForm.newPassword) {
-        if (!profileForm.currentPassword) {
-          addToast('error', 'Informe a senha atual para alterá-la')
-          setProfileLoading(false)
-          return
-        }
-        const credential = EmailAuthProvider.credential(fbUser.email!, profileForm.currentPassword)
-        await reauthenticateWithCredential(fbUser, credential)
-        await updatePassword(fbUser, profileForm.newPassword)
-      }
-      addToast('success', 'Perfil atualizado!')
-      setProfileForm(f => ({ ...f, currentPassword: '', newPassword: '' }))
-    } catch (err: any) {
-      if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
-        addToast('error', 'Senha atual incorreta')
-      } else {
-        addToast('error', 'Erro ao atualizar perfil')
-      }
-    } finally {
-      setProfileLoading(false)
-    }
-  }
+function AgendaSection() {
+  const ref = useRefData()
+  const { busy, run } = useWrite()
+  const saved = ref.settings.intervalMinutes
+  const [value, setValue] = useState(String(saved))
+  useEffect(() => setValue(String(saved)), [saved])
+  const minutes = Number.parseInt(value, 10)
+  const valid = Number.isFinite(minutes) && minutes >= 0 && minutes <= 480
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-        <Settings size={24} className="text-primary-500" />
-        Configurações
-      </h1>
-
-      {/* Tabs */}
-      <div className="flex gap-2 flex-wrap">
-        {([
-          ['services', Scissors, 'Serviços'],
-          ['payments', CreditCard, 'Pagamentos'],
-          ['agenda', Calendar, 'Agenda'],
-          ['profile', User, 'Perfil'],
-        ] as [typeof activeTab, any, string][]).map(([tab, Icon, label]) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors
-              ${activeTab === tab
-                ? 'bg-primary-600 text-white shadow-sm'
-                : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-100 border border-gray-200 dark:border-gray-700'
-              }`}
-          >
-            <Icon size={15} />
-            {label}
+    <section className="card p-4 sm:p-5 space-y-4">
+      <div>
+        <h3 className="font-semibold text-[17px]">Intervalo mínimo entre atendimentos</h3>
+        <p className="text-[15px] text-muted">
+          Se dois atendimentos ficarem mais perto que isso, o app avisa antes de agendar e não sugere o horário.
+          “Livre” desliga o aviso.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {INTERVAL_PRESETS.map(v => (
+          <button key={v} type="button" className="chip" aria-pressed={minutes === v} onClick={() => setValue(String(v))}>
+            {v === 0 ? 'Livre' : `${v} min`}
           </button>
         ))}
       </div>
+      <div className="flex items-center gap-3">
+        <label htmlFor="interval" className="text-[15px] text-muted">Outro:</label>
+        <input id="interval" type="number" inputMode="numeric" min={0} max={480} step={5} className="input w-28 num text-center" value={value} onChange={e => setValue(e.target.value)} />
+        <span className="text-[15px] text-muted">minutos</span>
+      </div>
+      {!valid && <p className="text-[14px] text-red-600 dark:text-red-400">Use de 0 a 480 minutos.</p>}
+      <button
+        type="button"
+        className="btn-primary w-full"
+        disabled={!valid || minutes === saved || !!busy}
+        onClick={() => run('save', () => saveSetting(SETTING_KEYS.interval, String(minutes)), 'Intervalo salvo')}
+      >
+        {busy ? 'Salvando…' : 'Salvar intervalo'}
+      </button>
+      <p className="text-[14px] text-muted">Em uso agora: {saved === 0 ? 'livre (sem aviso)' : `${saved} minutos`}.</p>
+    </section>
+  )
+}
 
-      {/* Services */}
-      {activeTab === 'services' && (
-        <div className="card p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-gray-900 dark:text-white">Serviços Cadastrados</h2>
-            <button onClick={() => { setEditService(null); setNewService({ name: '', price: '' }); setShowServiceForm(true) }} className="btn-primary text-sm">
-              <Plus size={14} />
-              Novo Serviço
-            </button>
-          </div>
-
-          {showServiceForm && (
-            <div className="p-4 bg-gray-50 dark:bg-gray-800 rounded-xl space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="label">Nome</label>
-                  <input
-                    className="input"
-                    value={editService ? editService.name : newService.name}
-                    onChange={e => editService
-                      ? setEditService(s => s ? { ...s, name: e.target.value } : null)
-                      : setNewService(f => ({ ...f, name: e.target.value }))
-                    }
-                    placeholder="Nome do serviço"
-                  />
-                </div>
-                <div>
-                  <label className="label">Preço (R$)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    className="input"
-                    value={editService ? editService.price : newService.price}
-                    onChange={e => editService
-                      ? setEditService(s => s ? { ...s, price: parseFloat(e.target.value) } : null)
-                      : setNewService(f => ({ ...f, price: e.target.value }))
-                    }
-                    placeholder="0,00"
-                  />
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <button onClick={() => { setShowServiceForm(false); setEditService(null) }} className="btn-secondary text-sm">Cancelar</button>
-                <button
-                  onClick={() => saveServiceMutation.mutate(
-                    editService
-                      ? { name: editService.name, price: editService.price }
-                      : { name: newService.name, price: parseFloat(newService.price) }
-                  )}
-                  className="btn-primary text-sm"
-                >
-                  <Save size={14} />
-                  Salvar
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className="divide-y divide-gray-100 dark:divide-gray-800">
-            {services.map(service => (
-              <div key={service.id} className="flex items-center justify-between py-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-primary-50 dark:bg-primary-900/50 flex items-center justify-center">
-                    <Scissors size={14} className="text-primary-500" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-gray-900 dark:text-white">{service.name}</p>
-                    {!service.active && <span className="text-xs text-red-400">Inativo</span>}
-                  </div>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="text-sm font-bold text-gray-900 dark:text-white">{formatCurrency(service.price)}</span>
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => { setEditService(service); setShowServiceForm(true) }}
-                      className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-600"
-                    >
-                      <Edit2 size={13} />
-                    </button>
-                    <button
-                      onClick={() => { if (confirm('Desativar serviço?')) deleteServiceMutation.mutate(service.id) }}
-                      className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Payment Methods */}
-      {activeTab === 'payments' && (
-        <div className="card p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-gray-900 dark:text-white">Formas de Pagamento</h2>
-            <button onClick={() => setShowPaymentForm(true)} className="btn-primary text-sm">
-              <Plus size={14} />
-              Adicionar
-            </button>
-          </div>
-
-          {showPaymentForm && (
-            <div className="flex gap-2">
-              <input
-                className="input flex-1"
-                value={newPayment}
-                onChange={e => setNewPayment(e.target.value)}
-                placeholder="Nome da forma de pagamento"
-              />
-              <button onClick={() => { setShowPaymentForm(false); setNewPayment('') }} className="btn-secondary">Cancelar</button>
-              <button onClick={() => savePaymentMutation.mutate(newPayment)} className="btn-primary">Salvar</button>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            {paymentMethods.map(pm => (
-              <div key={pm.id} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-xl">
-                <div className="flex items-center gap-3">
-                  <CreditCard size={16} className="text-primary-500" />
-                  <span className="font-medium text-gray-900 dark:text-white">{pm.name}</span>
-                </div>
-                <button
-                  onClick={() => { if (confirm('Remover esta forma de pagamento?')) deletePaymentMutation.mutate(pm.id) }}
-                  className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Agenda settings */}
-      {activeTab === 'agenda' && (
-        <div className="card p-5 space-y-6">
-          <div>
-            <h2 className="font-semibold text-gray-900 dark:text-white">Configurações de Agenda</h2>
-            <p className="text-sm text-gray-400 mt-1">Defina as regras para criação de agendamentos.</p>
-          </div>
-
-          <div className="border border-gray-100 dark:border-gray-800 rounded-xl p-4 space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-lg bg-primary-50 dark:bg-primary-900/40 flex items-center justify-center flex-shrink-0">
-                <Clock size={18} className="text-primary-600" />
-              </div>
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-gray-900 dark:text-white">
-                  Intervalo mínimo entre atendimentos
-                </p>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  Se dois agendamentos ficarem dentro deste intervalo, o sistema alertará sobre conflito.
-                  Configure como <strong>0</strong> para desativar.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 pl-12">
-              <div className="flex items-center gap-3">
-                <input
-                  type="number"
-                  min={0}
-                  max={480}
-                  step={5}
-                  className="input w-24 text-center text-lg font-bold"
-                  value={intervalMinutes}
-                  onChange={e => setIntervalMinutes(parseInt(e.target.value) || 0)}
-                />
-                <span className="text-sm text-gray-500 font-medium">minutos</span>
-              </div>
-              <div className="flex gap-2 flex-wrap">
-                {[0, 30, 45, 60, 90].map(v => (
-                  <button
-                    key={v}
-                    onClick={() => setIntervalMinutes(v)}
-                    className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors
-                      ${intervalMinutes === v
-                        ? 'bg-primary-600 text-white'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200'
-                      }`}
-                  >
-                    {v === 0 ? 'Livre' : `${v}min`}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="pl-12">
-              <button
-                onClick={() => saveIntervalMutation.mutate(intervalMinutes)}
-                disabled={saveIntervalMutation.isPending}
-                className="btn-primary text-sm"
-              >
-                <Save size={14} />
-                {saveIntervalMutation.isPending ? 'Salvando...' : 'Salvar Configuração'}
-              </button>
-            </div>
-
-            {systemSettings?.appointment_interval_minutes && (
-              <p className="pl-12 text-xs text-gray-400">
-                Configuração atual: <strong>{systemSettings.appointment_interval_minutes.value} minutos</strong>
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Profile */}
-      {activeTab === 'profile' && (
-        <div className="space-y-4">
-          <div className="card p-5 space-y-4">
-            <h2 className="font-semibold text-gray-900 dark:text-white">Meu Perfil</h2>
-            <div>
-              <label className="label">Email</label>
-              <input
-                type="email"
-                className="input bg-gray-50 dark:bg-gray-800 cursor-not-allowed"
-                value={auth.currentUser?.email || ''}
-                readOnly
-              />
-              <p className="text-xs text-gray-400 mt-1">O email não pode ser alterado.</p>
-            </div>
-            <div>
-              <label className="label">Nome de exibição</label>
-              <input
-                className="input"
-                value={profileForm.name}
-                onChange={e => setProfileForm(f => ({ ...f, name: e.target.value }))}
-                placeholder="Seu nome"
-              />
-            </div>
-            <div className="border-t border-gray-100 dark:border-gray-800 pt-4">
-              <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">Alterar Senha</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="label">Senha Atual</label>
-                  <input
-                    type="password"
-                    className="input"
-                    value={profileForm.currentPassword}
-                    onChange={e => setProfileForm(f => ({ ...f, currentPassword: e.target.value }))}
-                    placeholder="••••••••"
-                  />
-                </div>
-                <div>
-                  <label className="label">Nova Senha</label>
-                  <input
-                    type="password"
-                    className="input"
-                    value={profileForm.newPassword}
-                    onChange={e => setProfileForm(f => ({ ...f, newPassword: e.target.value }))}
-                    placeholder="••••••••"
-                  />
-                </div>
-              </div>
-            </div>
-            <button
-              onClick={handleSaveProfile}
-              disabled={profileLoading}
-              className="btn-primary"
-            >
-              <Save size={15} />
-              {profileLoading ? 'Salvando...' : 'Salvar Alterações'}
-            </button>
-          </div>
-
-          {/* Theme */}
-          <div className="card p-5">
-            <h2 className="font-semibold text-gray-900 dark:text-white mb-3">Aparência</h2>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Tema</p>
-                <p className="text-xs text-gray-400">Alterne entre modo claro e escuro</p>
-              </div>
-              <button
-                onClick={toggleTheme}
-                className={`w-14 h-7 rounded-full flex items-center transition-all duration-300 px-1
-                  ${theme === 'dark' ? 'bg-primary-600 justify-end' : 'bg-gray-200 justify-start'}`}
-              >
-                <div className="w-5 h-5 rounded-full bg-white shadow-sm flex items-center justify-center">
-                  {theme === 'dark'
-                    ? <Moon size={11} className="text-primary-600" />
-                    : <Sun size={11} className="text-yellow-500" />
-                  }
-                </div>
-              </button>
-            </div>
-          </div>
-
-          {/* Firebase info */}
-          <div className="card p-5">
-            <div className="flex items-center gap-3">
-              <Cloud size={20} className="text-blue-500" />
-              <div>
-                <p className="text-sm font-medium text-gray-900 dark:text-white">Dados na Nuvem</p>
-                <p className="text-xs text-gray-400">Seus dados são gerenciados pelo Firebase com backup automático e segurança em nuvem.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+function MessagesSection() {
+  const ref = useRefData()
+  const nameOnly = TEMPLATE_FIELDS.filter(f => f.key === '{nome}')
+  return (
+    <div className="space-y-4">
+      <p className="text-[15px] text-muted">
+        O botão do WhatsApp abre a conversa com a mensagem já escrita. No Instagram e no Facebook, a mensagem é copiada para você colar.
+      </p>
+      <TemplateEditor
+        title="Lembrete do atendimento"
+        description="Usada em “Lembrar no WhatsApp” e na próxima cliente da tela Hoje."
+        settingKey={SETTING_KEYS.reminder}
+        value={ref.settings.reminderTemplate}
+        fallback={DEFAULT_TEMPLATES.reminder}
+      />
+      <TemplateEditor
+        title="Chamar de volta"
+        description="Para clientes sem visita há 60 dias ou mais."
+        settingKey={SETTING_KEYS.winBack}
+        value={ref.settings.winBackTemplate}
+        fallback={DEFAULT_TEMPLATES.winBack}
+        fields={nameOnly}
+      />
+      <TemplateEditor
+        title="Aniversário"
+        description="Para as aniversariantes do dia e do mês."
+        settingKey={SETTING_KEYS.birthday}
+        value={ref.settings.birthdayTemplate}
+        fallback={DEFAULT_TEMPLATES.birthday}
+        fields={nameOnly}
+      />
     </div>
+  )
+}
+
+function AppearanceSection() {
+  const { theme, toggleTheme } = useTheme()
+  return (
+    <section className="card p-4 sm:p-5">
+      <div className="flex items-center gap-3">
+        <div className="flex-1">
+          <p className="font-semibold">Modo escuro</p>
+          <p className="text-[15px] text-muted">Mais confortável à noite. Fica salvo neste aparelho.</p>
+        </div>
+        <Switch checked={theme === 'dark'} onChange={toggleTheme} label="Modo escuro" />
+      </div>
+    </section>
+  )
+}
+
+function SectionContent({ id }: { id: SectionId }) {
+  switch (id) {
+    case 'servicos': return <ServicesSection />
+    case 'pagamentos': return <PaymentsSection />
+    case 'agenda': return <AgendaSection />
+    case 'mensagens': return <MessagesSection />
+    case 'perfil': return <ProfileForm />
+    case 'backup': return <BackupPanel />
+    case 'aparencia': return <AppearanceSection />
+  }
+}
+
+function Settings() {
+  const params = useSearchParams()
+  const { logout } = useAuth()
+  const [leaving, setLeaving] = useState(false)
+  const raw = params.get('tab')
+  const section = SECTIONS.find(s => s.id === raw)
+
+  if (section) {
+    return (
+      <>
+        <PageHeader
+          before={
+            <Link href="/settings" className="icon-btn -ml-3 mt-1" aria-label="Voltar para Ajustes">
+              <ArrowLeft size={22} />
+            </Link>
+          }
+          eyebrow="Ajustes"
+          title={section.label}
+        />
+        <SectionContent id={section.id} />
+      </>
+    )
+  }
+
+  return (
+    <>
+      <PageHeader title="Ajustes" />
+      <nav className="card overflow-hidden divide-y divide-line" aria-label="Seções de Ajustes">
+        {SECTIONS.map(s => (
+          <Link key={s.id} href={`/settings?tab=${s.id}`} className="flex items-center gap-3 min-h-[64px] px-4 py-2.5 hover:bg-ink/[.03] active:bg-ink/[.06]">
+            <span className="w-10 h-10 rounded-2xl bg-soft text-brand flex items-center justify-center shrink-0">
+              <s.icon size={20} />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block font-semibold">{s.label}</span>
+              <span className="block text-[14px] text-muted truncate">{s.hint}</span>
+            </span>
+            <ChevronRight size={18} className="text-muted shrink-0" />
+          </Link>
+        ))}
+      </nav>
+      <button
+        type="button"
+        className="btn-danger w-full mt-6"
+        disabled={leaving}
+        onClick={async () => { setLeaving(true); await logout() }}
+      >
+        <LogOut size={20} /> {leaving ? 'Saindo…' : 'Sair da conta'}
+      </button>
+    </>
+  )
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Settings />
+    </Suspense>
   )
 }

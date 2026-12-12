@@ -1,850 +1,294 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Suspense, useCallback, useMemo } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
-  getAppointments, createAppointment, updateAppointment, updateAppointmentStatus,
-  deleteAppointment, getClients, getServices, getPaymentMethods, createClient,
-} from '@/lib/firestore'
-import { Appointment, Client, Service, PaymentMethod, AppointmentStatus, STATUS_LABELS, STATUS_COLORS } from '@/types'
-import { formatCurrency, formatDate, formatTime, formatDateTime } from '@/lib/utils'
-import {
-  Calendar, Plus, X, ChevronLeft, ChevronRight, Clock,
-  Check, Ban, AlertCircle, Edit2, Trash2, UserPlus, AlertTriangle
-} from 'lucide-react'
-import { useToast } from '@/app/providers'
-import {
-  format, addMonths, subMonths, startOfMonth, endOfMonth,
-  eachDayOfInterval, isSameDay, isSameMonth, isToday,
-  addWeeks, subWeeks, startOfWeek, endOfWeek
+  addDays, addMonths, addWeeks, endOfMonth, endOfWeek, format, getDay, isSameDay,
+  startOfDay, startOfMonth, startOfWeek,
 } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
+import { CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import type { AppointmentView } from '@/types'
+import PageHeader from '@/components/layout/PageHeader'
+import { EmptyState, ErrorState, Loading, Segmented } from '@/components/ui/bits'
+import AppointmentRow from '@/components/appointments/AppointmentRow'
+import { useAgendaActions } from '@/components/appointments/AgendaActions'
+import { useAppointmentsBetween } from '@/lib/live'
+import { useAppointmentViews, useRefData } from '@/lib/refdata'
+import { useNow } from '@/lib/hooks'
+import { cn, formatCurrency, formatTime } from '@/lib/utils'
+import { atNoon, longDay, monthLabel, parseDateInput, toDateInput } from '@/lib/domain/dates'
+import { expectedTotal } from '@/lib/domain/finance'
+import { dayGaps, heatLevel, loadDots } from '@/lib/domain/slots'
+import { isActive } from '@/lib/domain/status'
+import { capitalize, plural } from '@/lib/domain/text'
 
-type ViewMode = 'month' | 'week' | 'day'
+type View = 'semana' | 'mes'
 
-// ─── Mini formulário de novo cliente ─────────────────────────────────────────
-function InlineClientForm({
-  onCreated,
-  onCancel,
-}: {
-  onCreated: (client: Client) => void
-  onCancel: () => void
-}) {
-  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '' })
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const { addToast } = useToast()
+const WEEK_OPTS = { weekStartsOn: 0 as const }
 
-  const handlePhoneChange = (v: string) => {
-    const digits = v.replace(/\D/g, '')
-    let formatted = digits
-    if (digits.length <= 10) {
-      formatted = digits.replace(/(\d{2})(\d{4})(\d{0,4})/, '($1) $2-$3')
-    } else {
-      formatted = digits.replace(/(\d{2})(\d{5})(\d{0,4})/, '($1) $2-$3')
-    }
-    setForm(f => ({ ...f, phone: formatted.slice(0, 15) }))
+/**
+ * Mapa de calor do mês: uma cor só, do claro (pouco) ao escuro (cheio).
+ * Texto conferido nos dois modos: WCAG ≥ 4,9:1 e APCA ≥ 46 em todos os níveis.
+ */
+const HEAT_STYLE = [
+  'bg-ink/[.04] text-ink',
+  'bg-brand/15 text-ink',
+  'bg-brand/35 text-ink',
+  'bg-brand/55 text-ink',
+  'bg-brand text-onbrand',
+]
+const HEAT_LEGEND = ['0', '1–2', '3–5', '6–9', '10+']
+
+function countByDay(apts: AppointmentView[] | undefined) {
+  const map = new Map<string, number>()
+  for (const a of apts ?? []) {
+    if (!isActive(a.status)) continue
+    const key = toDateInput(a.date)
+    map.set(key, (map.get(key) ?? 0) + 1)
   }
+  return map
+}
 
-  const handlePhoneBlur = async () => {
-    const digits = form.phone.replace(/\D/g, '')
-    if (digits.length < 10) return
-    try {
-      const clients = await getClients(form.phone) as Client[]
-      const found = clients.find(c => c.phone.replace(/\D/g, '') === digits)
-      if (found) {
-        setError(`Já existe um cliente com este celular: ${found.firstName} ${found.lastName}`)
-      } else {
-        setError('')
-      }
-    } catch { /* ignore */ }
-  }
-
-  const handleSubmit = async () => {
-    if (error || !form.firstName || !form.lastName || !form.phone) return
-    setLoading(true)
-    try {
-      const data = await createClient(form) as Client
-      addToast('success', `Cliente ${data.firstName} cadastrado!`)
-      onCreated(data)
-    } catch (err: any) {
-      setError(err.message || 'Erro ao cadastrar cliente')
-    } finally {
-      setLoading(false)
-    }
-  }
-
+function Arrow({ dir, label, onClick }: { dir: 'prev' | 'next'; label: string; onClick: () => void }) {
+  const Icon = dir === 'prev' ? ChevronLeft : ChevronRight
   return (
-    <div className="mt-2 p-3 bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 rounded-xl space-y-3">
-      <p className="text-xs font-semibold text-primary-700 dark:text-primary-400 flex items-center gap-1">
-        <UserPlus size={13} />
-        Novo Cliente
-      </p>
-      <div className="space-y-2">
-        <div className="grid grid-cols-2 gap-2">
-          <input
-            className="input text-sm py-1.5"
-            placeholder="Nome *"
-            value={form.firstName}
-            onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))}
-          />
-          <input
-            className="input text-sm py-1.5"
-            placeholder="Sobrenome *"
-            value={form.lastName}
-            onChange={e => setForm(f => ({ ...f, lastName: e.target.value }))}
-          />
-        </div>
-        <input
-          className={`input text-sm py-1.5 ${error ? 'border-red-400 focus:ring-red-400' : ''}`}
-          placeholder="Celular * (11) 99999-9999"
-          value={form.phone}
-          onChange={e => handlePhoneChange(e.target.value)}
-          onBlur={handlePhoneBlur}
-        />
-        {error && (
-          <p className="text-xs text-red-500 flex items-center gap-1">
-            <AlertCircle size={11} /> {error}
-          </p>
-        )}
-        <div className="flex gap-2">
-          <button type="button" onClick={onCancel} className="btn-secondary text-xs py-1 px-3 flex-1">
-            Cancelar
-          </button>
-          <button
-            type="button"
-            disabled={loading || !!error || !form.firstName || !form.lastName || !form.phone}
-            onClick={handleSubmit}
-            className="btn-primary text-xs py-1 px-3 flex-1"
-          >
-            {loading ? 'Cadastrando...' : 'Cadastrar'}
-          </button>
-        </div>
-      </div>
-    </div>
+    <button type="button" className="icon-btn" onClick={onClick} aria-label={label}>
+      <Icon size={22} />
+    </button>
   )
 }
 
-// ─── Alerta de conflito ───────────────────────────────────────────────────────
-function ConflictAlert({
-  conflict,
-  intervalMinutes,
-  onForce,
-  onCancel,
-}: {
-  conflict: any
-  intervalMinutes: number
-  onForce: () => void
-  onCancel: () => void
-}) {
-  return (
-    <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center flex-shrink-0">
-            <AlertTriangle size={20} className="text-orange-500" />
-          </div>
-          <div>
-            <h3 className="font-semibold text-gray-900 dark:text-white">Conflito de Horário</h3>
-            <p className="text-sm text-gray-500 mt-1">
-              Já existe um agendamento dentro do intervalo mínimo de <strong>{intervalMinutes} min</strong>:
-            </p>
-          </div>
-        </div>
+function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: Date, view?: View) => void }) {
+  const ref = useRefData()
+  const { showAppointment, newAppointment } = useAgendaActions()
+  const weekStart = startOfWeek(selected, WEEK_OPTS)
+  const weekEnd = endOfWeek(selected, WEEK_OPTS)
+  const query = useAppointmentsBetween(weekStart, weekEnd)
+  const week = useAppointmentViews(query.data)
+  const counts = useMemo(() => countByDay(week), [week])
+  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
 
-        <div className="bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-xl p-3">
-          <p className="text-sm font-semibold text-orange-800 dark:text-orange-300">
-            {conflict.date ? formatDateTime(conflict.date) : ''}
-          </p>
-          {conflict.client && (
-            <p className="text-sm text-orange-700 dark:text-orange-400 mt-0.5">
-              {conflict.client?.firstName} {conflict.client?.lastName}
-            </p>
-          )}
-        </div>
+  const dayList = useMemo(() => (week ?? []).filter(a => isSameDay(a.date, selected)), [week, selected])
+  const active = dayList.filter(a => isActive(a.status))
+  const expected = expectedTotal(dayList)
 
-        <p className="text-sm text-gray-500">Deseja agendar mesmo assim?</p>
-
-        <div className="flex gap-3">
-          <button onClick={onCancel} className="btn-secondary flex-1">Cancelar</button>
-          <button onClick={onForce} className="btn-primary flex-1 bg-orange-500 hover:bg-orange-600">
-            Agendar mesmo assim
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ─── Modal de Agendamento ─────────────────────────────────────────────────────
-function AppointmentModal({
-  appointment,
-  selectedDate,
-  onClose,
-  onSuccess,
-}: {
-  appointment?: Appointment | null
-  selectedDate?: Date
-  onClose: () => void
-  onSuccess: () => void
-}) {
-  const { addToast } = useToast()
-  const [loading, setLoading] = useState(false)
-  const [showNewClient, setShowNewClient] = useState(false)
-  const [conflict, setConflict] = useState<{ appointment: any; intervalMinutes: number } | null>(null)
-  const queryClient = useQueryClient()
-
-  const { data: clients = [], refetch: refetchClients } = useQuery<Client[]>({
-    queryKey: ['clients'],
-    queryFn: () => getClients() as Promise<Client[]>,
-  })
-
-  const { data: services = [] } = useQuery<Service[]>({
-    queryKey: ['services'],
-    queryFn: () => getServices() as Promise<Service[]>,
-  })
-
-  const { data: paymentMethods = [] } = useQuery<PaymentMethod[]>({
-    queryKey: ['payment-methods'],
-    queryFn: () => getPaymentMethods() as Promise<PaymentMethod[]>,
-  })
-
-  const defaultDate = selectedDate || new Date()
-  const [form, setForm] = useState({
-    clientId: appointment?.clientId || '',
-    serviceId: appointment?.serviceId || '',
-    paymentMethodId: appointment?.paymentMethodId || '',
-    date: appointment ? format(new Date(appointment.date), 'yyyy-MM-dd') : format(defaultDate, 'yyyy-MM-dd'),
-    time: appointment ? format(new Date(appointment.date), 'HH:mm') : '09:00',
-    value: appointment?.value?.toString() || '',
-    notes: appointment?.notes || '',
-    status: appointment?.status || 'SCHEDULED',
-  })
-
-  const selectedService = services.find(s => s.id === form.serviceId)
-  useEffect(() => {
-    if (selectedService && !appointment) {
-      setForm(f => ({ ...f, value: selectedService.price.toString() }))
-    }
-  }, [form.serviceId, selectedService, appointment])
-
-  const doSave = async (force = false) => {
-    setLoading(true)
-    try {
-      const dateTime = new Date(`${form.date}T${form.time}:00`)
-      const payload = {
-        clientId: form.clientId,
-        serviceId: form.serviceId,
-        paymentMethodId: form.paymentMethodId || null,
-        date: dateTime.toISOString(),
-        value: parseFloat(form.value),
-        notes: form.notes || null,
-        status: form.status,
-      }
-
-      if (appointment) {
-        await updateAppointment(appointment.id, payload, force)
-      } else {
-        await createAppointment(payload, force)
-      }
-
-      addToast('success', appointment ? 'Agendamento atualizado!' : 'Agendamento criado!')
-      queryClient.invalidateQueries({ queryKey: ['appointments'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-      onSuccess()
-      onClose()
-    } catch (err: any) {
-      if (err.code === 'SCHEDULE_CONFLICT') {
-        const apt = err.conflictingAppointment || {}
-        if (apt.date?.toDate) apt.date = apt.date.toDate().toISOString()
-        setConflict({ appointment: apt, intervalMinutes: err.intervalMinutes })
-        return
-      }
-      addToast('error', err.message || 'Erro ao salvar')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!form.clientId || !form.serviceId) {
-      addToast('error', 'Selecione o cliente e o serviço')
-      return
-    }
-    await doSave(false)
-  }
-
-  const handleClientCreated = (client: Client) => {
-    refetchClients()
-    setForm(f => ({ ...f, clientId: client.id }))
-    setShowNewClient(false)
-  }
+  // Horários livres entre atendimentos, só daqui para frente
+  const rows = useMemo(() => {
+    const gaps = dayGaps(dayList, ref.settings.intervalMinutes).filter(g => g.start.getTime() >= now.getTime())
+    const items: ({ kind: 'apt'; at: number; apt: AppointmentView } | { kind: 'gap'; at: number; start: Date; minutes: number })[] = [
+      ...dayList.map(apt => ({ kind: 'apt' as const, at: apt.date.getTime(), apt })),
+      ...gaps.map(g => ({ kind: 'gap' as const, at: g.start.getTime(), start: g.start, minutes: g.minutes })),
+    ]
+    return items.sort((a, b) => a.at - b.at)
+  }, [dayList, ref.settings.intervalMinutes, now])
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-        <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-          <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-800 sticky top-0 bg-white dark:bg-gray-900 z-10">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-              {appointment ? 'Editar Agendamento' : 'Novo Agendamento'}
-            </h2>
-            <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800">
-              <X size={18} />
-            </button>
-          </div>
-
-          <form onSubmit={handleSubmit} className="p-6 space-y-4">
-            {/* Cliente */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="label mb-0">Cliente *</label>
-                {!showNewClient && (
-                  <button
-                    type="button"
-                    onClick={() => setShowNewClient(true)}
-                    className="text-xs text-primary-600 hover:text-primary-700 flex items-center gap-1 font-medium"
-                  >
-                    <UserPlus size={12} />
-                    Cadastrar novo
-                  </button>
-                )}
-              </div>
-              <select
-                className="select"
-                value={form.clientId}
-                onChange={e => setForm(f => ({ ...f, clientId: e.target.value }))}
-                required
-              >
-                <option value="">Selecione o cliente...</option>
-                {clients.map(c => (
-                  <option key={c.id} value={c.id}>
-                    {c.firstName} {c.lastName} — {c.phone}
-                  </option>
-                ))}
-              </select>
-              {showNewClient && (
-                <InlineClientForm
-                  onCreated={handleClientCreated}
-                  onCancel={() => setShowNewClient(false)}
-                />
-              )}
-            </div>
-
-            {/* Serviço */}
-            <div>
-              <label className="label">Serviço *</label>
-              <select
-                className="select"
-                value={form.serviceId}
-                onChange={e => setForm(f => ({ ...f, serviceId: e.target.value }))}
-                required
-              >
-                <option value="">Selecione o serviço...</option>
-                {services.filter(s => s.active).map(s => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} — {formatCurrency(s.price)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Data + Hora */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="label">Data *</label>
-                <input
-                  type="date"
-                  className="input"
-                  value={form.date}
-                  onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
-                  required
-                />
-              </div>
-              <div>
-                <label className="label">Horário *</label>
-                <input
-                  type="time"
-                  className="input"
-                  value={form.time}
-                  onChange={e => setForm(f => ({ ...f, time: e.target.value }))}
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Valor + Pagamento */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="label">Valor (R$)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  className="input"
-                  value={form.value}
-                  onChange={e => setForm(f => ({ ...f, value: e.target.value }))}
-                  placeholder="0,00"
-                />
-              </div>
-              <div>
-                <label className="label">Pagamento</label>
-                <select
-                  className="select"
-                  value={form.paymentMethodId}
-                  onChange={e => setForm(f => ({ ...f, paymentMethodId: e.target.value }))}
-                >
-                  <option value="">A definir</option>
-                  {paymentMethods.map(pm => (
-                    <option key={pm.id} value={pm.id}>{pm.name}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Status (apenas edição) */}
-            {appointment && (
-              <div>
-                <label className="label">Status</label>
-                <select
-                  className="select"
-                  value={form.status}
-                  onChange={e => setForm(f => ({ ...f, status: e.target.value as AppointmentStatus }))}
-                >
-                  {Object.entries(STATUS_LABELS)
-                    .filter(([value]) => !['CONFIRMED', 'COMPLETED'].includes(value))
-                    .map(([value, label]) => (
-                      <option key={value} value={value}>{label}</option>
-                    ))}
-                </select>
-              </div>
-            )}
-
-            {/* Observações */}
-            <div>
-              <label className="label">Observações</label>
-              <textarea
-                className="input resize-none"
-                rows={2}
-                value={form.notes}
-                onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-                placeholder="Alguma observação especial..."
-              />
-            </div>
-
-            <div className="flex gap-3 pt-2">
-              <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
-              <button type="submit" disabled={loading} className="btn-primary flex-1">
-                {loading ? 'Salvando...' : appointment ? 'Atualizar' : 'Agendar'}
-              </button>
-            </div>
-          </form>
-        </div>
+      <div className="flex items-center justify-between -mx-2 mb-1">
+        <Arrow dir="prev" label="Semana anterior" onClick={() => go(addWeeks(selected, -1))} />
+        <span className="text-[15px] font-semibold text-muted">
+          {format(weekStart, 'd MMM', { locale: ptBR })} – {format(weekEnd, 'd MMM', { locale: ptBR })}
+        </span>
+        <Arrow dir="next" label="Próxima semana" onClick={() => go(addWeeks(selected, 1))} />
       </div>
 
-      {/* Modal de conflito */}
-      {conflict && (
-        <ConflictAlert
-          conflict={conflict.appointment}
-          intervalMinutes={conflict.intervalMinutes}
-          onForce={() => { setConflict(null); doSave(true) }}
-          onCancel={() => setConflict(null)}
-        />
+      <div className="grid grid-cols-7 gap-1 card p-1.5" role="group" aria-label="Dias da semana">
+        {days.map(d => {
+          const count = counts.get(toDateInput(d)) ?? 0
+          const isSel = isSameDay(d, selected)
+          const isToday = isSameDay(d, now)
+          return (
+            <button
+              key={d.getTime()}
+              type="button"
+              onClick={() => go(d)}
+              aria-pressed={isSel}
+              aria-label={`${longDay(d)}: ${plural(count, 'atendimento', 'atendimentos')}`}
+              className={cn(
+                'flex flex-col items-center justify-center gap-0.5 min-h-[72px] rounded-2xl transition-colors',
+                isSel ? 'bg-brand text-onbrand' : isToday ? 'text-brand bg-soft' : 'hover:bg-ink/5',
+              )}
+            >
+              <span className={cn('text-[13px] font-semibold uppercase', !isSel && 'text-muted', isToday && !isSel && 'text-brand')}>
+                {format(d, 'EEEEE', { locale: ptBR })}
+              </span>
+              <span className="text-[18px] font-bold num leading-tight">{format(d, 'd')}</span>
+              <span className="flex gap-0.5 h-1.5" aria-hidden>
+                {Array.from({ length: loadDots(count) }, (_, i) => (
+                  <span key={i} className={cn('w-1.5 h-1.5 rounded-full', isSel ? 'bg-onbrand' : 'bg-brand')} />
+                ))}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="flex items-end justify-between gap-3 mt-6 mb-2.5">
+        <div>
+          <h2 className="font-display text-[22px] font-semibold leading-tight">{capitalize(longDay(selected))}</h2>
+          <p className="text-[15px] text-muted">
+            {plural(active.length, 'atendimento', 'atendimentos')}{expected > 0 && ` · ${formatCurrency(expected)}`}
+          </p>
+        </div>
+        {!isSameDay(selected, now) && (
+          <button type="button" className="btn-ghost text-brand px-3" onClick={() => go(now)}>Hoje</button>
+        )}
+      </div>
+
+      {query.error ? (
+        <ErrorState />
+      ) : week === undefined ? (
+        <Loading className="py-10" />
+      ) : dayList.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon={CalendarPlus}
+            title="Dia livre"
+            text="Nenhum atendimento neste dia."
+            action={<button type="button" className="btn-primary" onClick={() => newAppointment({ date: atNoon(selected) })}><Plus size={20} /> Agendar neste dia</button>}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="card overflow-hidden divide-y divide-line">
+            {rows.map(row => row.kind === 'apt' ? (
+              <AppointmentRow key={row.apt.id} apt={row.apt} now={now} onOpen={() => showAppointment(row.apt.id)} />
+            ) : (
+              <div key={`gap-${row.at}`} className="flex items-center gap-3 px-4 py-2 min-h-[60px] bg-soft/40">
+                <span className="w-[60px] shrink-0 font-display text-[19px] font-semibold num text-muted">{formatTime(row.start)}</span>
+                <span className="flex-1 text-[15px] text-muted">Livre · {row.minutes} min</span>
+                <button type="button" className="btn-soft min-h-12 px-4" onClick={() => newAppointment({ date: row.start, withTime: true })}>
+                  <Plus size={18} /> Encaixar
+                </button>
+              </div>
+            ))}
+          </div>
+          <button type="button" className="btn-ghost text-brand mt-2 -ml-3" onClick={() => newAppointment({ date: atNoon(selected) })}>
+            <Plus size={20} /> Agendar neste dia
+          </button>
+        </>
       )}
     </>
   )
 }
 
-// ─── Página principal ─────────────────────────────────────────────────────────
-export default function SchedulePage() {
-  const [viewMode, setViewMode] = useState<ViewMode>('month')
-  const [currentDate, setCurrentDate] = useState(new Date())
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null)
-  const [showModal, setShowModal] = useState(false)
-  const [editAppointment, setEditAppointment] = useState<Appointment | null>(null)
-  const [showDetail, setShowDetail] = useState<Appointment | null>(null)
-  const { addToast } = useToast()
-  const queryClient = useQueryClient()
+function MonthView({ selected, now, go }: { selected: Date; now: Date; go: (day: Date, view?: View) => void }) {
+  const monthStart = startOfMonth(selected)
+  const monthEnd = endOfMonth(selected)
+  const query = useAppointmentsBetween(monthStart, monthEnd)
+  const month = useAppointmentViews(query.data)
+  const counts = useMemo(() => countByDay(month), [month])
+  const total = month?.filter(a => isActive(a.status)).length ?? 0
+  const expected = expectedTotal(month ?? [])
 
-  const getDateRange = () => {
-    if (viewMode === 'month') {
-      return {
-        start: startOfMonth(currentDate),
-        end: endOfMonth(currentDate),
-      }
-    }
-    if (viewMode === 'week') {
-      return {
-        start: startOfWeek(currentDate, { locale: ptBR }),
-        end: endOfWeek(currentDate, { locale: ptBR }),
-      }
-    }
-    const d = new Date(currentDate); d.setHours(0, 0, 0, 0)
-    const e = new Date(currentDate); e.setHours(23, 59, 59)
-    return { start: d, end: e }
-  }
+  const lead = getDay(monthStart) // domingo = 0
+  const days = Array.from({ length: monthEnd.getDate() }, (_, i) => addDays(monthStart, i))
+  const weekdayLetters = Array.from({ length: 7 }, (_, i) => format(addDays(startOfWeek(now, WEEK_OPTS), i), 'EEEEE', { locale: ptBR }))
 
-  const range = getDateRange()
-
-  const { data: appointments = [], isLoading } = useQuery<Appointment[]>({
-    queryKey: ['appointments', range.start.toISOString(), range.end.toISOString()],
-    queryFn: () => getAppointments(range.start, range.end) as Promise<Appointment[]>,
-  })
-
-  const updateStatusMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) =>
-      updateAppointmentStatus(id, status),
-    onSuccess: () => {
-      addToast('success', 'Status atualizado!')
-      queryClient.invalidateQueries({ queryKey: ['appointments'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-      setShowDetail(null)
-    },
-    onError: () => addToast('error', 'Erro ao atualizar status'),
-  })
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteAppointment(id),
-    onSuccess: () => {
-      addToast('success', 'Agendamento removido')
-      queryClient.invalidateQueries({ queryKey: ['appointments'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-      queryClient.invalidateQueries({ queryKey: ['financial'] })
-      setShowDetail(null)
-    },
-    onError: () => addToast('error', 'Erro ao remover'),
-  })
-
-  const navigate = (dir: 1 | -1) => {
-    if (viewMode === 'month') setCurrentDate(d => dir === 1 ? addMonths(d, 1) : subMonths(d, 1))
-    else if (viewMode === 'week') setCurrentDate(d => dir === 1 ? addWeeks(d, 1) : subWeeks(d, 1))
-    else setCurrentDate(d => { const n = new Date(d); n.setDate(d.getDate() + dir); return n })
-  }
-
-  const getAppointmentsForDay = (day: Date) =>
-    appointments.filter(apt => isSameDay(new Date(apt.date), day))
-
-  const monthDays = eachDayOfInterval({
-    start: startOfWeek(startOfMonth(currentDate), { locale: ptBR }),
-    end: endOfWeek(endOfMonth(currentDate), { locale: ptBR }),
-  })
-
-  const weekDays = eachDayOfInterval({
-    start: startOfWeek(currentDate, { locale: ptBR }),
-    end: endOfWeek(currentDate, { locale: ptBR }),
-  })
-
-  const statusActionButtons = [
-    { status: 'CANCELLED', label: 'Cancelar', color: 'bg-red-50 text-red-700 hover:bg-red-100', icon: Ban },
-    { status: 'NO_SHOW', label: 'Não Compareceu', color: 'bg-gray-50 text-gray-700 hover:bg-gray-100', icon: AlertCircle },
-  ]
-
-  const aptStatusClass = (status: AppointmentStatus) => {
-    if (status === 'COMPLETED') return 'bg-purple-100 text-purple-700'
-    if (status === 'CONFIRMED') return 'bg-green-100 text-green-700'
-    if (status === 'SCHEDULED') return 'bg-blue-100 text-blue-700'
-    if (status === 'CANCELLED') return 'bg-red-100 text-red-600 line-through opacity-60'
-    return 'bg-gray-100 text-gray-500'
-  }
+  if (query.error) return <ErrorState />
 
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-          <Calendar size={24} className="text-primary-500" />
-          Agenda
-        </h1>
-        <button
-          onClick={() => { setEditAppointment(null); setSelectedDate(selectedDate || new Date()); setShowModal(true) }}
-          className="btn-primary"
-        >
-          <Plus size={16} />
-          Novo Agendamento
-        </button>
+    <>
+      <div className="flex items-center justify-between -mx-2 mb-1">
+        <Arrow dir="prev" label="Mês anterior" onClick={() => go(addMonths(selected, -1), 'mes')} />
+        <span className="text-[15px] font-semibold text-muted">
+          {month === undefined ? 'Carregando…' : `${plural(total, 'atendimento', 'atendimentos')} · ${formatCurrency(expected)}`}
+        </span>
+        <Arrow dir="next" label="Próximo mês" onClick={() => go(addMonths(selected, 1), 'mes')} />
       </div>
 
-      {/* Calendar Controls */}
-      <div className="card p-4 flex items-center justify-between flex-wrap gap-3">
-        <div className="flex rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700">
-          {(['day', 'week', 'month'] as ViewMode[]).map(mode => (
-            <button
-              key={mode}
-              onClick={() => setViewMode(mode)}
-              className={`px-4 py-1.5 text-sm font-medium transition-colors ${
-                viewMode === mode
-                  ? 'bg-primary-600 text-white'
-                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50'
-              }`}
-            >
-              {mode === 'day' ? 'Dia' : mode === 'week' ? 'Semana' : 'Mês'}
-            </button>
+      <div className={cn('card p-2 transition-opacity', month === undefined && 'opacity-60')}>
+        <div className="grid grid-cols-7 gap-1 mb-1" aria-hidden>
+          {weekdayLetters.map((l, i) => <span key={i} className="text-center text-[13px] font-semibold uppercase text-muted py-1">{l}</span>)}
+        </div>
+        <div className="grid grid-cols-7 gap-1">
+          {Array.from({ length: lead }, (_, i) => <span key={`lead-${i}`} />)}
+          {days.map(d => {
+            const count = counts.get(toDateInput(d)) ?? 0
+            const level = heatLevel(count)
+            const isToday = isSameDay(d, now)
+            const label = `${longDay(d)}: ${plural(count, 'atendimento', 'atendimentos')}`
+            return (
+              <button
+                key={d.getTime()}
+                type="button"
+                onClick={() => go(d, 'semana')}
+                aria-label={label}
+                title={label}
+                className={cn(
+                  'h-12 rounded-xl flex items-center justify-center text-[17px] font-bold num transition hover:ring-2 hover:ring-brand/40',
+                  HEAT_STYLE[level],
+                  isToday && 'ring-2 ring-ink',
+                )}
+              >
+                {format(d, 'd')}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex items-center justify-end gap-1.5 mt-3 px-1 text-[13px] text-muted" aria-label="Legenda: atendimentos por dia">
+          <span className="mr-1">Atendimentos por dia</span>
+          {HEAT_LEGEND.map((l, i) => (
+            <span key={l} className="flex flex-col items-center gap-0.5">
+              <span className={cn('w-6 h-4 rounded', HEAT_STYLE[i])} aria-hidden />
+              <span className="num">{l}</span>
+            </span>
           ))}
         </div>
-
-        <div className="flex items-center gap-3">
-          <button onClick={() => navigate(-1)} className="btn-secondary p-2"><ChevronLeft size={16} /></button>
-          <h2 className="text-base font-semibold text-gray-900 dark:text-white min-w-[160px] text-center capitalize">
-            {viewMode === 'month' && format(currentDate, 'MMMM yyyy', { locale: ptBR })}
-            {viewMode === 'week' && `${format(weekDays[0], 'dd/MM')} - ${format(weekDays[6], 'dd/MM/yyyy')}`}
-            {viewMode === 'day' && format(currentDate, "EEEE, dd 'de' MMMM", { locale: ptBR })}
-          </h2>
-          <button onClick={() => navigate(1)} className="btn-secondary p-2"><ChevronRight size={16} /></button>
-          <button onClick={() => setCurrentDate(new Date())} className="btn-secondary text-sm px-3 py-1.5">Hoje</button>
-        </div>
       </div>
+      <p className="text-[14px] text-muted mt-3">Toque num dia para ver os atendimentos.</p>
+    </>
+  )
+}
 
-      {/* Calendar Views */}
-      {isLoading ? (
-        <div className="card flex items-center justify-center py-16">
-          <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
-        </div>
-      ) : (
-        <>
-          {/* Month */}
-          {viewMode === 'month' && (
-            <div className="card overflow-hidden">
-              <div className="grid grid-cols-7 border-b border-gray-100 dark:border-gray-800">
-                {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map(d => (
-                  <div key={d} className="py-2 text-center text-xs font-semibold text-gray-400 uppercase">{d}</div>
-                ))}
-              </div>
-              <div className="grid grid-cols-7">
-                {monthDays.map((day, idx) => {
-                  const dayApts = getAppointmentsForDay(day)
-                  const isCurrentMonth = isSameMonth(day, currentDate)
-                  const selected = selectedDate && isSameDay(day, selectedDate)
-                  return (
-                    <div
-                      key={idx}
-                      onClick={() => { setSelectedDate(day); if (dayApts.length === 0) { setShowModal(true) } }}
-                      className={`min-h-[80px] p-1.5 border-b border-r border-gray-50 dark:border-gray-800 cursor-pointer transition-colors
-                        ${isCurrentMonth ? 'bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800/50' : 'bg-gray-50/50 dark:bg-gray-900/50'}
-                        ${selected ? 'ring-2 ring-inset ring-primary-400' : ''}
-                      `}
-                    >
-                      <div className={`w-7 h-7 flex items-center justify-center rounded-full text-sm mb-1 font-medium
-                        ${isToday(day) ? 'bg-primary-600 text-white' : isCurrentMonth ? 'text-gray-700 dark:text-gray-300' : 'text-gray-300 dark:text-gray-600'}
-                      `}>
-                        {format(day, 'd')}
-                      </div>
-                      <div className="space-y-0.5">
-                        {dayApts.slice(0, 2).map(apt => (
-                          <div
-                            key={apt.id}
-                            onClick={e => { e.stopPropagation(); setShowDetail(apt) }}
-                            className={`text-xs rounded px-1 py-0.5 truncate cursor-pointer font-medium ${aptStatusClass(apt.status)}`}
-                          >
-                            {formatTime(apt.date)} {apt.client?.firstName}
-                          </div>
-                        ))}
-                        {dayApts.length > 2 && (
-                          <div className="text-xs text-gray-400 pl-1">+{dayApts.length - 2} mais</div>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
+function SchedulePage() {
+  const params = useSearchParams()
+  const router = useRouter()
+  const pathname = usePathname()
+  const now = useNow()
 
-          {/* Week */}
-          {viewMode === 'week' && (
-            <div className="card overflow-hidden">
-              <div className="grid grid-cols-7 border-b border-gray-100 dark:border-gray-800">
-                {weekDays.map((day, i) => (
-                  <div
-                    key={i}
-                    className={`py-3 px-2 text-center border-r border-gray-100 dark:border-gray-800 last:border-r-0 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50
-                      ${isToday(day) ? 'bg-primary-50 dark:bg-primary-900/20' : ''}
-                    `}
-                    onClick={() => { setSelectedDate(day); setShowModal(true) }}
-                  >
-                    <p className="text-xs text-gray-400 capitalize">{format(day, 'EEE', { locale: ptBR })}</p>
-                    <p className={`text-lg font-bold mt-0.5 ${isToday(day) ? 'text-primary-600' : 'text-gray-900 dark:text-white'}`}>
-                      {format(day, 'd')}
-                    </p>
-                    <div className="mt-2 space-y-1">
-                      {getAppointmentsForDay(day).map(apt => (
-                        <div
-                          key={apt.id}
-                          onClick={e => { e.stopPropagation(); setShowDetail(apt) }}
-                          className={`text-xs rounded px-1 py-1 text-left cursor-pointer ${STATUS_COLORS[apt.status]}`}
-                        >
-                          <p className="font-medium">{formatTime(apt.date)}</p>
-                          <p className="truncate">{apt.client?.firstName}</p>
-                          <p className="truncate text-gray-400">{apt.service?.name}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+  const view: View = params.get('ver') === 'mes' ? 'mes' : 'semana'
+  const dayParam = params.get('dia') ?? ''
+  const todayKey = toDateInput(now)
+  const selected = useMemo(
+    () => startOfDay(parseDateInput(dayParam) ?? parseDateInput(todayKey) ?? new Date()),
+    [dayParam, todayKey],
+  )
 
-          {/* Day */}
-          {viewMode === 'day' && (
-            <div className="card p-5">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold text-gray-900 dark:text-white capitalize">
-                  {format(currentDate, "EEEE, dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
-                </h3>
-                <span className="badge bg-primary-50 text-primary-700">
-                  {getAppointmentsForDay(currentDate).length} agendamentos
-                </span>
-              </div>
-              {getAppointmentsForDay(currentDate).length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 gap-3">
-                  <Calendar size={36} className="text-gray-300" />
-                  <p className="text-gray-400">Nenhum agendamento neste dia</p>
-                  <button onClick={() => { setSelectedDate(currentDate); setShowModal(true) }} className="btn-primary text-sm">
-                    Criar Agendamento
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {getAppointmentsForDay(currentDate)
-                    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-                    .map(apt => (
-                      <div
-                        key={apt.id}
-                        className="flex items-center gap-4 p-4 bg-gray-50 dark:bg-gray-800 rounded-xl cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700/70 transition-colors"
-                        onClick={() => setShowDetail(apt)}
-                      >
-                        <div className="text-center min-w-[56px]">
-                          <p className="text-lg font-bold text-primary-600">{formatTime(apt.date)}</p>
-                        </div>
-                        <div className="flex-1">
-                          <p className="font-semibold text-gray-900 dark:text-white">
-                            {apt.client?.firstName} {apt.client?.lastName}
-                          </p>
-                          <p className="text-sm text-gray-500">{apt.service?.name}</p>
-                          {apt.notes && <p className="text-xs text-gray-400 mt-0.5 italic">{apt.notes}</p>}
-                        </div>
-                        <div className="text-right">
-                          <p className="font-bold text-gray-900 dark:text-white">{formatCurrency(apt.value)}</p>
-                          <span className={`badge text-xs ${STATUS_COLORS[apt.status]}`}>
-                            {STATUS_LABELS[apt.status]}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                </div>
-              )}
-            </div>
-          )}
-        </>
-      )}
+  const go = useCallback((day: Date, nextView: View = view) => {
+    const qs = new URLSearchParams()
+    if (!isSameDay(day, new Date())) qs.set('dia', toDateInput(day))
+    if (nextView === 'mes') qs.set('ver', 'mes')
+    const s = qs.toString()
+    router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false })
+  }, [router, pathname, view])
 
-      {/* Detail Modal */}
-      {showDetail && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl w-full max-w-sm">
-            <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
-              <h3 className="font-semibold text-gray-900 dark:text-white">Detalhes do Agendamento</h3>
-              <button onClick={() => setShowDetail(null)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="p-5 space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-400 to-rose-400 flex items-center justify-center text-white font-bold">
-                  {showDetail.client?.firstName?.charAt(0)}
-                </div>
-                <div>
-                  <p className="font-semibold text-gray-900 dark:text-white">
-                    {showDetail.client?.firstName} {showDetail.client?.lastName}
-                  </p>
-                  <p className="text-sm text-gray-400">{showDetail.client?.phone}</p>
-                </div>
-              </div>
+  return (
+    <>
+      <PageHeader
+        eyebrow={selected.getFullYear() !== now.getFullYear() ? String(selected.getFullYear()) : undefined}
+        title={monthLabel(selected, now).replace(/ de \d{4}$/, '')}
+      />
+      <Segmented<View>
+        label="Visualização da agenda"
+        value={view}
+        onChange={v => go(selected, v)}
+        options={[{ value: 'semana', label: 'Semana' }, { value: 'mes', label: 'Mês' }]}
+        className="mb-4"
+      />
+      {view === 'semana'
+        ? <WeekView selected={selected} now={now} go={go} />
+        : <MonthView selected={selected} now={now} go={go} />}
+    </>
+  )
+}
 
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Serviço</span>
-                  <span className="font-medium text-gray-900 dark:text-white">{showDetail.service?.name}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Data/Hora</span>
-                  <span className="font-medium text-gray-900 dark:text-white">{formatDateTime(showDetail.date)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Valor</span>
-                  <span className="font-bold text-primary-600">{formatCurrency(showDetail.value)}</span>
-                </div>
-                {showDetail.paymentMethod && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">Pagamento</span>
-                    <span className="font-medium text-gray-900 dark:text-white">{showDetail.paymentMethod.name}</span>
-                  </div>
-                )}
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-400">Status</span>
-                  <span className={`badge text-xs ${STATUS_COLORS[showDetail.status]}`}>
-                    {STATUS_LABELS[showDetail.status]}
-                  </span>
-                </div>
-                {showDetail.notes && (
-                  <div className="pt-1">
-                    <span className="text-gray-400 block">Obs:</span>
-                    <p className="text-gray-600 dark:text-gray-300 italic">{showDetail.notes}</p>
-                  </div>
-                )}
-              </div>
-
-              <div className="pt-2 space-y-2">
-                <p className="text-xs font-semibold text-gray-400 uppercase">Ações Rápidas</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {statusActionButtons
-                    .filter(b => b.status !== showDetail.status)
-                    .map(b => (
-                      <button
-                        key={b.status}
-                        onClick={() => updateStatusMutation.mutate({ id: showDetail.id, status: b.status })}
-                        className={`text-xs px-3 py-2 rounded-lg font-medium flex items-center gap-1 justify-center ${b.color}`}
-                      >
-                        <b.icon size={13} />
-                        {b.label}
-                      </button>
-                    ))
-                  }
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-1">
-                <button
-                  onClick={() => { setEditAppointment(showDetail); setShowDetail(null); setShowModal(true) }}
-                  className="btn-secondary flex-1 text-sm py-2"
-                >
-                  <Edit2 size={14} />
-                  Editar
-                </button>
-                <button
-                  onClick={() => { if (confirm('Remover este agendamento?')) deleteMutation.mutate(showDetail.id) }}
-                  className="btn-danger flex-1 text-sm py-2"
-                >
-                  <Trash2 size={14} />
-                  Excluir
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Create/Edit Modal */}
-      {showModal && (
-        <AppointmentModal
-          appointment={editAppointment}
-          selectedDate={selectedDate || undefined}
-          onClose={() => { setShowModal(false); setEditAppointment(null) }}
-          onSuccess={() => {
-            queryClient.invalidateQueries({ queryKey: ['appointments'] })
-            queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-          }}
-        />
-      )}
-    </div>
+export default function SchedulePageWrapper() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <SchedulePage />
+    </Suspense>
   )
 }

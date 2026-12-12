@@ -1,114 +1,119 @@
 'use client'
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useState, createContext, useContext, useEffect } from 'react'
-import { CheckCircle2, XCircle, AlertTriangle, Info, X } from 'lucide-react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react'
+import { errorMessage, onLateWriteError } from '@/lib/firestore'
 
-// Theme Context
 type Theme = 'light' | 'dark'
+
 interface ThemeContextType {
   theme: Theme
   toggleTheme: () => void
 }
 
-const ThemeContext = createContext<ThemeContextType>({
-  theme: 'light',
-  toggleTheme: () => {},
-})
+const ThemeContext = createContext<ThemeContextType>({ theme: 'light', toggleTheme: () => {} })
 
 export function useTheme() {
   return useContext(ThemeContext)
 }
 
-// Toast Context
+type ToastType = 'success' | 'error' | 'info' | 'warning'
+
 interface Toast {
-  id: string
-  type: 'success' | 'error' | 'info' | 'warning'
+  id: number
+  type: ToastType
   message: string
 }
 
 interface ToastContextType {
-  toasts: Toast[]
-  addToast: (type: Toast['type'], message: string) => void
-  removeToast: (id: string) => void
+  addToast: (type: ToastType, message: string) => void
 }
 
-const ToastContext = createContext<ToastContextType>({
-  toasts: [],
-  addToast: () => {},
-  removeToast: () => {},
-})
+const ToastContext = createContext<ToastContextType>({ addToast: () => {} })
 
 export function useToast() {
   return useContext(ToastContext)
 }
 
+const THEME_COLORS: Record<Theme, string> = { light: '#f7f2f4', dark: '#130a0f' }
+
+function applyTheme(theme: Theme) {
+  document.documentElement.classList.toggle('dark', theme === 'dark')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[theme])
+}
+
+let nextToastId = 1
+
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [queryClient] = useState(
-    () => new QueryClient({
-      defaultOptions: {
-        queries: { staleTime: 30 * 1000, retry: 1 },
-      },
-    })
-  )
   const [theme, setTheme] = useState<Theme>('light')
   const [toasts, setToasts] = useState<Toast[]>([])
 
   useEffect(() => {
-    const saved = localStorage.getItem('theme') as Theme
-    if (saved) {
-      setTheme(saved)
-      document.documentElement.classList.toggle('dark', saved === 'dark')
-    }
+    const saved = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'
+    setTheme(saved)
+    applyTheme(saved)
   }, [])
 
-  const toggleTheme = () => {
-    const next = theme === 'light' ? 'dark' : 'light'
-    setTheme(next)
-    localStorage.setItem('theme', next)
-    document.documentElement.classList.toggle('dark', next === 'dark')
-  }
+  const toggleTheme = useCallback(() => {
+    setTheme(prev => {
+      const next: Theme = prev === 'light' ? 'dark' : 'light'
+      localStorage.setItem('theme', next)
+      applyTheme(next)
+      return next
+    })
+  }, [])
 
-  const addToast = (type: Toast['type'], message: string) => {
-    const id = Math.random().toString(36)
-    setToasts(prev => [...prev, { id, type, message }])
-    setTimeout(() => removeToast(id), 4000)
-  }
+  const removeToast = useCallback((id: number) => setToasts(prev => prev.filter(t => t.id !== id)), [])
 
-  const removeToast = (id: string) => {
-    setToasts(prev => prev.filter(t => t.id !== id))
-  }
+  const addToast = useCallback((type: ToastType, message: string) => {
+    const id = nextToastId++
+    setToasts(prev => [...prev.slice(-2), { id, type, message }])
+    setTimeout(() => removeToast(id), type === 'error' ? 6000 : 4000)
+  }, [removeToast])
+
+  // Gravação que terminou com erro depois de a tela já ter seguido (ex.: estava sem internet)
+  useEffect(() => onLateWriteError(err => addToast('error', `Uma alteração não foi salva: ${errorMessage(err)}`)), [addToast])
+
+  // App instalável: o service worker só roda no site publicado
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* sem service worker o app funciona igual, só sem modo offline */ })
+  }, [])
+
+  const themeValue = useMemo(() => ({ theme, toggleTheme }), [theme, toggleTheme])
+  const toastValue = useMemo(() => ({ addToast }), [addToast])
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeContext.Provider value={{ theme, toggleTheme }}>
-        <ToastContext.Provider value={{ toasts, addToast, removeToast }}>
-          {children}
-          {/* Toast Container */}
-          <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
-            {toasts.map(toast => (
-              <div
-                key={toast.id}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl shadow-lift text-white text-sm font-medium max-w-xs animate-in slide-in-from-right
-                  ${toast.type === 'success' ? 'bg-emerald-600' : ''}
-                  ${toast.type === 'error' ? 'bg-red-600' : ''}
-                  ${toast.type === 'warning' ? 'bg-amber-500' : ''}
-                  ${toast.type === 'info' ? 'bg-sky-600' : ''}
-                `}
-              >
-                {toast.type === 'success' && <CheckCircle2 size={18} className="flex-shrink-0" />}
-                {toast.type === 'error' && <XCircle size={18} className="flex-shrink-0" />}
-                {toast.type === 'warning' && <AlertTriangle size={18} className="flex-shrink-0" />}
-                {toast.type === 'info' && <Info size={18} className="flex-shrink-0" />}
-                <span>{toast.message}</span>
-                <button onClick={() => removeToast(toast.id)} className="ml-2 opacity-70 hover:opacity-100">
-                  <X size={14} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </ToastContext.Provider>
-      </ThemeContext.Provider>
-    </QueryClientProvider>
+    <ThemeContext.Provider value={themeValue}>
+      <ToastContext.Provider value={toastValue}>
+        {children}
+        <div
+          className="fixed inset-x-0 z-[70] flex flex-col items-center gap-2 px-4 pointer-events-none
+            bottom-[calc(92px+env(safe-area-inset-bottom))] lg:bottom-6 lg:items-end lg:right-6 lg:left-auto"
+          aria-live="polite"
+        >
+          {toasts.map(toast => (
+            <div
+              key={toast.id}
+              role={toast.type === 'error' ? 'alert' : 'status'}
+              className={`pointer-events-auto flex items-start gap-3 w-full max-w-sm px-4 py-3 rounded-2xl shadow-card text-[15px] font-medium animate-fade-in
+                ${toast.type === 'success' ? 'bg-emerald-700 text-white' : ''}
+                ${toast.type === 'error' ? 'bg-red-700 text-white' : ''}
+                ${toast.type === 'warning' ? 'bg-amber-500 text-amber-950' : ''}
+                ${toast.type === 'info' ? 'bg-ink text-bg' : ''}`}
+            >
+              {toast.type === 'success' && <CheckCircle2 size={20} className="shrink-0 mt-0.5" />}
+              {toast.type === 'error' && <XCircle size={20} className="shrink-0 mt-0.5" />}
+              {toast.type === 'warning' && <AlertTriangle size={20} className="shrink-0 mt-0.5" />}
+              {toast.type === 'info' && <Info size={20} className="shrink-0 mt-0.5" />}
+              <span className="flex-1">{toast.message}</span>
+              <button onClick={() => removeToast(toast.id)} className="-m-1 p-1 opacity-80 hover:opacity-100" aria-label="Fechar aviso">
+                <X size={18} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </ToastContext.Provider>
+    </ThemeContext.Provider>
   )
 }

@@ -1,0 +1,123 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import type { InventoryItem } from '@/types'
+import Sheet from '@/components/ui/Sheet'
+import { Loading } from '@/components/ui/bits'
+import { useInventoryItem } from '@/lib/live'
+import { deletePurchase, savePurchase } from '@/lib/firestore'
+import { useWrite } from '@/lib/useWrite'
+import { parseDateInput, toDateInput } from '@/lib/domain/dates'
+import { moneyInput, parseMoney } from '@/lib/domain/money'
+import { PURCHASE_CATEGORIES, withCurrent } from './categories'
+
+function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => void }) {
+  const { busy, run } = useWrite()
+  const [name, setName] = useState(item?.name ?? '')
+  const [value, setValue] = useState(item ? moneyInput(item.value) : '')
+  // Dia exibido (compras antigas gravadas à meia-noite em UTC aparecem no dia certo)
+  const [day, setDay] = useState(toDateInput(item?.day ?? new Date()))
+  const [category, setCategory] = useState<string | null>(item?.category ?? null)
+  const [notes, setNotes] = useState(item?.notes ?? '')
+  const [error, setError] = useState('')
+
+  const submit = async () => {
+    setError('')
+    const amount = parseMoney(value)
+    const date = parseDateInput(day)
+    if (!name.trim()) return setError('Informe o produto')
+    if (amount === null || amount <= 0) return setError('Informe um valor maior que zero')
+    if (!date) return setError('Informe a data da compra')
+    const ok = await run('save', () => savePurchase({ name, value: amount, day: date, category, notes: notes || null }, item),
+      item ? 'Compra atualizada' : 'Compra lançada, com a saída no Caixa')
+    if (ok) onClose()
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={item ? 'Editar compra' : 'Nova compra'}
+      subtitle="A saída entra no Caixa na data da compra."
+      footer={
+        <div className="space-y-2">
+          {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
+          <div className="flex gap-2">
+            {item && (
+              <button
+                type="button"
+                className="btn-danger"
+                disabled={!!busy}
+                onClick={async () => {
+                  if (!confirm('Excluir esta compra? A saída dela também sai do Caixa.')) return
+                  if (await run('delete', () => deletePurchase(item), 'Compra excluída')) onClose()
+                }}
+              >
+                Excluir
+              </button>
+            )}
+            <button type="button" className="btn-primary flex-1" onClick={submit} disabled={!!busy}>
+              {busy === 'save' ? 'Salvando…' : 'Salvar'}
+            </button>
+          </div>
+        </div>
+      }
+    >
+      <div className="space-y-5 pt-1">
+        <div>
+          <label className="label" htmlFor="purchase-name">Produto</label>
+          <input id="purchase-name" className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Ex.: paleta de sombras" />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="label" htmlFor="purchase-value">Valor</label>
+            <div className="relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted">R$</span>
+              <input id="purchase-value" className="input pl-11 num" inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder="0" />
+            </div>
+          </div>
+          <div>
+            <label className="label" htmlFor="purchase-day">Data</label>
+            <input id="purchase-day" type="date" className="input" value={day} onChange={e => setDay(e.target.value)} />
+          </div>
+        </div>
+        <div>
+          <span className="label">Categoria</span>
+          <div className="flex flex-wrap gap-2">
+            {withCurrent(PURCHASE_CATEGORIES, item?.category).map(c => (
+              <button key={c} type="button" className="chip" aria-pressed={category === c} onClick={() => setCategory(category === c ? null : c)}>{c}</button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <label className="label" htmlFor="purchase-notes">Observação</label>
+          <textarea id="purchase-notes" className="input py-3 min-h-[80px]" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Ex.: loja, cor, validade" />
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
+/** Compra de material: grava a compra e a saída do Caixa juntas. */
+export default function PurchaseSheet({
+  item, itemId, onClose, onMissing,
+}: {
+  item?: InventoryItem
+  /** Aberta a partir de uma saída do Caixa: carrega a compra pelo id */
+  itemId?: string
+  onClose: () => void
+  /** A compra não existe mais (só a saída ficou) */
+  onMissing?: () => void
+}) {
+  const loaded = useInventoryItem(item ? null : itemId ?? null)
+  const missing = !item && !!itemId && !loaded.loading && loaded.data === null
+
+  useEffect(() => {
+    if (missing) onMissing?.()
+  }, [missing, onMissing])
+
+  if (item || !itemId) return <PurchaseForm item={item} onClose={onClose} />
+  if (loaded.data) return <PurchaseForm item={loaded.data} onClose={onClose} />
+  if (missing) return null
+  return <Sheet open onClose={onClose} title="Compra"><Loading /></Sheet>
+}

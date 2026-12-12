@@ -1,342 +1,238 @@
 'use client'
 
-import { useQuery } from '@tanstack/react-query'
-import { getDashboardData } from '@/lib/firestore'
-import { formatCurrency, formatDateTime, formatTime } from '@/lib/utils'
-import { DashboardData, STATUS_LABELS, STATUS_COLORS } from '@/types'
-import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend, BarChart, Bar
-} from 'recharts'
-import {
-  DollarSign, Users, TrendingUp, TrendingDown, Calendar,
-  Clock, CheckCircle, Sparkles, Zap
-} from 'lucide-react'
+import { useMemo } from 'react'
+import Link from 'next/link'
+import { addDays, endOfDay, startOfDay } from 'date-fns'
+import { AlertTriangle, Cake, CalendarPlus, Check, ChevronRight, ClipboardCheck, Sun } from 'lucide-react'
+import type { AppointmentView } from '@/types'
+import PageHeader from '@/components/layout/PageHeader'
+import { EmptyState, Loading, SectionTitle } from '@/components/ui/bits'
+import AppointmentRow from '@/components/appointments/AppointmentRow'
+import { useAgendaActions } from '@/components/appointments/AgendaActions'
+import MessageButton from '@/components/clients/MessageButton'
+import BackupReminder from '@/components/settings/BackupReminder'
+import { useAuth } from '@/hooks/useAuth'
+import { useAppointmentsBetween, useOpenAppointments } from '@/lib/live'
+import { syncFromView, useAppointmentViews, useRefData } from '@/lib/refdata'
+import { setAppointmentStatus } from '@/lib/firestore'
+import { useNow } from '@/lib/hooks'
+import { useWrite } from '@/lib/useWrite'
+import { formatCurrency, formatTime } from '@/lib/utils'
+import { fullName, isBirthdayToday } from '@/lib/domain/clients'
+import { greeting, longDay, parseDateInput, toDateInput, untilLabel } from '@/lib/domain/dates'
+import { dayCloseSummary, expectedTotal, remaining } from '@/lib/domain/finance'
+import { appointmentMessage, fillTemplate } from '@/lib/domain/messages'
+import { isActive, isOpen } from '@/lib/domain/status'
+import { capitalize, firstWord, plural } from '@/lib/domain/text'
 
-const COLORS = ['#ec4899', '#e8a317', '#8b5cf6', '#06b6d4', '#10b981', '#f43f5e']
+const HOUR = 3_600_000
 
-function StatCard({
-  title, value, subtitle, icon: Icon, tint
-}: {
-  title: string
-  value: string
-  subtitle?: string
-  icon: any
-  tint: string
-}) {
+function List({ items, now, onOpen, showDay }: { items: AppointmentView[]; now: Date; onOpen: (id: string) => void; showDay?: boolean }) {
   return (
-    <div className="card p-5 flex items-start gap-4 hover:shadow-lift transition-shadow duration-200">
-      <div className={`w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0 ${tint}`}>
-        <Icon size={20} strokeWidth={2} />
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm text-stone-500 dark:text-stone-400">{title}</p>
-        <p className="text-2xl font-bold text-stone-900 dark:text-white mt-0.5 tabular-nums tracking-tight">{value}</p>
-        {subtitle && <p className="text-xs text-stone-400 mt-0.5">{subtitle}</p>}
-      </div>
+    <div className="card overflow-hidden divide-y divide-line">
+      {items.map(a => <AppointmentRow key={a.id} apt={a} now={now} onOpen={() => onOpen(a.id)} showDay={showDay} />)}
     </div>
   )
 }
 
-export default function DashboardPage() {
-  const { data, isLoading, isError, refetch } = useQuery<DashboardData>({
-    queryKey: ['dashboard'],
-    queryFn: getDashboardData,
-    refetchInterval: 60000,
-    retry: 1,
-  })
+/** Hoje: a agenda do dia primeiro, com a próxima cliente em destaque e os números numa linha. */
+export default function TodayPage() {
+  const now = useNow()
+  const { user } = useAuth()
+  const ref = useRefData()
+  const { showAppointment, newAppointment } = useAgendaActions()
+  const { busy, run } = useWrite()
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
-      </div>
-    )
-  }
+  // Muda só na virada do dia
+  const dayKey = toDateInput(now)
+  const [start, end] = useMemo(() => {
+    const d = parseDateInput(dayKey) as Date
+    return [startOfDay(d), endOfDay(d)]
+  }, [dayKey])
 
-  if (isError || !data) {
-    return (
-      <div className="flex flex-col items-center justify-center h-64 gap-4">
-        <p className="text-red-500 font-medium">Erro ao carregar o dashboard</p>
-        <p className="text-sm text-stone-400">Verifique a conexão com o Firebase</p>
-        <button onClick={() => refetch()} className="btn-secondary text-sm">Tentar novamente</button>
-      </div>
-    )
-  }
+  const todayQuery = useAppointmentsBetween(start, end)
+  const openQuery = useOpenAppointments()
+  const today = useAppointmentViews(todayQuery.data)
+  const open = useAppointmentViews(openQuery.data)
 
-  const d = data
+  const day = useMemo(() => {
+    const list = today ?? []
+    const counted = list.filter(a => isActive(a.status))
+    const next = list.find(a => isOpen(a.status) && a.date.getTime() >= now.getTime() - HOUR) ?? null
+    const idx = next ? list.indexOf(next) : list.length
+    return {
+      list,
+      count: counted.length,
+      expected: expectedTotal(list),
+      unconfirmed: list.filter(a => a.status === 'SCHEDULED' && a.date.getTime() >= now.getTime()).length,
+      next,
+      earlier: list.slice(0, idx),
+      later: next ? list.slice(idx + 1) : [],
+      close: dayCloseSummary(list, ref.methodName),
+      allStarted: counted.length > 0 && counted.every(a => a.date.getTime() <= now.getTime()),
+    }
+  }, [today, now, ref.methodName])
 
-  const todayFormatted = new Date().toLocaleDateString('pt-BR', {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-  })
+  const pending = useMemo(() => {
+    const before = (open ?? []).filter(a => a.date.getTime() < start.getTime())
+    const yesterday = startOfDay(addDays(start, -1)).getTime()
+    return { count: before.length, onlyYesterday: before.length > 0 && before.every(a => a.date.getTime() >= yesterday) }
+  }, [open, start])
+
+  const upcoming = useMemo(
+    () => (open ?? []).filter(a => a.date.getTime() > end.getTime()).sort((a, b) => a.date.getTime() - b.date.getTime()).slice(0, 10),
+    [open, end],
+  )
+
+  const birthdays = useMemo(() => ref.clients.filter(c => isBirthdayToday(c.birthday, now)), [ref.clients, now])
+
+  const name = firstWord(user?.name ?? '')
+  const next = day.next
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-stone-900 dark:text-white flex items-center gap-2 tracking-tight">
-            <Sparkles size={22} className="text-primary-500" />
-            Dashboard
-          </h1>
-          <p className="text-sm text-stone-500 dark:text-stone-400 mt-0.5 capitalize">{todayFormatted}</p>
-        </div>
+    <>
+      <PageHeader eyebrow={capitalize(longDay(now))} title={`${greeting(now)}${name ? `, ${name}` : ''}`} />
+
+      {/* Números do dia em etiquetas (quebram de linha em vez de sumir da tela) */}
+      <div className="flex flex-wrap gap-2">
+        <span className="tag shrink-0 bg-card shadow-card text-[15px] px-3.5 py-2 text-ink">
+          <strong className="num">{day.count}</strong> hoje
+        </span>
+        <span className="tag shrink-0 bg-card shadow-card text-[15px] px-3.5 py-2 text-ink">
+          <strong className="num">{formatCurrency(day.expected)}</strong> {day.expected === 1 ? 'previsto' : 'previstos'}
+        </span>
+        {day.unconfirmed > 0 && (
+          <span className="tag shrink-0 bg-soft text-brand text-[15px] px-3.5 py-2">
+            <strong className="num">{day.unconfirmed}</strong> sem confirmar
+          </span>
+        )}
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard
-          title="Faturamento Hoje"
-          value={formatCurrency(d?.revenue?.day || 0)}
-          icon={DollarSign}
-          tint="bg-primary-50 text-primary-600 dark:bg-primary-950 dark:text-primary-400"
-        />
-        <StatCard
-          title="Faturamento da Semana"
-          value={formatCurrency(d?.revenue?.week || 0)}
-          icon={TrendingUp}
-          tint="bg-sky-50 text-sky-600 dark:bg-sky-950 dark:text-sky-400"
-        />
-        <StatCard
-          title="Faturamento do Mês"
-          value={formatCurrency(d?.revenue?.month || 0)}
-          icon={TrendingUp}
-          tint="bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400"
-        />
-        <StatCard
-          title="Faturamento do Ano"
-          value={formatCurrency(d?.revenue?.year || 0)}
-          icon={TrendingUp}
-          tint="bg-violet-50 text-violet-600 dark:bg-violet-950 dark:text-violet-400"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard
-          title="Total de Clientes"
-          value={String(d?.totalClients || 0)}
-          icon={Users}
-          tint="bg-gold-50 text-gold-600 dark:bg-gold-950 dark:text-gold-400"
-        />
-        <StatCard
-          title="Despesas do Mês"
-          value={formatCurrency(d?.expenses?.month || 0)}
-          icon={TrendingDown}
-          tint="bg-orange-50 text-orange-600 dark:bg-orange-950 dark:text-orange-400"
-        />
-        <StatCard
-          title="Lucro Líquido do Mês"
-          value={formatCurrency(d.netProfit ?? 0)}
-          subtitle={(d.netProfit ?? 0) >= 0 ? 'Resultado positivo' : 'Atenção ao resultado'}
-          icon={DollarSign}
-          tint={(d.netProfit ?? 0) >= 0
-            ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400'
-            : 'bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400'}
-        />
-      </div>
-
-      {/* Card de projeção */}
-      {((d?.projection?.day || 0) + (d?.projection?.month || 0)) > 0 && (
-        <div className="card p-5 bg-gradient-to-br from-gold-50/70 via-white to-white dark:from-gold-950/30 dark:via-stone-900 dark:to-stone-900">
-          <div className="flex items-center gap-2 mb-4">
-            <div className="w-7 h-7 rounded-lg bg-gold-100 dark:bg-gold-900/40 flex items-center justify-center">
-              <Zap size={14} className="text-gold-600 dark:text-gold-400" />
-            </div>
-            <h3 className="font-semibold text-stone-800 dark:text-stone-200">Projeção de Faturamento</h3>
-            <span className="text-xs bg-gold-100 dark:bg-gold-900/40 text-gold-700 dark:text-gold-400 px-2 py-0.5 rounded-full font-medium">
-              Agendamentos pendentes
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="bg-white dark:bg-stone-900 rounded-xl p-4 border border-stone-100 dark:border-stone-800">
-              <p className="text-xs text-stone-400 mb-1">Ainda por receber hoje</p>
-              <p className="text-2xl font-bold text-gold-600 dark:text-gold-400 tabular-nums">
-                {formatCurrency(d?.projection?.day || 0)}
-              </p>
-              <p className="text-xs text-stone-400 mt-1">
-                Faturado hoje: <span className="font-semibold text-stone-600 dark:text-stone-300">{formatCurrency(d?.revenue?.day || 0)}</span>
-              </p>
-              <div className="mt-2 h-1.5 bg-stone-100 dark:bg-stone-800 rounded-full overflow-hidden">
-                {(() => {
-                  const total = (d?.revenue?.day || 0) + (d?.projection?.day || 0)
-                  const pct = total > 0 ? Math.round(((d?.revenue?.day || 0) / total) * 100) : 0
-                  return (
-                    <div className="h-full bg-gradient-to-r from-primary-500 to-gold-400 rounded-full transition-all" style={{ width: `${pct}%` }} />
-                  )
-                })()}
-              </div>
-              <p className="text-xs text-stone-400 mt-1">
-                Total projetado: <span className="font-semibold">{formatCurrency((d?.revenue?.day || 0) + (d?.projection?.day || 0))}</span>
-              </p>
-            </div>
-
-            <div className="bg-white dark:bg-stone-900 rounded-xl p-4 border border-stone-100 dark:border-stone-800">
-              <p className="text-xs text-stone-400 mb-1">Ainda por receber no mês</p>
-              <p className="text-2xl font-bold text-gold-600 dark:text-gold-400 tabular-nums">
-                {formatCurrency(d?.projection?.month || 0)}
-              </p>
-              <p className="text-xs text-stone-400 mt-1">
-                Faturado no mês: <span className="font-semibold text-stone-600 dark:text-stone-300">{formatCurrency(d?.revenue?.month || 0)}</span>
-              </p>
-              <div className="mt-2 h-1.5 bg-stone-100 dark:bg-stone-800 rounded-full overflow-hidden">
-                {(() => {
-                  const total = (d?.revenue?.month || 0) + (d?.projection?.month || 0)
-                  const pct = total > 0 ? Math.round(((d?.revenue?.month || 0) / total) * 100) : 0
-                  return (
-                    <div className="h-full bg-gradient-to-r from-primary-500 to-gold-400 rounded-full transition-all" style={{ width: `${pct}%` }} />
-                  )
-                })()}
-              </div>
-              <p className="text-xs text-stone-400 mt-1">
-                Total projetado: <span className="font-semibold">{formatCurrency((d?.revenue?.month || 0) + (d?.projection?.month || 0))}</span>
-              </p>
-            </div>
-          </div>
-        </div>
+      {pending.count > 0 && (
+        <Link href="/close-day" className="card mt-4 p-4 flex items-center gap-3 bg-goldbg text-goldink shadow-none">
+          <AlertTriangle size={22} className="shrink-0" />
+          <span className="flex-1 font-semibold">
+            {pending.onlyYesterday
+              ? `Ontem: ${pending.count} sem desfecho`
+              : `${plural(pending.count, 'atendimento', 'atendimentos')} de outros dias sem desfecho`}
+          </span>
+          <span className="inline-flex items-center font-bold">Resolver <ChevronRight size={18} /></span>
+        </Link>
       )}
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        {/* Revenue Chart */}
-        <div className="card p-5 xl:col-span-2">
-          <h3 className="font-semibold text-stone-800 dark:text-stone-200 mb-4">Faturamento do Mês</h3>
-          <ResponsiveContainer width="100%" height={220}>
-            <AreaChart data={d?.chartData || []}>
-              <defs>
-                <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#ec4899" stopOpacity={0.25} />
-                  <stop offset="95%" stopColor="#ec4899" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" vertical={false} />
-              <XAxis dataKey="day" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `R$${v}`} axisLine={false} tickLine={false} />
-              <Tooltip formatter={(v: number) => formatCurrency(v)} labelFormatter={(l) => `Dia ${l}`} />
-              <Area type="monotone" dataKey="value" stroke="#db2777" strokeWidth={2.5} fill="url(#colorRevenue)" />
-            </AreaChart>
-          </ResponsiveContainer>
+      {todayQuery.loading ? (
+        <Loading className="py-12" />
+      ) : day.list.length === 0 ? (
+        <div className="card mt-4">
+          <EmptyState
+            icon={Sun}
+            title="Nenhum atendimento hoje"
+            text={upcoming.length ? 'Aproveite para chamar de volta quem sumiu.' : 'A agenda está livre.'}
+            action={<button type="button" className="btn-primary" onClick={() => newAppointment()}><CalendarPlus size={20} /> Agendar</button>}
+          />
         </div>
-
-        {/* Services Pie */}
-        <div className="card p-5">
-          <h3 className="font-semibold text-stone-800 dark:text-stone-200 mb-4">Serviços do Mês</h3>
-          {d?.serviceRevenue?.length > 0 ? (
-            <ResponsiveContainer width="100%" height={220}>
-              <PieChart>
-                <Pie
-                  data={d.serviceRevenue}
-                  cx="50%"
-                  cy="45%"
-                  innerRadius={50}
-                  outerRadius={80}
-                  paddingAngle={3}
-                  dataKey="value"
-                >
-                  {d.serviceRevenue.map((_, idx) => (
-                    <Cell key={idx} fill={COLORS[idx % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(v: number) => formatCurrency(v)} />
-                <Legend
-                  formatter={(value) => <span className="text-xs">{value}</span>}
-                  iconType="circle"
-                  iconSize={8}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="flex items-center justify-center h-44 text-stone-400 text-sm">
-              Sem dados no mês
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Bottom Row */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        {/* Today's Appointments */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold text-stone-800 dark:text-stone-200 flex items-center gap-2">
-              <Clock size={16} className="text-primary-500" />
-              Agendamentos de Hoje
-            </h3>
-            <span className="badge bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-400">
-              {d?.todayAppointments?.length || 0} agendamentos
-            </span>
-          </div>
-
-          <div className="space-y-1.5">
-            {d?.todayAppointments?.length === 0 ? (
-              <p className="text-sm text-stone-400 py-4 text-center">Nenhum agendamento hoje</p>
-            ) : (
-              d?.todayAppointments?.map((apt) => (
-                <div
-                  key={apt.id}
-                  className="flex items-center gap-3 p-3 rounded-xl hover:bg-stone-50 dark:hover:bg-stone-800/60 transition-colors"
-                >
-                  <div className="text-center min-w-[48px]">
-                    <p className="text-sm font-bold text-primary-600 dark:text-primary-400">{formatTime(apt.date)}</p>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-stone-900 dark:text-white truncate">
-                      {apt.client?.firstName} {apt.client?.lastName}
-                    </p>
-                    <p className="text-xs text-stone-400 truncate">{apt.service?.name}</p>
-                  </div>
-                  <div className="text-right flex-shrink-0">
-                    <p className="text-sm font-semibold text-stone-900 dark:text-white tabular-nums">
-                      {formatCurrency(apt.value)}
-                    </p>
-                    <span className={`badge text-xs ${STATUS_COLORS[apt.status]}`}>
-                      {STATUS_LABELS[apt.status]}
-                    </span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Upcoming */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold text-stone-800 dark:text-stone-200 flex items-center gap-2">
-              <Calendar size={16} className="text-primary-500" />
-              Próximos Atendimentos
-            </h3>
-          </div>
-
-          <div className="space-y-1.5">
-            {d?.upcomingAppointments?.length === 0 ? (
-              <p className="text-sm text-stone-400 py-4 text-center">Nenhum próximo agendamento</p>
-            ) : (
-              d?.upcomingAppointments?.map((apt) => (
-                <div
-                  key={apt.id}
-                  className="flex items-center gap-3 p-3 rounded-xl hover:bg-stone-50 dark:hover:bg-stone-800/60 transition-colors"
-                >
-                  <div className="text-center min-w-[64px]">
-                    <p className="text-xs text-stone-400">
-                      {new Date(apt.date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
-                    </p>
-                    <p className="text-sm font-bold text-primary-600 dark:text-primary-400">{formatTime(apt.date)}</p>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-stone-900 dark:text-white truncate">
-                      {apt.client?.firstName} {apt.client?.lastName}
-                    </p>
-                    <p className="text-xs text-stone-400 truncate">{apt.service?.name}</p>
-                  </div>
-                  <span className={`badge text-xs ${STATUS_COLORS[apt.status]}`}>
-                    {STATUS_LABELS[apt.status]}
+      ) : (
+        <>
+          {next && (
+            <section className="card mt-4 p-5" aria-label="Próxima cliente">
+              <p className="eyebrow text-brand">Próxima · {untilLabel(next.date, now)}</p>
+              <button type="button" className="flex items-start gap-4 w-full text-left mt-2" onClick={() => showAppointment(next.id)}>
+                <span className="font-display text-[34px] font-semibold num leading-none pt-0.5">{formatTime(next.date)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[19px] font-semibold leading-snug truncate">{next.clientLabel}</span>
+                  <span className="block text-[15px] text-muted">
+                    {next.serviceLabel} · {formatCurrency(next.value)}
+                    {next.deposit > 0 && ` · falta ${formatCurrency(remaining(next))}`}
+                    {next.status === 'SCHEDULED' && ' · sem confirmar'}
                   </span>
-                </div>
-              ))
-            )}
+                </span>
+                <ChevronRight size={20} className="text-muted shrink-0 mt-1" />
+              </button>
+              {next.client?.allergies && (
+                <p className="mt-3 rounded-2xl bg-goldbg text-goldink px-3 py-2 text-[15px] font-semibold">Alergia: {next.client.allergies}</p>
+              )}
+              <div className="grid grid-cols-2 gap-2 mt-4">
+                <MessageButton
+                  client={next.client}
+                  message={next.client ? appointmentMessage(ref.settings.reminderTemplate, { firstName: next.client.firstName, serviceName: next.serviceLabel, date: next.date, now }) : undefined}
+                />
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={!!busy}
+                  onClick={() => run(next.id, () => setAppointmentStatus(syncFromView(next), 'COMPLETED'), 'Feito! A receita entrou no Caixa')}
+                >
+                  <Check size={20} /> Feito
+                </button>
+              </div>
+            </section>
+          )}
+
+          {day.later.length > 0 && (
+            <>
+              <SectionTitle>Depois</SectionTitle>
+              <List items={day.later} now={now} onOpen={showAppointment} />
+            </>
+          )}
+
+          {day.earlier.length > 0 && (
+            <>
+              <SectionTitle>{next ? 'Mais cedo' : 'Hoje'}</SectionTitle>
+              <List items={day.earlier} now={now} onOpen={showAppointment} />
+            </>
+          )}
+
+          {day.close.total > 0 && (
+            <Link
+              href="/close-day"
+              className={`card mt-4 p-4 flex items-center gap-3 ${day.allStarted && day.close.marked < day.close.total ? 'ring-2 ring-brand/40' : ''}`}
+            >
+              <span className="w-11 h-11 rounded-2xl bg-soft text-brand flex items-center justify-center shrink-0">
+                <ClipboardCheck size={22} />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block font-semibold">Fechar o dia</span>
+                <span className="block text-[15px] text-muted">
+                  {day.close.marked === day.close.total
+                    ? `Tudo marcado · ${formatCurrency(day.close.received)} recebidos`
+                    : `${day.close.marked} de ${day.close.total} marcados`}
+                </span>
+              </span>
+              <ChevronRight size={20} className="text-muted" />
+            </Link>
+          )}
+        </>
+      )}
+
+      {birthdays.length > 0 && (
+        <>
+          <SectionTitle>Aniversário hoje</SectionTitle>
+          <div className="card divide-y divide-line">
+            {birthdays.map(c => (
+              <div key={c.id} className="flex items-center gap-3 px-4 py-3">
+                <Cake size={22} className="text-brand shrink-0" />
+                <Link href={`/cliente?id=${c.id}`} className="flex-1 min-w-0 font-semibold truncate min-h-12 flex items-center">{fullName(c)}</Link>
+                <MessageButton client={c} message={fillTemplate(ref.settings.birthdayTemplate, { nome: c.firstName })} label="Parabéns" />
+              </div>
+            ))}
           </div>
-        </div>
+        </>
+      )}
+
+      <SectionTitle action={<Link href="/schedule" className="text-brand font-semibold min-h-12 inline-flex items-center">Agenda</Link>}>
+        Próximos dias
+      </SectionTitle>
+      {openQuery.loading ? (
+        <Loading className="py-8" />
+      ) : upcoming.length === 0 ? (
+        <p className="card p-5 text-muted text-[15px]">Nenhum atendimento marcado para os próximos dias.</p>
+      ) : (
+        <List items={upcoming} now={now} onOpen={showAppointment} showDay />
+      )}
+
+      <div className="mt-6">
+        <BackupReminder />
       </div>
-    </div>
+    </>
   )
 }

@@ -1,33 +1,45 @@
 import type { Metadata, Viewport } from 'next'
+import { Figtree, Fraunces } from 'next/font/google'
 import './globals.css'
 import { Providers } from './providers'
 
+// Fontes baixadas no build e servidas pelo próprio app (sem @import do Google na abertura)
+const ui = Figtree({ subsets: ['latin'], display: 'swap', variable: '--font-ui' })
+const display = Fraunces({ subsets: ['latin'], display: 'swap', variable: '--font-display', axes: ['opsz'] })
+
 export const metadata: Metadata = {
-  title: 'Blush - Gestão para Maquiadora',
-  description: 'Sistema completo de gestão para maquiadora autônoma',
+  title: 'Blush · Gestão para maquiadora',
+  description: 'Agenda, clientes e caixa da maquiadora',
+  applicationName: 'Blush',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'Blush', statusBarStyle: 'default' },
   icons: {
-    icon: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%23ec4899'/><stop offset='55%25' stop-color='%23db2777'/><stop offset='100%25' stop-color='%23e8a317'/></linearGradient></defs><rect width='24' height='24' rx='6' fill='url(%23g)'/><path d='m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z' fill='white'/><path d='M5 3v2M19 17v2M3 5h2M17 19h2' stroke='white' stroke-width='1' stroke-linecap='round'/></svg>",
+    icon: [
+      { url: '/icons/icon.svg', type: 'image/svg+xml' },
+      { url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: '/icons/apple-touch-icon.png',
   },
+  formatDetection: { telephone: false },
 }
 
+// Zoom liberado: sem maximumScale nem userScalable (os campos têm 16 px, então o iPhone não amplia sozinho)
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
+  themeColor: '#f7f2f4',
 }
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+// Aplica o modo escuro antes da primeira pintura, sem piscar
+const themeScript = "try{if(localStorage.getItem('theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}"
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" suppressHydrationWarning>
+    <html lang="pt-BR" className={`${ui.variable} ${display.variable}`} suppressHydrationWarning>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
         <Providers>{children}</Providers>

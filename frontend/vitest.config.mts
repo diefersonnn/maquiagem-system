@@ -1,0 +1,14 @@
+import { fileURLToPath } from 'node:url'
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+  },
+  test: {
+    include: ['src/**/*.test.ts'],
+    environment: 'node',
+    // Mesmo fuso da maquiadora, para os testes de data valerem igual em qualquer máquina
+    env: { TZ: 'America/Sao_Paulo' },
+  },
+})

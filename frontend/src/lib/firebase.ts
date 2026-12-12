@@ -1,6 +1,9 @@
 import { initializeApp, getApps, getApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
-import { getFirestore } from 'firebase/firestore'
+import {
+  getFirestore, initializeFirestore, memoryLocalCache, persistentLocalCache, persistentMultipleTabManager,
+  type Firestore,
+} from 'firebase/firestore'
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? 'placeholder',
@@ -13,6 +16,23 @@ const firebaseConfig = {
 
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp()
 
+/**
+ * Cache local do Firestore no aparelho (IndexedDB): o app abre sem internet e, ao voltar
+ * para uma tela em até 30 minutos, o Firebase só cobra o que mudou. Vale para várias abas.
+ */
+function createDb(): Firestore {
+  try {
+    return initializeFirestore(app, {
+      localCache: typeof window === 'undefined'
+        ? memoryLocalCache()
+        : persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    })
+  } catch {
+    // Já inicializado (recarga do módulo durante o desenvolvimento)
+    return getFirestore(app)
+  }
+}
+
 export const auth = getAuth(app)
-export const db = getFirestore(app)
+export const db = createDb()
 export default app

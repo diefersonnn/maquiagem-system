@@ -1,0 +1,342 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { addDays, endOfDay, format, startOfDay } from 'date-fns'
+import { AlertTriangle, MessageSquarePlus } from 'lucide-react'
+import type { AppointmentStatus, AppointmentView } from '@/types'
+import Sheet from '@/components/ui/Sheet'
+import { Avatar } from '@/components/ui/bits'
+import ClientContact from '@/components/clients/ClientContact'
+import ClientPicker from '@/components/clients/ClientPicker'
+import { useToast } from '@/app/providers'
+import { toView, useRefData } from '@/lib/refdata'
+import { useAppointmentsBetween } from '@/lib/live'
+import { ConflictError, errorMessage, saveAppointment } from '@/lib/firestore'
+import { rememberRecentClient } from '@/lib/hooks'
+import { QUEUED_MESSAGE } from '@/lib/useWrite'
+import { cn, formatCurrency, formatTime } from '@/lib/utils'
+import { fullName } from '@/lib/domain/clients'
+import {
+  combineDateTime, longDay, nextSaturdayAfterTomorrow, parseDateInput, toDateInput, toTimeInput,
+} from '@/lib/domain/dates'
+import { moneyInput, parseMoney } from '@/lib/domain/money'
+import { freeSlots } from '@/lib/domain/slots'
+import { ALL_STATUSES, STATUS_LABEL } from '@/lib/domain/status'
+import { capitalize } from '@/lib/domain/text'
+
+export interface BookingPrefill {
+  clientId?: string
+  date?: Date
+  /** A data já traz o horário (ex.: "Encaixar" num horário livre) */
+  withTime?: boolean
+}
+
+function Section({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={cn('space-y-2.5', className)}>
+      <h3 className="label mb-0">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+/** Novo agendamento, edição ou remarcação, numa folha que sobe de baixo. */
+export default function BookingSheet({
+  appointment, prefill, focus, onClose,
+}: {
+  appointment?: AppointmentView
+  prefill?: BookingPrefill
+  focus?: 'date'
+  onClose: () => void
+}) {
+  const ref = useRefData()
+  const { addToast } = useToast()
+  const [now] = useState(() => new Date())
+  const editing = !!appointment
+  const start = appointment?.date ?? prefill?.date ?? null
+
+  const [clientId, setClientId] = useState(appointment?.clientId ?? prefill?.clientId ?? '')
+  const [serviceId, setServiceId] = useState(appointment?.serviceId ?? '')
+  const [day, setDay] = useState(toDateInput(start ?? now))
+  const [time, setTime] = useState(start && (editing || prefill?.withTime) ? toTimeInput(start) : '')
+  const [value, setValue] = useState(appointment ? moneyInput(appointment.value) : '')
+  const [valueEdited, setValueEdited] = useState(editing)
+  const [paymentMethodId, setPaymentMethodId] = useState<string | null>(appointment?.paymentMethodId ?? null)
+  const [hasDeposit, setHasDeposit] = useState((appointment?.deposit ?? 0) > 0)
+  const [deposit, setDeposit] = useState(appointment?.deposit ? moneyInput(appointment.deposit) : '')
+  const [notes, setNotes] = useState(appointment?.notes ?? '')
+  const [showNotes, setShowNotes] = useState(!!appointment?.notes)
+  const [status, setStatus] = useState<AppointmentStatus>(appointment?.status ?? 'SCHEDULED')
+  const [pastOutcome, setPastOutcome] = useState<'COMPLETED' | 'NO_SHOW'>('COMPLETED')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [conflict, setConflict] = useState<AppointmentView | null>(null)
+
+  const client = clientId ? ref.clientsById.get(clientId) ?? null : null
+  const service = serviceId ? ref.servicesById.get(serviceId) ?? null : null
+  const dayDate = parseDateInput(day)
+  const when = time ? combineDateTime(day, time) : null
+  const isPast = !!when && when.getTime() < Date.now()
+
+  // Dias rápidos: hoje, amanhã e o próximo sábado (74% dos atendimentos são aos sábados)
+  const dayChips = useMemo(() => {
+    const today = startOfDay(now)
+    const saturday = nextSaturdayAfterTomorrow(now)
+    return [
+      { label: 'Hoje', value: toDateInput(today) },
+      { label: 'Amanhã', value: toDateInput(addDays(today, 1)) },
+      { label: `Sáb ${format(saturday, 'd')}`, value: toDateInput(saturday) },
+    ]
+  }, [now])
+  const [otherDay, setOtherDay] = useState(() => !dayChips.some(c => c.value === day))
+
+  // Atendimentos do dia escolhido, para sugerir só horários livres
+  const dayApts = useAppointmentsBetween(dayDate ? startOfDay(dayDate) : null, dayDate ? endOfDay(dayDate) : null)
+  const slots = useMemo(
+    () => (dayDate && dayApts.data ? freeSlots(dayDate, dayApts.data, ref.settings.intervalMinutes, { excludeId: appointment?.id }) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [day, dayApts.data, ref.settings.intervalMinutes, appointment?.id],
+  )
+
+  // Leva a faixa de horários até o primeiro horário útil (agora, se for hoje; senão 9h)
+  const slotsRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = slotsRef.current
+    if (!box || !slots.length) return
+    const target = time
+      || (day === toDateInput(new Date()) ? format(new Date(), 'HH:mm') : '09:00')
+    const chips = Array.from(box.querySelectorAll<HTMLElement>('[data-time]'))
+    const el = chips.find(c => (c.dataset.time ?? '') >= target) ?? chips[chips.length - 1]
+    if (el) box.scrollLeft = Math.max(0, el.offsetLeft - box.offsetLeft - 16)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slots.length, day])
+
+  const services = ref.activeServices.some(s => s.id === serviceId) || !service ? ref.activeServices : [...ref.activeServices, service]
+  const methods = ref.activePaymentMethods.some(p => p.id === paymentMethodId) || !paymentMethodId
+    ? ref.activePaymentMethods
+    : [...ref.activePaymentMethods, ...ref.paymentMethods.filter(p => p.id === paymentMethodId)]
+
+  const pickService = (id: string) => {
+    setServiceId(id)
+    const s = ref.servicesById.get(id)
+    if (s && !valueEdited) setValue(moneyInput(s.price))
+  }
+
+  const parsedValue = parseMoney(value)
+  const finalStatus: AppointmentStatus = editing ? status : isPast ? pastOutcome : 'SCHEDULED'
+
+  const submit = async (force = false) => {
+    setError('')
+    setConflict(null)
+    if (!client) return setError('Escolha a cliente')
+    if (!service) return setError('Escolha o serviço')
+    if (!dayDate) return setError('Escolha o dia')
+    if (!when) return setError('Escolha o horário')
+    if (parsedValue === null) return setError('Informe o valor (pode ser 0)')
+    const depositValue = hasDeposit ? parseMoney(deposit) : 0
+    if (depositValue === null) return setError('Informe o valor do sinal')
+    if (depositValue > parsedValue) return setError('O sinal não pode ser maior que o valor')
+
+    setSaving(true)
+    try {
+      const { result } = await saveAppointment(
+        {
+          clientId, clientName: fullName(client), serviceId, serviceName: service.name,
+          paymentMethodId, date: when, value: parsedValue, deposit: depositValue,
+          notes: notes.trim() || null, status: finalStatus,
+        },
+        { id: appointment?.id, force, intervalMinutes: ref.settings.intervalMinutes },
+      )
+      rememberRecentClient(clientId)
+      if (result === 'queued') addToast('info', QUEUED_MESSAGE)
+      else if (editing) addToast('success', 'Atendimento atualizado')
+      else if (finalStatus === 'COMPLETED') addToast('success', 'Registrado como Feito, com a receita no Caixa')
+      else if (finalStatus === 'NO_SHOW') addToast('success', 'Registrado como Faltou')
+      else addToast('success', `Agendado: ${capitalize(longDay(when))}, ${formatTime(when)}`)
+      onClose()
+    } catch (err) {
+      if (err instanceof ConflictError) setConflict(toView(err.conflict, ref))
+      else setError(errorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const submitLabel = editing
+    ? 'Salvar alterações'
+    : `${isPast ? 'Registrar' : 'Agendar'}${parsedValue !== null && service ? ` · ${formatCurrency(parsedValue)}` : ''}`
+
+  const whenSection = (
+    <Section title="Quando">
+      <div className="flex flex-wrap gap-2">
+        {dayChips.map(c => (
+          <button
+            key={c.value}
+            type="button"
+            className="chip"
+            aria-pressed={!otherDay && day === c.value}
+            onClick={() => { setOtherDay(false); setDay(c.value) }}
+          >
+            {c.label}
+          </button>
+        ))}
+        <button type="button" className="chip" aria-pressed={otherDay} onClick={() => setOtherDay(true)}>Outro dia</button>
+      </div>
+      {otherDay && (
+        <input type="date" className="input" value={day} onChange={e => setDay(e.target.value)} aria-label="Dia" />
+      )}
+      {dayDate && <p className="text-[15px] text-muted">{capitalize(longDay(dayDate))}</p>}
+
+      <div ref={slotsRef} className="scroll-x -mx-5 px-5 py-0.5">
+        {dayApts.loading && <span className="text-[15px] text-muted py-3">Vendo horários livres…</span>}
+        {slots.map(s => {
+          const label = toTimeInput(s)
+          return (
+            <button key={label} data-time={label} type="button" className="chip shrink-0 num" aria-pressed={time === label} onClick={() => setTime(label)}>
+              {label}
+            </button>
+          )
+        })}
+      </div>
+      <div className="flex items-center gap-3">
+        <label htmlFor="booking-time" className="text-[15px] text-muted shrink-0">Outro horário</label>
+        <input id="booking-time" type="time" className="input w-36 num" value={time} onChange={e => setTime(e.target.value)} />
+      </div>
+    </Section>
+  )
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={focus === 'date' ? 'Remarcar' : editing ? 'Editar atendimento' : 'Novo agendamento'}
+      subtitle={focus === 'date' && appointment ? `${appointment.clientLabel} · ${appointment.serviceLabel}` : undefined}
+      footer={
+        <div className="space-y-3">
+          {conflict && (
+            <div className="rounded-2xl bg-goldbg text-goldink p-3 text-[15px] space-y-2" role="alert">
+              <p className="flex gap-2">
+                <AlertTriangle size={20} className="shrink-0" />
+                <span>
+                  {conflict.clientLabel} já está às {formatTime(conflict.date)}, a menos de {ref.settings.intervalMinutes} min deste horário.
+                </span>
+              </p>
+              <div className="flex gap-2">
+                <button type="button" className="btn-ghost flex-1" onClick={() => setConflict(null)}>Trocar horário</button>
+                <button type="button" className="btn-outline flex-1" onClick={() => submit(true)} disabled={saving}>Agendar mesmo assim</button>
+              </div>
+            </div>
+          )}
+          {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
+          <button type="button" className="btn-primary w-full" onClick={() => submit(false)} disabled={saving}>
+            {saving ? 'Salvando…' : submitLabel}
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-6 pt-1">
+        {focus === 'date' && whenSection}
+
+        <Section title="Cliente">
+          {client ? (
+            <div className="flex items-center gap-3 rounded-2xl border border-line p-3">
+              <Avatar name={fullName(client)} size={44} />
+              <div className="flex-1 min-w-0">
+                <p className="font-semibold truncate">{fullName(client)}</p>
+                <ClientContact client={client} className="text-[14px] text-muted" />
+                {client.allergies && <p className="text-[14px] text-goldink font-semibold mt-0.5">Alergia: {client.allergies}</p>}
+              </div>
+              <button type="button" className="btn-ghost px-3" onClick={() => setClientId('')}>Trocar</button>
+            </div>
+          ) : (
+            <ClientPicker onPick={setClientId} />
+          )}
+        </Section>
+
+        <Section title="Serviço">
+          {services.length === 0 ? (
+            <p className="text-[15px] text-muted">Cadastre os serviços em Ajustes › Serviços.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {services.map(s => (
+                <button key={s.id} type="button" className="chip" aria-pressed={serviceId === s.id} onClick={() => pickService(s.id)}>
+                  {s.name} · {formatCurrency(s.price)}
+                </button>
+              ))}
+            </div>
+          )}
+        </Section>
+
+        {focus !== 'date' && whenSection}
+
+        <Section title="Valor">
+          <div className="relative w-44">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted">R$</span>
+            <input
+              className="input pl-11 num"
+              inputMode="decimal"
+              value={value}
+              onChange={e => { setValue(e.target.value); setValueEdited(true) }}
+              placeholder="0"
+              aria-label="Valor em reais"
+            />
+          </div>
+          {value !== '' && parsedValue === null && <p className="text-[14px] text-red-600 dark:text-red-400">Valor inválido</p>}
+        </Section>
+
+        <Section title="Pagamento">
+          <div className="flex flex-wrap gap-2">
+            {methods.map(p => (
+              <button key={p.id} type="button" className="chip" aria-pressed={paymentMethodId === p.id} onClick={() => setPaymentMethodId(p.id)}>
+                {p.name}
+              </button>
+            ))}
+            <button type="button" className="chip" aria-pressed={paymentMethodId === null} onClick={() => setPaymentMethodId(null)}>Depois</button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="chip" aria-pressed={hasDeposit} onClick={() => setHasDeposit(v => !v)}>
+              Sinal já pago
+            </button>
+            {hasDeposit && (
+              <div className="relative w-36">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted">R$</span>
+                <input className="input pl-11 num" inputMode="decimal" value={deposit} onChange={e => setDeposit(e.target.value)} placeholder="0" aria-label="Valor do sinal" autoFocus={!editing} />
+              </div>
+            )}
+          </div>
+          {hasDeposit && parsedValue !== null && parseMoney(deposit) !== null && (
+            <p className="text-[14px] text-muted">Falta receber {formatCurrency(Math.max(0, parsedValue - (parseMoney(deposit) ?? 0)))} no dia.</p>
+          )}
+        </Section>
+
+        {editing ? (
+          <Section title="Situação">
+            <div className="flex flex-wrap gap-2">
+              {ALL_STATUSES.map(s => (
+                <button key={s} type="button" className="chip" aria-pressed={status === s} onClick={() => setStatus(s)}>{STATUS_LABEL[s]}</button>
+              ))}
+            </div>
+          </Section>
+        ) : isPast && (
+          <Section title="Já aconteceu: como foi?">
+            <div className="flex gap-2">
+              <button type="button" className="chip" aria-pressed={pastOutcome === 'COMPLETED'} onClick={() => setPastOutcome('COMPLETED')}>Feito</button>
+              <button type="button" className="chip" aria-pressed={pastOutcome === 'NO_SHOW'} onClick={() => setPastOutcome('NO_SHOW')}>Faltou</button>
+            </div>
+            {pastOutcome === 'COMPLETED' && <p className="text-[14px] text-muted">A receita entra no Caixa na data do atendimento.</p>}
+          </Section>
+        )}
+
+        {showNotes ? (
+          <Section title="Observação">
+            <textarea className="input py-3 min-h-[96px]" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Ex.: chega 30 min antes, make para foto" />
+          </Section>
+        ) : (
+          <button type="button" className="btn-ghost -ml-3 text-brand" onClick={() => setShowNotes(true)}>
+            <MessageSquarePlus size={20} /> Adicionar observação
+          </button>
+        )}
+      </div>
+    </Sheet>
+  )
+}
