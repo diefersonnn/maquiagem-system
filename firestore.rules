@@ -1,0 +1,21 @@
+// Regras sugeridas para o Firestore do Blush.
+//
+// NÃO são publicadas pelo "firebase deploy" (o firebase.json não aponta para este arquivo),
+// para nada no banco mudar sem você ver. Para usar:
+//   1. Firebase Console › Authentication › Usuários: copie o UID da sua conta.
+//   2. Troque UID_DA_DONA abaixo por esse UID.
+//   3. Firebase Console › Firestore Database › Regras: cole o texto e clique em Publicar.
+// Se outra pessoa também usa o sistema, inclua o UID dela:
+//   request.auth.uid in ['UID_DA_DONA', 'UID_DA_OUTRA_PESSOA']
+//
+// Também em Authentication › Configurações › Ações do usuário: desmarque "Permitir criação
+// de contas" (assim ninguém cria uma conta pela API pública para tentar ler os dados).
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == 'UID_DA_DONA';
+    }
+  }
+}

@@ -1,21 +1,21 @@
-export interface User {
-  id: string
-  email: string
-  name: string
-  createdAt?: string
-}
+export type ContactType = 'whatsapp' | 'instagram' | 'facebook'
 
 export interface Client {
   id: string
   firstName: string
   lastName: string
-  phone: string
-  createdAt: string
-  updatedAt: string
-  totalSpent?: number
-  totalAppointments?: number
-  lastAppointment?: string | null
-  nextAppointment?: string | null
+  phone: string               // número do WhatsApp; '' quando o contato é por outro sistema
+  contactType?: ContactType   // ausente nos cadastros antigos = 'whatsapp'
+  instagram?: string          // ex.: '@maria.make' (sempre minúsculo)
+  facebook?: string           // nome como aparece no Facebook
+  // Ficha (opcional)
+  birthday?: string           // 'MM-DD', sem ano
+  skinType?: string
+  allergies?: string
+  preferences?: string
+  notes?: string
+  createdAt: Date | null
+  updatedAt: Date | null
 }
 
 export interface Service {
@@ -23,14 +23,14 @@ export interface Service {
   name: string
   price: number
   active: boolean
-  createdAt: string
+  createdAt: Date | null
 }
 
 export interface PaymentMethod {
   id: string
   name: string
   active: boolean
-  createdAt: string
+  createdAt: Date | null
 }
 
 export type AppointmentStatus = 'SCHEDULED' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW'
@@ -39,16 +39,25 @@ export interface Appointment {
   id: string
   clientId: string
   serviceId: string
-  paymentMethodId?: string | null
-  date: string
+  paymentMethodId: string | null
+  date: Date
   status: AppointmentStatus
-  notes?: string | null
+  notes: string | null
   value: number
-  createdAt: string
-  updatedAt: string
-  client?: Client
-  service?: Service
-  paymentMethod?: PaymentMethod | null
+  deposit: number               // sinal já pago (0 quando não há)
+  clientName: string | null     // gravado no atendimento a partir de agora (os antigos não têm)
+  serviceName: string | null
+  createdAt: Date | null
+  updatedAt: Date | null
+}
+
+/** Atendimento com cliente, serviço e forma de pagamento já resolvidos para exibir. */
+export interface AppointmentView extends Appointment {
+  client: Client | null
+  service: Service | null
+  paymentMethod: PaymentMethod | null
+  clientLabel: string
+  serviceLabel: string
 }
 
 export type FinancialType = 'INCOME' | 'EXPENSE'
@@ -56,72 +65,34 @@ export type FinancialType = 'INCOME' | 'EXPENSE'
 export interface Financial {
   id: string
   type: FinancialType
-  clientId?: string | null
-  appointmentId?: string | null
-  paymentMethodId?: string | null
+  kind: 'deposit' | 'balance' | null   // receitas de atendimento: sinal ou restante (antigas: null = valor cheio)
+  clientId: string | null
+  appointmentId: string | null
+  inventoryId: string | null
+  paymentMethodId: string | null
   description: string
   value: number
-  date: string
-  category?: string | null
-  createdAt: string
-  client?: { id: string; firstName: string; lastName: string } | null
-  paymentMethod?: { id: string; name: string } | null
+  date: Date          // como está gravado
+  day: Date           // dia efetivo, para exibir e agrupar (ver effectiveDay)
+  category: string | null
+  createdAt: Date | null
 }
 
 export interface InventoryItem {
   id: string
   name: string
   value: number
-  purchaseDate: string
-  notes?: string | null
-  category?: string | null
-  financialId?: string | null
-  createdAt: string
+  purchaseDate: Date
+  day: Date
+  notes: string | null
+  category: string | null
+  financialId: string | null
+  createdAt: Date | null
 }
 
-export interface DashboardData {
-  todayAppointments: Appointment[]
-  upcomingAppointments: Appointment[]
-  revenue: {
-    day: number
-    week: number
-    month: number
-    year: number
-  }
-  projection: {
-    day: number
-    month: number
-  }
-  expenses: {
-    month: number
-  }
-  netProfit: number
-  totalClients: number
-  chartData: { day: string; value: number }[]
-  serviceRevenue: { name: string; value: number; count: number }[]
-}
-
-export interface FinancialSummary {
-  items: Financial[]
-  summary: {
-    totalIncome: number
-    totalExpenses: number
-    netProfit: number
-  }
-}
-
-export const STATUS_LABELS: Record<AppointmentStatus, string> = {
-  SCHEDULED: 'Agendado',
-  CONFIRMED: 'Confirmado',
-  COMPLETED: 'Realizado',
-  CANCELLED: 'Cancelado',
-  NO_SHOW: 'Não compareceu',
-}
-
-export const STATUS_COLORS: Record<AppointmentStatus, string> = {
-  SCHEDULED: 'bg-blue-100 text-blue-700',
-  CONFIRMED: 'bg-green-100 text-green-700',
-  COMPLETED: 'bg-purple-100 text-purple-700',
-  CANCELLED: 'bg-red-100 text-red-700',
-  NO_SHOW: 'bg-gray-100 text-gray-700',
+export interface AppSettings {
+  intervalMinutes: number
+  reminderTemplate: string
+  winBackTemplate: string
+  birthdayTemplate: string
 }

@@ -1,306 +1,285 @@
 'use client'
 
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRouter } from 'next/navigation'
-import { getClients, createClient, updateClient, deleteClient } from '@/lib/firestore'
-import { Client } from '@/types'
-import { formatCurrency, formatDate, formatPhone } from '@/lib/utils'
-import { Plus, Search, Users, Phone, Calendar, DollarSign, ChevronRight, Edit2, Trash2, X } from 'lucide-react'
-import { useToast } from '@/app/providers'
+import { Suspense, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { Cake, ChevronLeft, ChevronRight, Search, UserPlus, Users, X } from 'lucide-react'
+import type { Client } from '@/types'
+import PageHeader from '@/components/layout/PageHeader'
+import { Avatar, EmptyState, ErrorState, Loading } from '@/components/ui/bits'
+import ClientContact from '@/components/clients/ClientContact'
+import ClientFormSheet from '@/components/clients/ClientFormSheet'
+import MessageButton from '@/components/clients/MessageButton'
+import { useCompletedAppointments, useOpenAppointments } from '@/lib/live'
+import { useRefData } from '@/lib/refdata'
+import { useDebounced, useNow } from '@/lib/hooks'
+import { cn } from '@/lib/utils'
+import {
+  WIN_BACK_DAYS, birthdaysInMonth, fullName, matchesClient, parseBirthday, searchClients, visitStats, winBackList,
+} from '@/lib/domain/clients'
+import { fillTemplate } from '@/lib/domain/messages'
+import { normalizeText, onlyDigits, plural } from '@/lib/domain/text'
 
-function ClientFormModal({
-  client,
-  onClose,
-  onSuccess,
-}: {
-  client?: Client | null
-  onClose: () => void
-  onSuccess: () => void
-}) {
-  const [form, setForm] = useState({
-    firstName: client?.firstName || '',
-    lastName: client?.lastName || '',
-    phone: client?.phone || '',
-  })
-  const [loading, setLoading] = useState(false)
-  const { addToast } = useToast()
+type Filter = 'todas' | 'voltar' | 'aniversario'
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
-    try {
-      if (client) {
-        await updateClient(client.id, form)
-        addToast('success', 'Cliente atualizado!')
-      } else {
-        await createClient(form)
-        addToast('success', 'Cliente cadastrado!')
-      }
-      onSuccess()
-      onClose()
-    } catch (err: any) {
-      addToast('error', err.message || 'Erro ao salvar cliente')
-    } finally {
-      setLoading(false)
+const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+
+function ClientLink({ client, children, className, avatar = true }: { client: Client; children?: React.ReactNode; className?: string; avatar?: boolean }) {
+  return (
+    <Link href={`/cliente?id=${client.id}`} className={cn('flex items-center gap-3 min-w-0 flex-1 min-h-[64px] py-2', className)}>
+      {avatar && <Avatar name={fullName(client)} size={40} />}
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold truncate">{fullName(client)}</span>
+        {children ?? <ClientContact client={client} className="text-[14px] text-muted" />}
+      </span>
+    </Link>
+  )
+}
+
+function AllClients({ query, month }: { query: string; month: number }) {
+  const ref = useRefData()
+  const list = useMemo(() => searchClients(ref.clients, query), [ref.clients, query])
+
+  // Sem busca: em ordem alfabética, com a letra inicial separando os grupos
+  const groups = useMemo(() => {
+    if (query.trim()) return [{ letter: '', items: list }]
+    const map = new Map<string, Client[]>()
+    for (const c of list) {
+      const letter = normalizeText(fullName(c)).charAt(0).toUpperCase() || '#'
+      const key = /[A-Z]/.test(letter) ? letter : '#'
+      map.set(key, [...(map.get(key) ?? []), c])
     }
-  }
+    return Array.from(map, ([letter, items]) => ({ letter, items }))
+  }, [list, query])
 
-  const handlePhoneChange = (v: string) => {
-    const digits = v.replace(/\D/g, '')
-    let formatted = digits
-    if (digits.length <= 10) {
-      formatted = digits.replace(/(\d{2})(\d{4})(\d{0,4})/, '($1) $2-$3')
-    } else {
-      formatted = digits.replace(/(\d{2})(\d{5})(\d{0,4})/, '($1) $2-$3')
-    }
-    setForm(f => ({ ...f, phone: formatted.slice(0, 15) }))
+  if (list.length === 0) {
+    return (
+      <div className="card">
+        <EmptyState icon={Search} title="Ninguém encontrado" text="Busque pelo nome, pelo @ do Instagram ou pelo telefone." />
+      </div>
+    )
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl w-full max-w-md">
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-800">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-            {client ? 'Editar Cliente' : 'Novo Cliente'}
-          </h2>
-          <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800">
-            <X size={18} />
-          </button>
-        </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">Nome *</label>
-              <input
-                className="input"
-                value={form.firstName}
-                onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))}
-                required
-                placeholder="Ana"
-              />
-            </div>
-            <div>
-              <label className="label">Sobrenome *</label>
-              <input
-                className="input"
-                value={form.lastName}
-                onChange={e => setForm(f => ({ ...f, lastName: e.target.value }))}
-                required
-                placeholder="Silva"
-              />
-            </div>
+    <div className="space-y-4">
+      {groups.map(g => (
+        <section key={g.letter || 'busca'} aria-label={g.letter ? `Letra ${g.letter}` : 'Resultado da busca'}>
+          {g.letter && <h2 className="eyebrow px-1 mb-1.5">{g.letter}</h2>}
+          <div className="card divide-y divide-line">
+            {g.items.map(c => (
+              <div key={c.id} className="flex items-center gap-2 px-4">
+                <ClientLink client={c} />
+                {parseBirthday(c.birthday)?.month === month && <Cake size={18} className="text-brand shrink-0" aria-label="Faz aniversário este mês" />}
+                <ChevronRight size={18} className="text-muted shrink-0" aria-hidden />
+              </div>
+            ))}
           </div>
-          <div>
-            <label className="label">Celular *</label>
-            <input
-              className="input"
-              value={form.phone}
-              onChange={e => handlePhoneChange(e.target.value)}
-              required
-              placeholder="(11) 99999-9999"
-            />
-          </div>
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
-            <button type="submit" disabled={loading} className="btn-primary flex-1">
-              {loading ? 'Salvando...' : client ? 'Atualizar' : 'Cadastrar'}
-            </button>
-          </div>
-        </form>
-      </div>
+        </section>
+      ))}
     </div>
   )
 }
 
-export default function ClientsPage() {
-  const [search, setSearch] = useState('')
-  const [showModal, setShowModal] = useState(false)
-  const [editClient, setEditClient] = useState<Client | null>(null)
-  const router = useRouter()
-  const { addToast } = useToast()
-  const queryClient = useQueryClient()
+function WinBack({ query, now }: { query: string; now: Date }) {
+  const ref = useRefData()
+  const completed = useCompletedAppointments()
+  const open = useOpenAppointments()
 
-  const { data: clients = [], isLoading } = useQuery<Client[]>({
-    queryKey: ['clients', search],
-    queryFn: () => getClients(search || undefined) as Promise<Client[]>,
-  })
+  const list = useMemo(() => {
+    if (!completed.data || !open.data) return null
+    const scheduled = new Set(open.data.filter(a => a.date.getTime() >= now.getTime()).map(a => a.clientId))
+    return winBackList(ref.clients, visitStats(completed.data), now, { exclude: scheduled })
+      .filter(x => matchesClient(x.client, query))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [completed.data, open.data, ref.clients, query, now.toDateString()])
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteClient(id),
-    onSuccess: () => {
-      addToast('success', 'Cliente removido')
-      queryClient.invalidateQueries({ queryKey: ['clients'] })
-    },
-    onError: () => addToast('error', 'Erro ao remover cliente'),
-  })
-
-  const handleDelete = (client: Client) => {
-    if (confirm(`Remover ${client.firstName} ${client.lastName}? Esta ação não pode ser desfeita.`)) {
-      deleteMutation.mutate(client.id)
-    }
-  }
+  if (completed.error || open.error) return <ErrorState />
+  if (!list) return <Loading className="py-10" />
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <Users size={24} className="text-primary-500" />
-            Clientes
-          </h1>
-          <p className="text-sm text-gray-500 mt-0.5">{clients.length} clientes cadastrados</p>
+    <>
+      <p className="text-[15px] text-muted mb-3">
+        Sem visita há {WIN_BACK_DAYS} dias ou mais e sem horário marcado. Quem sumiu há menos tempo vem primeiro: é mais fácil de voltar.
+      </p>
+      {list.length === 0 ? (
+        <div className="card"><EmptyState icon={Users} title="Ninguém para chamar agora" text="Todas as clientes vieram há pouco tempo ou já têm horário." /></div>
+      ) : (
+        <div className="card divide-y divide-line">
+          {list.map(({ client, stats, days }) => (
+            <div key={client.id} className="flex items-center gap-2 px-4">
+              <ClientLink client={client}>
+                <span className="block text-[14px] text-muted truncate">
+                  {plural(stats.count, 'visita', 'visitas')} · há {days} dias
+                </span>
+              </ClientLink>
+              <MessageButton
+                client={client}
+                message={fillTemplate(ref.settings.winBackTemplate, { nome: client.firstName })}
+                label="Chamar"
+                className="px-4 shrink-0"
+              />
+            </div>
+          ))}
         </div>
-        <button onClick={() => { setEditClient(null); setShowModal(true) }} className="btn-primary">
-          <Plus size={16} />
-          Novo Cliente
+      )}
+    </>
+  )
+}
+
+/** "É hoje", "Amanhã", "Daqui a 5 dias" ou "Já passou" (só no mês atual). */
+function birthdayHint(day: number, month: number, now: Date): string | null {
+  if (month !== now.getMonth() + 1) return null
+  const diff = day - now.getDate()
+  if (diff === 0) return 'É hoje'
+  if (diff === 1) return 'Amanhã'
+  return diff > 1 ? `Daqui a ${diff} dias` : 'Já passou'
+}
+
+function Birthdays({ query, now }: { query: string; now: Date }) {
+  const ref = useRefData()
+  const [month, setMonth] = useState(now.getMonth() + 1)
+  const list = useMemo(
+    () => birthdaysInMonth(ref.clients, month).filter(x => matchesClient(x.client, query)),
+    [ref.clients, month, query],
+  )
+  const today = now.getMonth() + 1 === month ? now.getDate() : null
+
+  return (
+    <>
+      <div className="flex items-center justify-between -mx-2 mb-2">
+        <button type="button" className="icon-btn" onClick={() => setMonth(m => (m === 1 ? 12 : m - 1))} aria-label="Mês anterior">
+          <ChevronLeft size={22} />
+        </button>
+        <span className="font-semibold">{MONTHS[month - 1]}</span>
+        <button type="button" className="icon-btn" onClick={() => setMonth(m => (m === 12 ? 1 : m + 1))} aria-label="Próximo mês">
+          <ChevronRight size={22} />
         </button>
       </div>
-
-      {/* Search */}
-      <div className="card p-4">
-        <div className="relative">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            className="input pl-9"
-            placeholder="Buscar por nome ou telefone..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
+      {list.length === 0 ? (
+        <div className="card">
+          <EmptyState icon={Cake} title="Nenhum aniversário neste mês" text="Anote o aniversário na ficha da cliente (Editar › Aniversário)." />
         </div>
-      </div>
+      ) : (
+        <div className="card divide-y divide-line">
+          {list.map(({ client, day }) => {
+            const hint = birthdayHint(day, month, now)
+            return (
+              <div key={client.id} className="flex items-center gap-3 px-4">
+                <span className={cn(
+                  'w-11 shrink-0 text-center rounded-xl py-1 font-bold num',
+                  day === today ? 'bg-brand text-onbrand' : 'bg-soft text-brand',
+                )}>
+                  {String(day).padStart(2, '0')}
+                </span>
+                <ClientLink client={client} avatar={false}>
+                  {hint ? <span className={cn('block text-[14px] truncate', day === today ? 'text-brand font-semibold' : 'text-muted')}>{hint}</span> : undefined}
+                </ClientLink>
+                <MessageButton
+                  client={client}
+                  message={fillTemplate(ref.settings.birthdayTemplate, { nome: client.firstName })}
+                  label="Parabéns"
+                  className="px-4 shrink-0"
+                />
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </>
+  )
+}
 
-      {/* Table */}
-      <div className="card overflow-hidden">
-        {isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          </div>
-        ) : clients.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-3">
-            <Users size={40} className="text-gray-300" />
-            <p className="text-gray-500">Nenhum cliente encontrado</p>
-            <button onClick={() => setShowModal(true)} className="btn-primary text-sm">
-              Cadastrar primeiro cliente
-            </button>
-          </div>
-        ) : (
-          <>
-            {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-gray-100 dark:border-gray-800">
-                    <th className="text-left px-6 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Cliente</th>
-                    <th className="text-left px-6 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Telefone</th>
-                    <th className="text-left px-6 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Atendimentos</th>
-                    <th className="text-left px-6 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Total Gasto</th>
-                    <th className="text-left px-6 py-3 text-xs font-semibold text-gray-400 uppercase tracking-wide">Último Atend.</th>
-                    <th className="px-6 py-3" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
-                  {clients.map(client => (
-                    <tr
-                      key={client.id}
-                      className="hover:bg-gray-50 dark:hover:bg-gray-800/50 cursor-pointer transition-colors"
-                      onClick={() => router.push(`/clients/${client.id}`)}
-                    >
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary-400 to-rose-400 flex items-center justify-center text-white text-sm font-bold flex-shrink-0">
-                            {client.firstName.charAt(0)}
-                          </div>
-                          <div>
-                            <p className="font-medium text-gray-900 dark:text-white">
-                              {client.firstName} {client.lastName}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="text-sm text-gray-600 dark:text-gray-300 flex items-center gap-1">
-                          <Phone size={13} className="text-gray-400" />
-                          {client.phone}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="badge bg-primary-50 text-primary-700 dark:bg-primary-900/50 dark:text-primary-400">
-                          {client.totalAppointments || 0} atend.
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="text-sm font-semibold text-gray-900 dark:text-white">
-                          {formatCurrency(client.totalSpent || 0)}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="text-sm text-gray-500">
-                          {client.lastAppointment ? formatDate(client.lastAppointment) : '-'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                          <button
-                            onClick={() => { setEditClient(client); setShowModal(true) }}
-                            className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-600 transition-colors"
-                          >
-                            <Edit2 size={15} />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(client)}
-                            className="p-2 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500 transition-colors"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                          <ChevronRight size={15} className="text-gray-300" />
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+function ClientsPage() {
+  const ref = useRefData()
+  const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const now = useNow()
+  const [search, setSearch] = useState('')
+  const [creating, setCreating] = useState(false)
+  const query = useDebounced(search, 300)
 
-            {/* Mobile Cards */}
-            <div className="md:hidden divide-y divide-gray-100 dark:divide-gray-800">
-              {clients.map(client => (
-                <div
-                  key={client.id}
-                  className="p-4 hover:bg-gray-50 dark:hover:bg-gray-800/50 cursor-pointer"
-                  onClick={() => router.push(`/clients/${client.id}`)}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-400 to-rose-400 flex items-center justify-center text-white font-bold">
-                        {client.firstName.charAt(0)}
-                      </div>
-                      <div>
-                        <p className="font-medium text-gray-900 dark:text-white">{client.firstName} {client.lastName}</p>
-                        <p className="text-sm text-gray-400">{client.phone}</p>
-                      </div>
-                    </div>
-                    <ChevronRight size={18} className="text-gray-300" />
-                  </div>
-                  <div className="flex gap-4 mt-3 pl-13">
-                    <span className="text-xs text-gray-400">{client.totalAppointments || 0} atendimentos</span>
-                    <span className="text-xs font-semibold text-primary-600">{formatCurrency(client.totalSpent || 0)}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </>
+  const raw = params.get('filtro')
+  const filter: Filter = raw === 'voltar' || raw === 'aniversario' ? raw : 'todas'
+  const setFilter = (f: Filter) => router.replace(f === 'todas' ? pathname : `${pathname}?filtro=${f}`, { scroll: false })
+  const month = now.getMonth() + 1
+  const birthdayCount = useMemo(() => birthdaysInMonth(ref.clients, month).length, [ref.clients, month])
+
+  const chips: { value: Filter; label: string }[] = [
+    { value: 'todas', label: `Todas · ${ref.clients.length}` },
+    { value: 'voltar', label: 'Chamar de volta' },
+    { value: 'aniversario', label: `Aniversariantes · ${birthdayCount}` },
+  ]
+
+  return (
+    <>
+      <PageHeader
+        title="Clientes"
+        actions={
+          <button type="button" className="btn-soft px-4" onClick={() => setCreating(true)}>
+            <UserPlus size={20} /> Nova
+          </button>
+        }
+      />
+
+      <div className="relative">
+        <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+        <input
+          type="text"
+          enterKeyHint="search"
+          className="input pl-12 pr-12"
+          placeholder="Nome, @ ou telefone"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          inputMode={onlyDigits(search).length > 2 && !/[a-z]/i.test(search) ? 'tel' : 'text'}
+          aria-label="Buscar cliente"
+          autoComplete="off"
+        />
+        {search && (
+          <button type="button" className="icon-btn absolute right-0 top-1/2 -translate-y-1/2" onClick={() => setSearch('')} aria-label="Limpar busca">
+            <X size={20} />
+          </button>
         )}
       </div>
 
-      {showModal && (
-        <ClientFormModal
-          client={editClient}
-          onClose={() => { setShowModal(false); setEditClient(null) }}
-          onSuccess={() => queryClient.invalidateQueries({ queryKey: ['clients'] })}
-        />
+      <div className="scroll-x -mx-4 px-4 sm:mx-0 sm:px-0 mt-3 mb-4" role="group" aria-label="Filtro">
+        {chips.map(c => (
+          <button key={c.value} type="button" className="chip shrink-0" aria-pressed={filter === c.value} onClick={() => setFilter(c.value)}>
+            {c.label}
+          </button>
+        ))}
+      </div>
+
+      {!ref.clientsReady ? (
+        <Loading />
+      ) : ref.clients.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon={Users}
+            title="Nenhuma cliente ainda"
+            text="Cadastre aqui ou direto no novo agendamento."
+            action={<button type="button" className="btn-primary" onClick={() => setCreating(true)}><UserPlus size={20} /> Nova cliente</button>}
+          />
+        </div>
+      ) : filter === 'voltar' ? (
+        <WinBack query={query} now={now} />
+      ) : filter === 'aniversario' ? (
+        <Birthdays query={query} now={now} />
+      ) : (
+        <AllClients query={query} month={month} />
       )}
-    </div>
+
+      {creating && (
+        <ClientFormSheet onClose={() => setCreating(false)} onSaved={id => router.push(`/cliente?id=${id}`)} />
+      )}
+    </>
+  )
+}
+
+export default function ClientsPageWrapper() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <ClientsPage />
+    </Suspense>
   )
 }

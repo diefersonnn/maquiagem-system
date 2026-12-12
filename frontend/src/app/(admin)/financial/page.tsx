@@ -1,366 +1,375 @@
 'use client'
 
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { getFinancials, createFinancial, deleteFinancial } from '@/lib/firestore'
-import { Financial, FinancialSummary } from '@/types'
-import { formatCurrency, formatDate } from '@/lib/utils'
-import {
-  DollarSign, TrendingUp, TrendingDown, Plus, X, Trash2,
-  ArrowUpCircle, ArrowDownCircle, Filter
-} from 'lucide-react'
-import { useToast } from '@/app/providers'
+import { Suspense, useCallback, useMemo, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { addDays, addMonths, endOfMonth, format, isSameMonth, startOfMonth } from 'date-fns'
+import { ChevronLeft, ChevronRight, Plus, Receipt, Search, ShoppingBag, X } from 'lucide-react'
+import type { Financial, FinancialType, InventoryItem } from '@/types'
+import PageHeader from '@/components/layout/PageHeader'
+import { EmptyState, ErrorState, Loading, Segmented } from '@/components/ui/bits'
+import { useAgendaActions } from '@/components/appointments/AgendaActions'
+import EntrySheet from '@/components/finance/EntrySheet'
+import PurchaseSheet from '@/components/finance/PurchaseSheet'
+import Summary from '@/components/finance/Summary'
+import { PURCHASE_CATEGORIES } from '@/components/finance/categories'
+import { useFinancialsBetween, useInventory, useOpenAppointments } from '@/lib/live'
+import { useRefData } from '@/lib/refdata'
+import { useDebounced, useNow } from '@/lib/hooks'
+import { cn, formatCurrency, heroNumberClass } from '@/lib/utils'
+import { monthLabel, relativeDay, toDateInput } from '@/lib/domain/dates'
+import { receivable, sumValues } from '@/lib/domain/finance'
+import { round2 } from '@/lib/domain/money'
+import { normalizeText, plural } from '@/lib/domain/text'
 
-const EXPENSE_CATEGORIES = ['Material', 'Despesas fixas', 'Transporte', 'Marketing', 'Outros']
+type Tab = 'entradas' | 'saidas' | 'compras' | 'resumo'
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'entradas', label: 'Entradas' },
+  { value: 'saidas', label: 'Saídas' },
+  { value: 'compras', label: 'Compras' },
+  { value: 'resumo', label: 'Resumo' },
+]
 
-type PeriodFilter = 'today' | 'week' | 'month' | 'year' | 'custom'
-
-function getPeriodDates(period: PeriodFilter, customStart: string, customEnd: string): { start: Date; end: Date } {
-  const now = new Date()
-  switch (period) {
-    case 'today':
-      return {
-        start: new Date(now.getFullYear(), now.getMonth(), now.getDate()),
-        end: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59),
-      }
-    case 'week': {
-      const ws = new Date(now); ws.setDate(now.getDate() - now.getDay()); ws.setHours(0, 0, 0, 0)
-      return { start: ws, end: new Date() }
-    }
-    case 'month':
-      return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: new Date() }
-    case 'year':
-      return { start: new Date(now.getFullYear(), 0, 1), end: new Date() }
-    case 'custom':
-      return {
-        start: customStart ? new Date(customStart) : new Date(now.getFullYear(), now.getMonth(), 1),
-        end: customEnd ? new Date(customEnd + 'T23:59:59') : new Date(),
-      }
-  }
+/** "2026-12" → 1º de dezembro de 2026; qualquer outra coisa → null */
+function parseMonthParam(value: string | null): Date | null {
+  const m = /^(\d{4})-(\d{2})$/.exec(value ?? '')
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return null
+  return new Date(Number(m[1]), Number(m[2]) - 1, 1)
 }
 
-function IncomeModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
-  const [form, setForm] = useState({
-    description: '',
-    value: '',
-    date: new Date().toISOString().split('T')[0],
-    category: 'Atendimento',
-  })
-  const [loading, setLoading] = useState(false)
-  const { addToast } = useToast()
+function parseYearParam(value: string | null): number | null {
+  const m = /^(\d{4})$/.exec(value ?? '')
+  return m ? Number(m[1]) : null
+}
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
-    try {
-      await createFinancial({ ...form, type: 'INCOME', value: parseFloat(form.value) })
-      addToast('success', 'Receita registrada!')
-      onSuccess()
-      onClose()
-    } catch {
-      addToast('error', 'Erro ao registrar receita')
-    } finally {
-      setLoading(false)
+/** Nas três colunas estreitas, "R$" pode ir para a linha de cima num celular pequeno, em vez de o número quebrar no meio. */
+function breakable(money: string): string {
+  return money.replace(/[  ]/g, ' ')
+}
+
+/** Lançamentos agrupados por dia, do mais recente ao mais antigo. */
+function DayGroups({ items, now, expense, onOpen }: { items: Financial[]; now: Date; expense?: boolean; onOpen: (f: Financial) => void }) {
+  const ref = useRefData()
+  const groups = useMemo(() => {
+    const sorted = [...items].sort((a, b) => b.day.getTime() - a.day.getTime() || (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0))
+    const map = new Map<string, Financial[]>()
+    for (const f of sorted) {
+      const key = toDateInput(f.day)
+      map.set(key, [...(map.get(key) ?? []), f])
     }
-  }
+    return Array.from(map.values())
+  }, [items])
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl w-full max-w-md">
-        <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
-          <h2 className="font-semibold text-gray-900 dark:text-white">Nova Receita</h2>
-          <button onClick={onClose}><X size={18} /></button>
-        </div>
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div>
-            <label className="label">Descrição *</label>
-            <input className="input" value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} required placeholder="Ex: Maquiagem festa" />
+    <div className="space-y-4">
+      {groups.map(list => (
+        <section key={toDateInput(list[0].day)}>
+          <div className="flex items-baseline justify-between px-1 mb-1.5">
+            <h3 className="eyebrow">{relativeDay(list[0].day, now)}</h3>
+            <span className="text-[14px] text-muted num">{expense ? '− ' : ''}{formatCurrency(sumValues(list))}</span>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">Valor (R$) *</label>
-              <input type="number" step="0.01" className="input" value={form.value} onChange={e => setForm(f => ({ ...f, value: e.target.value }))} required placeholder="0,00" />
-            </div>
-            <div>
-              <label className="label">Data *</label>
-              <input type="date" className="input" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} required />
-            </div>
+          <div className="card overflow-hidden divide-y divide-line">
+            {list.map(f => {
+              const meta = [
+                f.paymentMethodId ? ref.methodName(f.paymentMethodId) : expense ? null : 'Sem forma definida',
+                f.kind === 'deposit' ? 'sinal' : null,
+                f.inventoryId ? 'compra' : !f.appointmentId ? f.category ?? 'avulso' : null,
+              ].filter(Boolean)
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => onOpen(f)}
+                  className="flex items-center gap-3 w-full min-h-[64px] px-4 py-2.5 text-left hover:bg-ink/[.03] active:bg-ink/[.06]"
+                >
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-semibold line-clamp-2 break-words">{f.description || 'Sem descrição'}</span>
+                    {meta.length > 0 && <span className="block text-[14px] text-muted truncate">{meta.join(' · ')}</span>}
+                  </span>
+                  <span className={cn('font-semibold num shrink-0', expense && 'text-ink/80')}>
+                    {expense ? '− ' : ''}{formatCurrency(f.value)}
+                  </span>
+                </button>
+              )
+            })}
           </div>
-          <div className="flex gap-3">
-            <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
-            <button type="submit" disabled={loading} className="btn-primary flex-1">{loading ? 'Salvando...' : 'Registrar'}</button>
-          </div>
-        </form>
-      </div>
+        </section>
+      ))}
     </div>
   )
 }
 
-function ExpenseModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
-  const [form, setForm] = useState({
-    description: '',
-    value: '',
-    date: new Date().toISOString().split('T')[0],
-    category: 'Outros',
-  })
-  const [loading, setLoading] = useState(false)
-  const { addToast } = useToast()
+function Purchases({ month, onOpen, onNew }: { month: Date; onOpen: (item: InventoryItem) => void; onNew: () => void }) {
+  const query = useInventory()
+  const [scope, setScope] = useState<'mes' | 'todas'>('mes')
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState<string | null>(null)
+  const q = normalizeText(useDebounced(search, 300))
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
-    try {
-      await createFinancial({ ...form, type: 'EXPENSE', value: parseFloat(form.value) })
-      addToast('success', 'Despesa registrada!')
-      onSuccess()
-      onClose()
-    } catch {
-      addToast('error', 'Erro ao registrar despesa')
-    } finally {
-      setLoading(false)
-    }
-  }
+  const all = query.data
+  const categories = useMemo(() => {
+    const extra = (all ?? []).map(i => i.category).filter((c): c is string => !!c && !PURCHASE_CATEGORIES.includes(c))
+    return [...PURCHASE_CATEGORIES, ...Array.from(new Set(extra))]
+  }, [all])
+  const items = useMemo(() => (all ?? [])
+    .filter(i => scope === 'todas' || isSameMonth(i.day, month))
+    .filter(i => !category || i.category === category)
+    .filter(i => !q || normalizeText(`${i.name} ${i.notes ?? ''}`).includes(q))
+    .sort((a, b) => b.day.getTime() - a.day.getTime()), [all, scope, month, category, q])
+
+  if (query.error) return <ErrorState />
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl w-full max-w-md">
-        <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
-          <h2 className="font-semibold text-gray-900 dark:text-white">Nova Despesa</h2>
-          <button onClick={onClose}><X size={18} /></button>
-        </div>
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div>
-            <label className="label">Descrição *</label>
-            <input className="input" value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} required placeholder="Ex: Energia elétrica" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">Valor (R$) *</label>
-              <input type="number" step="0.01" className="input" value={form.value} onChange={e => setForm(f => ({ ...f, value: e.target.value }))} required placeholder="0,00" />
-            </div>
-            <div>
-              <label className="label">Data *</label>
-              <input type="date" className="input" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} required />
-            </div>
-          </div>
-          <div>
-            <label className="label">Categoria</label>
-            <select className="select" value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>
-              {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </div>
-          <div className="flex gap-3">
-            <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
-            <button type="submit" disabled={loading} className="btn-primary flex-1">{loading ? 'Salvando...' : 'Registrar'}</button>
-          </div>
-        </form>
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        <Segmented<'mes' | 'todas'>
+          label="Quais compras"
+          value={scope}
+          onChange={setScope}
+          options={[{ value: 'mes', label: 'Neste mês' }, { value: 'todas', label: 'Todas' }]}
+          className="flex-1"
+        />
+        <button type="button" className="btn-soft px-4" onClick={onNew}><Plus size={20} /> Nova</button>
       </div>
+      <div className="relative">
+        <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+        <input
+          type="text"
+          enterKeyHint="search"
+          className="input pl-12 pr-12"
+          placeholder="Buscar produto"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          aria-label="Buscar compra"
+        />
+        {search && (
+          <button type="button" className="icon-btn absolute right-0 top-1/2 -translate-y-1/2" onClick={() => setSearch('')} aria-label="Limpar busca">
+            <X size={20} />
+          </button>
+        )}
+      </div>
+      <div className="scroll-x -mx-4 px-4 sm:mx-0 sm:px-0" role="group" aria-label="Categoria">
+        <button type="button" className="chip shrink-0" aria-pressed={category === null} onClick={() => setCategory(null)}>Todas</button>
+        {categories.map(c => (
+          <button key={c} type="button" className="chip shrink-0" aria-pressed={category === c} onClick={() => setCategory(category === c ? null : c)}>{c}</button>
+        ))}
+      </div>
+
+      {!all ? (
+        <Loading className="py-10" />
+      ) : items.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon={ShoppingBag}
+            title={all.length === 0 ? 'Nenhuma compra lançada' : 'Nenhuma compra encontrada'}
+            text="Cada compra lança a saída no Caixa sozinha."
+            action={<button type="button" className="btn-primary" onClick={onNew}><Plus size={20} /> Nova compra</button>}
+          />
+        </div>
+      ) : (
+        <>
+          <p className="text-[15px] text-muted px-1">
+            {plural(items.length, 'compra', 'compras')} · <strong className="text-ink num">{formatCurrency(sumValues(items))}</strong>
+          </p>
+          <div className="card overflow-hidden divide-y divide-line">
+            {items.map(i => (
+              <button
+                key={i.id}
+                type="button"
+                onClick={() => onOpen(i)}
+                className="flex items-center gap-3 w-full min-h-[64px] px-4 py-2.5 text-left hover:bg-ink/[.03] active:bg-ink/[.06]"
+              >
+                <span className="flex-1 min-w-0">
+                  <span className="block font-semibold line-clamp-2 break-words">{i.name}</span>
+                  <span className="block text-[14px] text-muted truncate">
+                    {[i.category, format(i.day, 'dd/MM/yyyy')].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+                <span className="font-semibold num shrink-0">{formatCurrency(i.value)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
+  )
+}
+
+function Caixa() {
+  const params = useSearchParams()
+  const router = useRouter()
+  const pathname = usePathname()
+  const now = useNow()
+  const { showAppointment } = useAgendaActions()
+
+  const rawTab = params.get('tab')
+  const tab: Tab = TABS.some(t => t.value === rawTab) ? (rawTab as Tab) : 'entradas'
+  const listTab = tab !== 'resumo'
+  const monthKey = params.get('mes')
+  const yearKey = params.get('ano')
+  // Entradas, Saídas e Compras: um mês (o atual, se a URL não disser outro)
+  const month = useMemo(() => parseMonthParam(monthKey) ?? startOfMonth(now), [monthKey, now])
+  // Resumo: o ano e, dentro dele, um mês em detalhe (opcional)
+  const detailMonth = useMemo(() => (listTab ? null : parseMonthParam(monthKey)), [listTab, monthKey])
+  const summaryYear = detailMonth?.getFullYear() ?? parseYearParam(yearKey) ?? now.getFullYear()
+
+  const [entry, setEntry] = useState<{ entry?: Financial; type: FinancialType } | null>(null)
+  const [purchase, setPurchase] = useState<{ item?: InventoryItem; itemId?: string; fallback?: Financial } | null>(null)
+
+  /** Grava aba, mês e ano na URL (voltar, recarregar e links levam ao mesmo lugar). */
+  const go = useCallback((next: { tab: Tab; month?: Date | null; year?: number | null }) => {
+    const qs = new URLSearchParams()
+    const today = new Date()
+    if (next.tab !== 'entradas') qs.set('tab', next.tab)
+    if (next.month) {
+      // Nas listas o mês atual fica implícito; no Resumo, "mes" é o mês aberto em detalhe
+      if (next.tab === 'resumo' || !isSameMonth(next.month, today)) qs.set('mes', format(next.month, 'yyyy-MM'))
+    } else if (next.tab === 'resumo' && next.year && next.year !== today.getFullYear()) {
+      qs.set('ano', String(next.year))
+    }
+    const s = qs.toString()
+    router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false })
+  }, [router, pathname])
+
+  const changeTab = (next: Tab) => {
+    if (next === tab) return
+    if (next === 'resumo') go({ tab: next, year: month.getFullYear() }) // abre no ano do mês que estava na tela
+    else if (tab === 'resumo') go({ tab: next, month: detailMonth ?? (summaryYear === now.getFullYear() ? null : new Date(summaryYear, 11, 1)) })
+    else go({ tab: next, month })
+  }
+
+  // Um dia a mais de cada lado: lançamentos antigos gravados à meia-noite em UTC aparecem no dia certo
+  const monthStart = startOfMonth(month)
+  const finsQ = useFinancialsBetween(listTab ? addDays(monthStart, -1) : null, listTab ? addDays(endOfMonth(month), 1) : null)
+  const openQ = useOpenAppointments(listTab)
+
+  const totals = useMemo(() => {
+    const fins = (finsQ.data ?? []).filter(f => isSameMonth(f.day, month))
+    const incomes = fins.filter(f => f.type === 'INCOME')
+    const expenses = fins.filter(f => f.type === 'EXPENSE')
+    const received = sumValues(incomes)
+    const spent = sumValues(expenses)
+    return {
+      incomes,
+      expenses,
+      received,
+      spent,
+      balance: round2(received - spent),
+      toReceive: receivable((openQ.data ?? []).filter(a => isSameMonth(a.date, month))),
+    }
+  }, [finsQ.data, openQ.data, month])
+
+  const openFinancial = (f: Financial) => {
+    if (f.appointmentId) showAppointment(f.appointmentId)
+    else if (f.inventoryId) setPurchase({ itemId: f.inventoryId, fallback: f })
+    else setEntry({ entry: f, type: f.type })
+  }
+
+  const loading = finsQ.data === undefined
+  const monthName = monthLabel(month, now)
+
+  return (
+    <>
+      <PageHeader title="Caixa" />
+      <Segmented<Tab> label="Seção do Caixa" value={tab} onChange={changeTab} options={TABS} className="mb-4" dense />
+
+      {tab === 'resumo' ? (
+        <Summary
+          year={summaryYear}
+          month={detailMonth ? detailMonth.getMonth() : null}
+          now={now}
+          onYear={y => go({ tab: 'resumo', year: y, month: detailMonth ? new Date(y, detailMonth.getMonth(), 1) : null })}
+          onMonth={m => go({ tab: 'resumo', year: summaryYear, month: m === null ? null : new Date(summaryYear, m, 1) })}
+        />
+      ) : (
+        <>
+          <div className="flex items-center justify-between -mx-2 -mt-2">
+            <button type="button" className="icon-btn" onClick={() => go({ tab, month: addMonths(month, -1) })} aria-label="Mês anterior">
+              <ChevronLeft size={22} />
+            </button>
+            <span className="font-semibold text-[17px]">{monthName}</span>
+            <button type="button" className="icon-btn" onClick={() => go({ tab, month: addMonths(month, 1) })} aria-label="Próximo mês">
+              <ChevronRight size={22} />
+            </button>
+          </div>
+
+          <section className={cn('card p-5 mt-2 mb-4 transition-opacity', loading && 'opacity-60')} aria-label={`Totais de ${monthName}`}>
+            <p className="text-[15px] text-muted">Recebido em {monthName.toLowerCase()}</p>
+            <p className={cn('font-semibold leading-[1.05] tracking-[-0.02em] break-words', heroNumberClass(formatCurrency(totals.received)))}>
+              {formatCurrency(totals.received)}
+            </p>
+            <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-line">
+              <div className="min-w-0">
+                <p className="text-[13px] text-muted">A receber</p>
+                <p className="font-semibold text-goldink break-words">{breakable(formatCurrency(totals.toReceive))}</p>
+              </div>
+              <div className="min-w-0">
+                <p className="text-[13px] text-muted">Saídas</p>
+                <p className="font-semibold break-words">{breakable(formatCurrency(totals.spent))}</p>
+              </div>
+              <div className="min-w-0">
+                <p className="text-[13px] text-muted">Saldo</p>
+                <p className={cn('font-semibold break-words', totals.balance < 0 && 'text-red-700 dark:text-red-300')}>{breakable(formatCurrency(totals.balance))}</p>
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+
+      {tab === 'resumo' ? null : tab === 'compras' ? (
+        <Purchases month={month} onOpen={item => setPurchase({ item })} onNew={() => setPurchase({})} />
+      ) : finsQ.error ? (
+        <ErrorState />
+      ) : loading ? (
+        <Loading className="py-10" />
+      ) : (
+        <>
+          <button
+            type="button"
+            className="btn-soft w-full mb-4"
+            onClick={() => setEntry({ type: tab === 'saidas' ? 'EXPENSE' : 'INCOME' })}
+          >
+            <Plus size={20} /> {tab === 'saidas' ? 'Nova saída' : 'Nova entrada'}
+          </button>
+          {(tab === 'saidas' ? totals.expenses : totals.incomes).length === 0 ? (
+            <div className="card">
+              <EmptyState
+                icon={Receipt}
+                title={tab === 'saidas' ? 'Nenhuma saída neste mês' : 'Nenhuma entrada neste mês'}
+                text={tab === 'saidas' ? 'Compras lançadas em Compras aparecem aqui.' : 'Atendimentos marcados como Feito entram aqui sozinhos.'}
+              />
+            </div>
+          ) : (
+            <DayGroups
+              items={tab === 'saidas' ? totals.expenses : totals.incomes}
+              now={now}
+              expense={tab === 'saidas'}
+              onOpen={openFinancial}
+            />
+          )}
+        </>
+      )}
+
+      {entry && <EntrySheet entry={entry.entry} type={entry.type} onClose={() => setEntry(null)} />}
+      {purchase && (
+        <PurchaseSheet
+          item={purchase.item}
+          itemId={purchase.itemId}
+          onClose={() => setPurchase(null)}
+          onMissing={() => {
+            const f = purchase.fallback
+            setPurchase(null)
+            if (f) setEntry({ entry: f, type: f.type })
+          }}
+        />
+      )}
+    </>
   )
 }
 
 export default function FinancialPage() {
-  const [period, setPeriod] = useState<PeriodFilter>('month')
-  const [customStart, setCustomStart] = useState('')
-  const [customEnd, setCustomEnd] = useState('')
-  const [activeTab, setActiveTab] = useState<'all' | 'income' | 'expense'>('all')
-  const [showIncomeModal, setShowIncomeModal] = useState(false)
-  const [showExpenseModal, setShowExpenseModal] = useState(false)
-  const { addToast } = useToast()
-  const queryClient = useQueryClient()
-
-  const { data, isLoading } = useQuery<FinancialSummary>({
-    queryKey: ['financial', period, customStart, customEnd, activeTab],
-    queryFn: async () => {
-      const { start, end } = getPeriodDates(period, customStart, customEnd)
-      const items = await getFinancials(start, end) as Financial[]
-      const filtered = activeTab === 'all' ? items : items.filter(i => i.type === activeTab.toUpperCase())
-      const totalIncome = filtered.filter(i => i.type === 'INCOME').reduce((s, i) => s + i.value, 0)
-      const totalExpenses = filtered.filter(i => i.type === 'EXPENSE').reduce((s, i) => s + i.value, 0)
-      return {
-        items: filtered,
-        summary: { totalIncome, totalExpenses, netProfit: totalIncome - totalExpenses },
-      }
-    },
-  })
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteFinancial(id),
-    onSuccess: () => {
-      addToast('success', 'Entrada removida')
-      queryClient.invalidateQueries({ queryKey: ['financial'] })
-    },
-    onError: () => addToast('error', 'Erro ao remover'),
-  })
-
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['financial'] })
-
-  const items = data?.items || []
-  const summary = data?.summary || { totalIncome: 0, totalExpenses: 0, netProfit: 0 }
-
-  const PERIOD_LABELS: Record<PeriodFilter, string> = {
-    today: 'Hoje',
-    week: 'Semana',
-    month: 'Mês',
-    year: 'Ano',
-    custom: 'Personalizado',
-  }
-
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-          <DollarSign size={24} className="text-primary-500" />
-          Financeiro
-        </h1>
-        <div className="flex gap-2">
-          <button onClick={() => setShowIncomeModal(true)} className="btn-primary text-sm">
-            <ArrowUpCircle size={15} />
-            Receita
-          </button>
-          <button onClick={() => setShowExpenseModal(true)} className="btn-secondary text-sm">
-            <ArrowDownCircle size={15} />
-            Despesa
-          </button>
-        </div>
-      </div>
-
-      {/* Period Filter */}
-      <div className="card p-4 flex items-center gap-3 flex-wrap">
-        <Filter size={16} className="text-gray-400" />
-        <div className="flex rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700">
-          {(['today', 'week', 'month', 'year', 'custom'] as PeriodFilter[]).map(p => (
-            <button
-              key={p}
-              onClick={() => setPeriod(p)}
-              className={`px-3 py-1.5 text-sm font-medium transition-colors
-                ${period === p ? 'bg-primary-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-600 hover:bg-gray-50'}`}
-            >
-              {PERIOD_LABELS[p]}
-            </button>
-          ))}
-        </div>
-        {period === 'custom' && (
-          <div className="flex items-center gap-2">
-            <input type="date" className="input py-1.5 text-sm w-36" value={customStart} onChange={e => setCustomStart(e.target.value)} />
-            <span className="text-gray-400 text-sm">até</span>
-            <input type="date" className="input py-1.5 text-sm w-36" value={customEnd} onChange={e => setCustomEnd(e.target.value)} />
-          </div>
-        )}
-      </div>
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="card p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-green-100 dark:bg-green-900/50 flex items-center justify-center">
-            <TrendingUp size={22} className="text-green-600" />
-          </div>
-          <div>
-            <p className="text-sm text-gray-500">Receitas</p>
-            <p className="text-2xl font-bold text-green-600">{formatCurrency(summary.totalIncome)}</p>
-          </div>
-        </div>
-        <div className="card p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-red-100 dark:bg-red-900/50 flex items-center justify-center">
-            <TrendingDown size={22} className="text-red-500" />
-          </div>
-          <div>
-            <p className="text-sm text-gray-500">Despesas</p>
-            <p className="text-2xl font-bold text-red-500">{formatCurrency(summary.totalExpenses)}</p>
-          </div>
-        </div>
-        <div className={`card p-5 flex items-center gap-4 ${summary.netProfit >= 0 ? 'border-green-200 dark:border-green-800' : 'border-red-200 dark:border-red-800'}`}>
-          <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${summary.netProfit >= 0 ? 'bg-primary-100 dark:bg-primary-900/50' : 'bg-red-100'}`}>
-            <DollarSign size={22} className={summary.netProfit >= 0 ? 'text-primary-600' : 'text-red-500'} />
-          </div>
-          <div>
-            <p className="text-sm text-gray-500">Lucro Líquido</p>
-            <p className={`text-2xl font-bold ${summary.netProfit >= 0 ? 'text-primary-600' : 'text-red-500'}`}>
-              {formatCurrency(summary.netProfit)}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Tab Filter */}
-      <div className="card overflow-hidden">
-        <div className="flex border-b border-gray-100 dark:border-gray-800">
-          {([['all', 'Todos'], ['income', 'Receitas'], ['expense', 'Despesas']] as [typeof activeTab, string][]).map(([tab, label]) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`flex-1 py-3 text-sm font-medium transition-colors
-                ${activeTab === tab
-                  ? 'border-b-2 border-primary-600 text-primary-600'
-                  : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-                }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {isLoading ? (
-          <div className="flex items-center justify-center py-12">
-            <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
-          </div>
-        ) : items.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 gap-2">
-            <DollarSign size={36} className="text-gray-300" />
-            <p className="text-gray-400 text-sm">Nenhuma entrada no período</p>
-          </div>
-        ) : (
-          <div className="divide-y divide-gray-50 dark:divide-gray-800">
-            {items.map(item => (
-              <div key={item.id} className="flex items-center gap-4 px-5 py-3 hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0
-                  ${item.type === 'INCOME' ? 'bg-green-100' : 'bg-red-100'}`}
-                >
-                  {item.type === 'INCOME'
-                    ? <ArrowUpCircle size={16} className="text-green-600" />
-                    : <ArrowDownCircle size={16} className="text-red-500" />
-                  }
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{item.description}</p>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="text-xs text-gray-400">{formatDate(item.date)}</p>
-                    {item.category && (
-                      <span className="text-xs bg-gray-100 dark:bg-gray-700 text-gray-500 px-1.5 py-0.5 rounded">
-                        {item.category}
-                      </span>
-                    )}
-                    {item.paymentMethod && (
-                      <span className="text-xs text-gray-400">{item.paymentMethod.name}</span>
-                    )}
-                    {item.client && (
-                      <span className="text-xs text-gray-400">
-                        {item.client.firstName} {item.client.lastName}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 flex-shrink-0">
-                  <p className={`text-base font-bold ${item.type === 'INCOME' ? 'text-green-600' : 'text-red-500'}`}>
-                    {item.type === 'INCOME' ? '+' : '-'}{formatCurrency(item.value)}
-                  </p>
-                  <button
-                    onClick={() => {
-                      if (confirm('Remover esta entrada?')) deleteMutation.mutate(item.id)
-                    }}
-                    className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {showIncomeModal && <IncomeModal onClose={() => setShowIncomeModal(false)} onSuccess={refresh} />}
-      {showExpenseModal && <ExpenseModal onClose={() => setShowExpenseModal(false)} onSuccess={refresh} />}
-    </div>
+    <Suspense fallback={<Loading />}>
+      <Caixa />
+    </Suspense>
   )
 }

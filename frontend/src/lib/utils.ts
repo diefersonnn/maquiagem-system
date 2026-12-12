@@ -1,17 +1,24 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
-import { format, parseISO, isValid } from 'date-fns'
+import { format, isValid, parseISO } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-export function formatCurrency(value: number): string {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(value)
+const whole = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0, maximumFractionDigits: 0 })
+const cents = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** R$ 150 ou R$ 150,50 (sem ",00" à toa). Valor quebrado aparece como R$ 0. */
+export function formatCurrency(value: number | null | undefined): string {
+  const n = typeof value === 'number' && Number.isFinite(value) ? value : 0
+  return Math.abs(n - Math.round(n)) < 0.005 ? whole.format(Math.round(n)) : cents.format(n)
+}
+
+/** Tamanho do número grande do Caixa: cabe numa linha até num celular de 360 px ("R$ 123.456,78" fica menor). */
+export function heroNumberClass(text: string): string {
+  return text.length <= 10 ? 'text-[48px]' : text.length <= 12 ? 'text-[40px]' : 'text-[34px]'
 }
 
 export function formatDate(date: string | Date | null | undefined, fmt = 'dd/MM/yyyy'): string {
@@ -31,15 +38,4 @@ export function formatDateTime(date: string | Date | null | undefined): string {
 
 export function formatTime(date: string | Date | null | undefined): string {
   return formatDate(date, 'HH:mm')
-}
-
-export function formatPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, '')
-  if (digits.length === 11) {
-    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`
-  }
-  if (digits.length === 10) {
-    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`
-  }
-  return phone
 }

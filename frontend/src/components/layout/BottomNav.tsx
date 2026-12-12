@@ -2,106 +2,56 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useState } from 'react'
+import { Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import {
-  LayoutDashboard, Users, Calendar, DollarSign,
-  MoreHorizontal, Package, BarChart3, Settings, X
-} from 'lucide-react'
+import { useAgendaActions } from '@/components/appointments/AgendaActions'
+import { NAV_ITEMS, isActive } from './nav'
 
-const mainItems = [
-  { href: '/dashboard', icon: LayoutDashboard, label: 'Início' },
-  { href: '/schedule', icon: Calendar, label: 'Agenda' },
-  { href: '/clients', icon: Users, label: 'Clientes' },
-  { href: '/financial', icon: DollarSign, label: 'Financeiro' },
-]
-
-const moreItems = [
-  { href: '/inventory', icon: Package, label: 'Estoque' },
-  { href: '/reports', icon: BarChart3, label: 'Relatórios' },
-  { href: '/settings', icon: Settings, label: 'Configurações' },
-]
-
+/** Barra inferior do celular: Hoje, Agenda, "+" (novo agendamento), Clientes e Caixa. */
 export default function BottomNav() {
-  const pathname = usePathname()
-  const [showMore, setShowMore] = useState(false)
+  const pathname = usePathname() ?? ''
+  const { newAppointment } = useAgendaActions()
+  const [first, second, third, fourth] = NAV_ITEMS
 
-  const isMoreActive = moreItems.some(i => pathname === i.href || pathname.startsWith(i.href + '/'))
+  const tab = (item: typeof first) => {
+    const active = isActive(item, pathname)
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        aria-current={active ? 'page' : undefined}
+        className={cn(
+          'flex flex-col items-center justify-center gap-1 min-h-16 text-[13px] font-semibold transition-colors',
+          active ? 'text-brand' : 'text-muted',
+        )}
+      >
+        <item.icon size={22} strokeWidth={active ? 2.4 : 1.9} />
+        {item.label}
+      </Link>
+    )
+  }
 
   return (
-    <>
-      {/* More sheet */}
-      {showMore && (
-        <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end">
-          <div className="fixed inset-0 bg-black/40" onClick={() => setShowMore(false)} />
-          <div className="relative bg-white dark:bg-stone-900 rounded-t-2xl p-4 pb-24 shadow-xl">
-            <div className="flex items-center justify-between mb-4">
-              <p className="font-semibold text-stone-900 dark:text-white">Mais opções</p>
-              <button onClick={() => setShowMore(false)} className="p-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              {moreItems.map(item => {
-                const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setShowMore(false)}
-                    className={cn(
-                      'flex flex-col items-center gap-2 p-4 rounded-xl text-sm font-medium transition-colors',
-                      isActive
-                        ? 'bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400'
-                        : 'bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-400'
-                    )}
-                  >
-                    <item.icon size={22} />
-                    {item.label}
-                  </Link>
-                )
-              })}
-            </div>
-          </div>
+    <nav
+      aria-label="Navegação principal"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur border-t border-line pb-[env(safe-area-inset-bottom)]"
+    >
+      <div className="grid grid-cols-5 max-w-lg mx-auto">
+        {tab(first)}
+        {tab(second)}
+        <div className="flex items-center justify-center">
+          <button
+            type="button"
+            onClick={() => newAppointment()}
+            className="w-14 h-14 -mt-5 rounded-full bg-brand text-onbrand shadow-card flex items-center justify-center active:scale-95 transition ring-4 ring-bg"
+            aria-label="Novo agendamento"
+          >
+            <Plus size={28} strokeWidth={2.4} />
+          </button>
         </div>
-      )}
-
-      {/* Bottom bar */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-stone-900 border-t border-stone-200 dark:border-stone-800 flex items-stretch safe-bottom">
-        {mainItems.map(item => {
-          const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                'flex-1 flex flex-col items-center justify-center gap-1 py-2 text-xs font-medium transition-colors',
-                isActive
-                  ? 'text-primary-600 dark:text-primary-400'
-                  : 'text-stone-400 dark:text-stone-500'
-              )}
-            >
-              <item.icon size={20} className={isActive ? 'text-primary-600 dark:text-primary-400' : ''} />
-              {item.label}
-              {isActive && <span className="absolute bottom-0 w-8 h-0.5 bg-primary-500 rounded-t-full" />}
-            </Link>
-          )
-        })}
-
-        {/* Mais */}
-        <button
-          onClick={() => setShowMore(v => !v)}
-          className={cn(
-            'flex-1 flex flex-col items-center justify-center gap-1 py-2 text-xs font-medium transition-colors',
-            isMoreActive
-              ? 'text-primary-600 dark:text-primary-400'
-              : 'text-stone-400 dark:text-stone-500'
-          )}
-        >
-          <MoreHorizontal size={20} />
-          Mais
-        </button>
-      </nav>
-    </>
+        {tab(third)}
+        {tab(fourth)}
+      </div>
+    </nav>
   )
 }

@@ -1,21 +1,35 @@
-import Link from 'next/link'
-import { Sparkles, ArrowLeft } from 'lucide-react'
+'use client'
 
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import BrandMark from '@/components/ui/BrandMark'
+import { Loading } from '@/components/ui/bits'
+
+/**
+ * Página não encontrada. Endereços antigos do perfil (/clients/<id>, de favoritos e links salvos)
+ * são levados para o novo endereço (/cliente?id=<id>), exigido pelo site estático.
+ */
 export default function NotFound() {
+  const router = useRouter()
+  const [redirecting, setRedirecting] = useState(true)
+
+  useEffect(() => {
+    const match = /^\/clients\/([^/?#]+)\/?$/.exec(window.location.pathname)
+    if (match) router.replace(`/cliente?id=${encodeURIComponent(decodeURIComponent(match[1]))}`)
+    else setRedirecting(false)
+  }, [router])
+
+  if (redirecting) return <div className="min-h-dvh flex items-center justify-center"><Loading /></div>
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 via-white to-gold-50 dark:from-stone-950 dark:via-stone-900 dark:to-stone-950 p-4">
-      <div className="w-full max-w-md text-center">
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-primary-500 via-primary-600 to-gold-500 mb-6 shadow-lift">
-          <Sparkles size={28} className="text-white" />
-        </div>
-        <p className="text-6xl font-bold text-stone-900 dark:text-white tracking-tight">404</p>
-        <h1 className="text-xl font-semibold text-stone-800 dark:text-stone-200 mt-3">Página não encontrada</h1>
-        <p className="text-stone-500 dark:text-stone-400 mt-1">O endereço que você acessou não existe ou foi movido.</p>
-        <Link href="/" className="btn-primary mt-6 inline-flex">
-          <ArrowLeft size={16} />
-          Voltar para o início
-        </Link>
+    <main className="min-h-dvh flex items-center justify-center px-5">
+      <div className="w-full max-w-sm text-center">
+        <BrandMark withName={false} />
+        <h1 className="font-display text-[28px] font-semibold mt-5">Página não encontrada</h1>
+        <p className="text-muted mt-1">O endereço não existe ou mudou de lugar.</p>
+        <Link href="/dashboard" className="btn-primary mt-6">Ir para Hoje</Link>
       </div>
-    </div>
+    </main>
   )
 }

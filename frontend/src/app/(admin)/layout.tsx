@@ -1,46 +1,52 @@
 'use client'
 
-export const dynamic = 'force-dynamic'
-
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
+import { RefDataProvider, useRefData } from '@/lib/refdata'
+import { errorMessage } from '@/lib/firestore'
+import { AgendaActionsProvider } from '@/components/appointments/AgendaActions'
 import Sidebar from '@/components/layout/Sidebar'
-import Header from '@/components/layout/Header'
 import BottomNav from '@/components/layout/BottomNav'
+import { Loading } from '@/components/ui/bits'
 
+function RefDataError() {
+  const { error } = useRefData()
+  if (!error) return null
+  return (
+    <div role="alert" className="mt-3 rounded-2xl bg-goldbg text-goldink px-4 py-3 text-[15px]">
+      Não foi possível carregar os cadastros. {errorMessage(error, 'Verifique a internet.')}
+    </div>
+  )
+}
+
+/** Área logada: barra lateral no computador, barra inferior com "+" no celular. */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const [checked, setChecked] = useState(false)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
 
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (user) => {
-      if (!user) router.replace('/login')
-      else setChecked(true)
-    })
-    return unsub
-  }, [router])
+  useEffect(() => onAuthStateChanged(auth, user => {
+    if (!user) router.replace('/login')
+    else setChecked(true)
+  }), [router])
 
   if (!checked) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
-      </div>
-    )
+    return <div className="min-h-dvh flex items-center justify-center"><Loading label="Abrindo…" /></div>
   }
 
   return (
-    <div className="min-h-screen bg-stone-50 dark:bg-stone-950">
-      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="lg:ml-60 flex flex-col min-h-screen">
-        <Header onMenuToggle={() => setSidebarOpen(prev => !prev)} />
-        <main className="flex-1 p-4 md:p-6 pb-20 lg:pb-6">
-          {children}
-        </main>
-      </div>
-      <BottomNav />
-    </div>
+    <RefDataProvider>
+      <AgendaActionsProvider>
+        <Sidebar />
+        <div className="lg:pl-64">
+          <main className="max-w-3xl mx-auto px-4 sm:px-6 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-12">
+            <RefDataError />
+            {children}
+          </main>
+        </div>
+        <BottomNav />
+      </AgendaActionsProvider>
+    </RefDataProvider>
   )
 }
