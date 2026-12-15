@@ -1,0 +1,8 @@
+# Quebra de linha sempre LF, no repositório e nos dois computadores
+* text=auto eol=lf
+
+# Imagens: nunca converter
+*.png binary
+*.ico binary
+*.webp binary
+*.jpg binary
