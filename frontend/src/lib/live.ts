@@ -7,10 +7,11 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import {
-  doc, onSnapshot,
-  type DocumentData, type DocumentSnapshot, type FirestoreError, type Query, type QueryDocumentSnapshot,
+  onSnapshot,
+  type DocumentData, type DocumentReference, type DocumentSnapshot, type FirestoreError, type Query, type QueryDocumentSnapshot,
 } from 'firebase/firestore'
-import { db } from './firebase'
+import { tenantDoc, tenantRoot } from './paths'
+import { toTenantInfo, type TenantInfo } from './domain/tenant'
 import {
   queries, toAppointment, toFinancial, toInventoryItem,
 } from './firestore'
@@ -67,26 +68,32 @@ export function useLiveQuery<T>(
   }
 }
 
-export function useLiveDoc<T>(path: string | null, map: (snap: DocumentSnapshot<DocumentData>) => T | null): LiveResult<T | null> {
+export function useLiveDoc<T>(
+  key: string | null,
+  build: () => DocumentReference<DocumentData>,
+  map: (snap: DocumentSnapshot<DocumentData>) => T | null,
+): LiveResult<T | null> {
   const [state, setState] = useState<State<T | null>>({ key: null, data: undefined, error: null })
+  const buildRef = useRef(build)
   const mapRef = useRef(map)
+  buildRef.current = build
   mapRef.current = map
 
   useEffect(() => {
-    if (!path) return
+    if (!key) return
     const unsub = onSnapshot(
-      doc(db, path),
-      snap => setState({ key: path, data: mapRef.current(snap), error: null }),
-      error => setState({ key: path, data: undefined, error }),
+      buildRef.current(),
+      snap => setState({ key, data: mapRef.current(snap), error: null }),
+      error => setState({ key, data: undefined, error }),
     )
     return unsub
-  }, [path])
+  }, [key])
 
-  const current = state.key === path
+  const current = state.key === key
   return {
     data: current ? state.data : undefined,
     error: current ? state.error : null,
-    loading: !!path && (!current || (state.data === undefined && !state.error)),
+    loading: !!key && (!current || (state.data === undefined && !state.error)),
   }
 }
 
@@ -119,9 +126,14 @@ export function useInventory(enabled = true): LiveResult<InventoryItem[]> {
 }
 
 export function useAppointment(id: string | null): LiveResult<Appointment | null> {
-  return useLiveDoc(id ? `appointments/${id}` : null, toAppointment)
+  return useLiveDoc(id ? `appointments/${id}` : null, () => tenantDoc('appointments', id as string), toAppointment)
 }
 
 export function useInventoryItem(id: string | null): LiveResult<InventoryItem | null> {
-  return useLiveDoc(id ? `inventory/${id}` : null, toInventoryItem)
+  return useLiveDoc(id ? `inventory/${id}` : null, () => tenantDoc('inventory', id as string), toInventoryItem)
+}
+
+/** Nome e tipo do espaço aberto. */
+export function useTenantInfo(): LiveResult<TenantInfo | null> {
+  return useLiveDoc('tenant', tenantRoot, snap => toTenantInfo(snap.data() ?? null))
 }

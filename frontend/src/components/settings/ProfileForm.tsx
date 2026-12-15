@@ -16,7 +16,11 @@ function authError(err: unknown): string {
   return 'Não foi possível atualizar. Tente de novo.'
 }
 
-/** Nome exibido e troca de senha (na conta do Firebase Authentication, não no banco). */
+/**
+ * Nome exibido e troca de senha (na conta do Firebase Authentication, não no banco).
+ * São dois formulários separados, e o da senha leva o e-mail num campo escondido: sem isso, o
+ * navegador toma o "Seu nome" pelo usuário da senha e preenche com o e-mail salvo.
+ */
 export default function ProfileForm() {
   const { addToast } = useToast()
   const user = auth.currentUser
@@ -64,18 +68,19 @@ export default function ProfileForm() {
 
   return (
     <div className="space-y-4">
-      <section className="card p-4 sm:p-5 space-y-3">
+      <form className="card p-4 sm:p-5 space-y-3" onSubmit={e => { e.preventDefault(); saveName() }}>
         <h3 className="font-semibold text-[17px]">Seu nome</h3>
         <p className="text-[15px] text-muted -mt-2">Aparece na saudação da tela Hoje.</p>
         <input className="input" value={name} onChange={e => setName(e.target.value)} aria-label="Seu nome" autoComplete="name" />
         <p className="text-[14px] text-muted">E-mail de acesso: {user?.email}</p>
-        <button type="button" className="btn-primary w-full" onClick={saveName} disabled={saving !== null || !name.trim() || name.trim() === (user?.displayName ?? '')}>
+        <button type="submit" className="btn-primary w-full" disabled={saving !== null || !name.trim() || name.trim() === (user?.displayName ?? '')}>
           {saving === 'name' ? 'Salvando…' : 'Salvar nome'}
         </button>
-      </section>
+      </form>
 
-      <section className="card p-4 sm:p-5 space-y-3">
+      <form className="card p-4 sm:p-5 space-y-3" onSubmit={e => { e.preventDefault(); savePassword() }}>
         <h3 className="font-semibold text-[17px]">Trocar a senha</h3>
+        <input type="email" name="username" className="hidden" value={user?.email ?? ''} readOnly autoComplete="username" tabIndex={-1} aria-hidden />
         <div>
           <label className="label" htmlFor="pw-current">Senha atual</label>
           <input id="pw-current" type="password" className="input" value={current} onChange={e => setCurrent(e.target.value)} autoComplete="current-password" />
@@ -90,10 +95,10 @@ export default function ProfileForm() {
           <input id="pw-confirm" type="password" className="input" value={confirmNext} onChange={e => setConfirmNext(e.target.value)} autoComplete="new-password" />
         </div>
         {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
-        <button type="button" className="btn-primary w-full" onClick={savePassword} disabled={saving !== null}>
+        <button type="submit" className="btn-primary w-full" disabled={saving !== null}>
           {saving === 'password' ? 'Trocando…' : 'Trocar senha'}
         </button>
-      </section>
+      </form>
     </div>
   )
 }

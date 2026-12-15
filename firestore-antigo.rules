@@ -1,0 +1,18 @@
+// Regras do banco de antes dos espaços (dados na raiz), para o dia da troca de banco.
+// Congela o banco antigo: a dona ainda lê e baixa o backup, mas ninguém grava nada.
+//
+// Para usar, troque UID_DA_DONA pelo UID da conta (Authentication › Usuários) e cole em
+// Firestore Database › Regras. Para voltar atrás e liberar a gravação, troque a linha
+// "allow write: if false;" por "allow write: if ehDona();".
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ehDona() {
+      return request.auth != null && request.auth.uid == 'UID_DA_DONA';
+    }
+    match /{document=**} {
+      allow read: if ehDona();
+      allow write: if false;
+    }
+  }
+}

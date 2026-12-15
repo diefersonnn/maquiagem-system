@@ -128,7 +128,7 @@ export default function BookingSheet({
   const submit = async (force = false) => {
     setError('')
     setConflict(null)
-    if (!client) return setError('Escolha a cliente')
+    if (!client) return setError('Escolha quem vai receber o atendimento')
     if (!service) return setError('Escolha o serviço')
     if (!dayDate) return setError('Escolha o dia')
     if (!when) return setError('Escolha o horário')
@@ -329,7 +329,7 @@ export default function BookingSheet({
 
         {showNotes ? (
           <Section title="Observação">
-            <textarea className="input py-3 min-h-[96px]" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Ex.: chega 30 min antes, make para foto" />
+            <textarea className="input py-3 min-h-[96px]" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Ex.: chega 30 min antes" />
           </Section>
         ) : (
           <button type="button" className="btn-ghost -ml-3 text-brand" onClick={() => setShowNotes(true)}>

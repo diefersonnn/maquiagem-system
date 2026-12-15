@@ -1,21 +1,153 @@
-// Regras sugeridas para o Firestore do Blush.
+// Regras do Firestore: cada profissional só acessa o próprio espaço. O suporte acessa um espaço
+// por até 8 horas depois de registrar a entrada, e a profissional vê esse registro. Quem se
+// cadastra só envia o próprio pedido, e não acessa mais nada até o suporte aprovar.
 //
 // NÃO são publicadas pelo "firebase deploy" (o firebase.json não aponta para este arquivo),
-// para nada no banco mudar sem você ver. Para usar:
-//   1. Firebase Console › Authentication › Usuários: copie o UID da sua conta.
-//   2. Troque UID_DA_DONA abaixo por esse UID.
-//   3. Firebase Console › Firestore Database › Regras: cole o texto e clique em Publicar.
-// Se outra pessoa também usa o sistema, inclua o UID dela:
-//   request.auth.uid in ['UID_DA_DONA', 'UID_DA_OUTRA_PESSOA']
+// para nada no banco mudar sem você ver. Para publicar: Firebase Console › Firestore Database ›
+// Regras, cole o texto inteiro e clique em Publicar. Não há nada para trocar no texto.
 //
-// Também em Authentication › Configurações › Ações do usuário: desmarque "Permitir criação
-// de contas" (assim ninguém cria uma conta pela API pública para tentar ler os dados).
+// O banco de antes dos espaços (dados na raiz) usa firestore-antigo.rules, não este arquivo.
+// Testes: pasta tools/, com "npm test".
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == 'UID_DA_DONA';
+
+    // Cadastro da conta logada. Cada consulta ou gravação paga 1 leitura por esta conferência
+    // (para o suporte são 2, por causa do acesso ao espaço).
+    function perfil() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
+
+    function ehDona(tenantId) {
+      return request.auth != null
+        && perfil().role == 'admin'
+        && perfil().tenantId == tenantId;
+    }
+
+    function ehSuporte() {
+      return request.auth != null && perfil().role == 'suporte';
+    }
+
+    // O suporte registrou a entrada neste espaço há menos de 8 horas
+    function suporteDentro(tenantId) {
+      return ehSuporte()
+        && get(/databases/$(database)/documents/tenants/$(tenantId)/supportAccess/$(request.auth.uid)).data.at
+          > request.time - duration.value(8, 'h');
+    }
+
+    function podeEditar(tenantId) {
+      return ehDona(tenantId) || suporteDentro(tenantId);
+    }
+
+    function mudaSo(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
+
+    function textoValido(valor, maximo) {
+      return valor is string && valor.trim().size() > 0 && valor.size() <= maximo;
+    }
+
+    function tipoValido() {
+      return request.resource.data.type in ['maquiagem', 'estetica'];
+    }
+
+    function pedido(uid) {
+      return get(/databases/$(database)/documents/signupRequests/$(uid)).data;
+    }
+
+    // O suporte está aprovando este pedido nesta mesma gravação
+    function aprovandoAgora(uid) {
+      return ehSuporte()
+        && pedido(uid).status in ['pendente', 'recusado']
+        && getAfter(/databases/$(database)/documents/signupRequests/$(uid)).data.status == 'aprovado';
+    }
+
+    // Pedido de cadastro. A pessoa envia um só, com o e-mail confirmado, e depois só lê.
+    match /signupRequests/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow read: if ehSuporte();
+
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && !exists(/databases/$(database)/documents/users/$(uid))
+        && request.resource.data.keys().hasOnly(['nome', 'email', 'whatsapp', 'negocio', 'type', 'status', 'createdAt'])
+        && textoValido(request.resource.data.nome, 80)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.whatsapp is string
+        && request.resource.data.whatsapp.matches('^[0-9]{10,11}$')
+        && textoValido(request.resource.data.negocio, 60)
+        && tipoValido()
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.createdAt == request.time;
+
+      // Aprovar só vale junto com a conta e o espaço. Recusa pode virar aprovação, e não o contrário.
+      allow update: if ehSuporte()
+        && mudaSo(['status', 'reviewedBy', 'reviewedAt'])
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt == request.time
+        && (
+          (resource.data.status == 'pendente' && request.resource.data.status == 'recusado')
+          || (
+            resource.data.status in ['pendente', 'recusado']
+            && request.resource.data.status == 'aprovado'
+            && existsAfter(/databases/$(database)/documents/users/$(uid))
+            && existsAfter(/databases/$(database)/documents/tenants/$(uid))
+          )
+        );
+    }
+
+    // Diz o papel e o espaço da conta. Pelo app, só nasce na aprovação de um pedido, sempre como
+    // admin do próprio espaço. A conta de suporte é feita à mão no Console.
+    match /users/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow read: if ehSuporte();
+      allow create: if aprovandoAgora(uid)
+        && request.resource.data == { 'role': 'admin', 'tenantId': uid, 'nome': pedido(uid).nome, 'email': pedido(uid).email };
+    }
+
+    match /tenants/{tenantId} {
+      allow get: if ehDona(tenantId);
+      // Lista de espaços do suporte: aqui só há nome e tipo, os dados ficam nas coleções abaixo
+      allow read: if ehSuporte();
+
+      // Espaço novo: nasce vazio, na aprovação do pedido, com o nome e o tipo pedidos
+      allow create: if aprovandoAgora(tenantId)
+        && request.resource.data == { 'name': pedido(tenantId).negocio, 'type': pedido(tenantId).type, 'createdAt': request.time };
+
+      // A dona muda só o nome do espaço. O suporte, dentro dele, muda também o tipo.
+      allow update: if ehDona(tenantId) && mudaSo(['name']) && textoValido(request.resource.data.name, 60);
+      allow update: if suporteDentro(tenantId) && mudaSo(['name', 'type'])
+        && textoValido(request.resource.data.name, 60)
+        && tipoValido();
+
+      // Histórico das entradas do suporte: só se cria, com a hora do servidor. Ninguém altera nem apaga.
+      match /supportLog/{id} {
+        allow read: if podeEditar(tenantId);
+        allow create: if ehSuporte()
+          && request.resource.data.keys().hasOnly(['uid', 'nome', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.nome == perfil().nome
+          && request.resource.data.at == request.time;
+      }
+
+      // Acesso de 8 horas. Só vale se a mesma gravação criar um registro novo no histórico.
+      match /supportAccess/{uid} {
+        allow create, update: if ehSuporte()
+          && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['at', 'logId'])
+          && request.resource.data.at == request.time
+          && !exists(/databases/$(database)/documents/tenants/$(tenantId)/supportLog/$(request.resource.data.logId))
+          && existsAfter(/databases/$(database)/documents/tenants/$(tenantId)/supportLog/$(request.resource.data.logId));
+      }
+
+      // Mesma lista de frontend/src/lib/domain/tenant.ts
+      match /{colecao}/{id} {
+        allow read, write: if podeEditar(tenantId)
+          && colecao in ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings'];
+      }
+    }
+
+    // Todo o resto, inclusive as coleções antigas na raiz, fica fechado.
   }
 }

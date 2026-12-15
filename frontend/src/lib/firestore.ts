@@ -1,6 +1,7 @@
 /**
  * Acesso ao Firestore.
  *
+ * Todo caminho fica dentro do espaço da conta (tenants/{tenantId}/..., ver paths.ts).
  * Feito para o plano Spark (gratuito): nenhuma consulta aqui precisa de índice composto.
  * Só usamos faixa de data com orderBy no mesmo campo, ou igualdade em um único campo
  * (clientId, status, appointmentId), ordenando no aparelho.
@@ -8,11 +9,14 @@
  * Nada aqui grava sozinho: toda gravação parte de um toque da usuária.
  */
 import {
-  collection, deleteDoc, doc, getDocs, getDocsFromCache, limit, orderBy, query, serverTimestamp,
+  deleteDoc, doc, getDocs, getDocsFromCache, limit, orderBy, query, serverTimestamp,
   setDoc, Timestamp, updateDoc, where, writeBatch,
   type DocumentData, type DocumentSnapshot, type Query, type QueryDocumentSnapshot, type WriteBatch,
 } from 'firebase/firestore'
 import { db } from './firebase'
+import { tenantCol as col, tenantDoc, tenantRoot } from './paths'
+import { cleanTenantName, type TenantType } from './domain/tenant'
+import type { TenantTexts } from './domain/tenantType'
 import type {
   Appointment, AppointmentStatus, AppSettings, Client, ContactType, Financial, FinancialType,
   InventoryItem, PaymentMethod, Service,
@@ -21,7 +25,7 @@ import { atNoon, effectiveDay } from './domain/dates'
 import { isValidMoney, round2 } from './domain/money'
 import { isAppointmentStatus, isOpen } from './domain/status'
 import { planAppointmentFinancials, type FinancialOp, type LinkedFinancial, type SyncAppointment } from './domain/finance'
-import { DEFAULT_INTERVAL_MINUTES, DEFAULT_TEMPLATES, SETTING_KEYS } from './domain/messages'
+import { DEFAULT_INTERVAL_MINUTES, SETTING_KEYS } from './domain/messages'
 import { findConflict } from './domain/slots'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
@@ -154,20 +158,19 @@ export function toSettingEntry(snap: Snap): { id: string; value: string } | null
 }
 
 /** Configurações com os valores padrão em memória (nada é gravado ao ler). */
-export function settingsFrom(entries: { id: string; value: string }[]): AppSettings {
+export function settingsFrom(entries: { id: string; value: string }[], defaults: TenantTexts['templates']): AppSettings {
   const map = new Map(entries.map(e => [e.id, e.value]))
   const interval = Number.parseInt(map.get(SETTING_KEYS.interval) ?? '', 10)
   return {
     intervalMinutes: Number.isFinite(interval) && interval >= 0 ? interval : DEFAULT_INTERVAL_MINUTES,
-    reminderTemplate: map.get(SETTING_KEYS.reminder)?.trim() || DEFAULT_TEMPLATES.reminder,
-    winBackTemplate: map.get(SETTING_KEYS.winBack)?.trim() || DEFAULT_TEMPLATES.winBack,
-    birthdayTemplate: map.get(SETTING_KEYS.birthday)?.trim() || DEFAULT_TEMPLATES.birthday,
+    reminderTemplate: map.get(SETTING_KEYS.reminder)?.trim() || defaults.reminder,
+    winBackTemplate: map.get(SETTING_KEYS.winBack)?.trim() || defaults.winBack,
+    birthdayTemplate: map.get(SETTING_KEYS.birthday)?.trim() || defaults.birthday,
   }
 }
 
 // ─── Consultas (todas atendidas pelos índices automáticos) ───────────────────
 
-const col = (name: string) => collection(db, name)
 const ts = (d: Date) => Timestamp.fromDate(d)
 
 export const queries = {
@@ -249,7 +252,7 @@ export interface ClientInput {
 function clientFields(input: ClientInput) {
   const firstName = input.firstName.trim().replace(/\s+/g, ' ')
   const lastName = input.lastName.trim().replace(/\s+/g, ' ')
-  if (!firstName) throw new Error('Informe o nome da cliente')
+  if (!firstName) throw new Error('Informe o nome')
   return {
     firstName,
     lastName,
@@ -271,11 +274,11 @@ export async function createClient(input: ClientInput): Promise<{ id: string; re
   // Celular e @ do Instagram são únicos; nome do Facebook não.
   if (data.contactType === 'whatsapp' && data.phone) {
     const existing = await readQuery(query(col('clients'), where('phone', '==', data.phone), limit(1)))
-    if (!existing.empty) throw new Error('Já existe uma cliente com este número de WhatsApp')
+    if (!existing.empty) throw new Error('Já existe um cadastro com este número de WhatsApp')
   }
   if (data.contactType === 'instagram' && data.instagram) {
     const existing = await readQuery(query(col('clients'), where('instagram', '==', data.instagram), limit(1)))
-    if (!existing.empty) throw new Error('Já existe uma cliente com este Instagram')
+    if (!existing.empty) throw new Error('Já existe um cadastro com este Instagram')
   }
   const ref = doc(col('clients'))
   const result = await commit(setDoc(ref, { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }))
@@ -283,14 +286,14 @@ export async function createClient(input: ClientInput): Promise<{ id: string; re
 }
 
 export function updateClient(id: string, input: ClientInput) {
-  return commit(updateDoc(doc(db, 'clients', id), { ...clientFields(input), updatedAt: serverTimestamp() }))
+  return commit(updateDoc(tenantDoc('clients', id), { ...clientFields(input), updatedAt: serverTimestamp() }))
 }
 
 /** Só exclui quem não tem atendimento: assim o histórico nunca fica sem dona. */
 export async function deleteClient(id: string) {
   const apts = await readQuery(query(col('appointments'), where('clientId', '==', id), limit(1)))
-  if (!apts.empty) throw new Error('Esta cliente tem atendimentos no histórico e por isso não pode ser excluída.')
-  return commit(deleteDoc(doc(db, 'clients', id)))
+  if (!apts.empty) throw new Error('Este cadastro tem atendimentos no histórico e por isso não pode ser excluído.')
+  return commit(deleteDoc(tenantDoc('clients', id)))
 }
 
 // ─── Serviços e formas de pagamento ──────────────────────────────────────────
@@ -300,25 +303,25 @@ export function saveService(input: { name: string; price: number }, id?: string)
   if (!name) throw new Error('Informe o nome do serviço')
   if (!isValidMoney(input.price)) throw new Error('Informe um preço válido')
   const fields = { name, price: round2(input.price) }
-  if (id) return commit(updateDoc(doc(db, 'services', id), { ...fields, updatedAt: serverTimestamp() }))
+  if (id) return commit(updateDoc(tenantDoc('services', id), { ...fields, updatedAt: serverTimestamp() }))
   return commit(setDoc(doc(col('services')), { ...fields, active: true, createdAt: serverTimestamp() }))
 }
 
 /** Serviço sai da lista de escolha, mas continua no histórico. */
 export function setServiceActive(id: string, active: boolean) {
-  return commit(updateDoc(doc(db, 'services', id), { active, updatedAt: serverTimestamp() }))
+  return commit(updateDoc(tenantDoc('services', id), { active, updatedAt: serverTimestamp() }))
 }
 
 export function savePaymentMethod(name: string, id?: string) {
   const clean = name.trim()
   if (!clean) throw new Error('Informe o nome da forma de pagamento')
-  if (id) return commit(updateDoc(doc(db, 'paymentMethods', id), { name: clean, updatedAt: serverTimestamp() }))
+  if (id) return commit(updateDoc(tenantDoc('paymentMethods', id), { name: clean, updatedAt: serverTimestamp() }))
   return commit(setDoc(doc(col('paymentMethods')), { name: clean, active: true, createdAt: serverTimestamp() }))
 }
 
 /** Antes era excluída de vez e o histórico perdia o nome; agora só é desativada. */
 export function setPaymentMethodActive(id: string, active: boolean) {
-  return commit(updateDoc(doc(db, 'paymentMethods', id), { active, updatedAt: serverTimestamp() }))
+  return commit(updateDoc(tenantDoc('paymentMethods', id), { active, updatedAt: serverTimestamp() }))
 }
 
 // ─── Configurações ───────────────────────────────────────────────────────────
@@ -331,7 +334,12 @@ const SETTING_LABELS: Record<string, string> = {
 }
 
 export function saveSetting(key: string, value: string) {
-  return commit(setDoc(doc(db, 'settings', key), { value, label: SETTING_LABELS[key] ?? null }, { merge: true }))
+  return commit(setDoc(tenantDoc('settings', key), { value, label: SETTING_LABELS[key] ?? null }, { merge: true }))
+}
+
+/** Nome do espaço. O tipo vai só quando é o suporte: as regras recusam a profissional mudando o dela. */
+export async function saveTenant(name: string, type?: TenantType) {
+  return commit(updateDoc(tenantRoot(), { name: cleanTenantName(name), ...(type && { type }) }))
 }
 
 // ─── Atendimentos ────────────────────────────────────────────────────────────
@@ -357,7 +365,7 @@ export class ConflictError extends Error {
 }
 
 export function validateAppointment(input: AppointmentInput) {
-  if (!input.clientId) throw new Error('Escolha a cliente')
+  if (!input.clientId) throw new Error('Escolha quem vai receber o atendimento')
   if (!input.serviceId) throw new Error('Escolha o serviço')
   if (!(input.date instanceof Date) || Number.isNaN(input.date.getTime())) throw new Error('Data ou horário inválido')
   if (!isValidMoney(input.value)) throw new Error('Informe um valor válido (pode ser 0)')
@@ -397,13 +405,13 @@ function applyFinancialOps(batch: WriteBatch, ops: FinancialOp[]) {
       batch.set(doc(col('financials')), { ...op.fields, date: ts(op.fields.date), createdAt: serverTimestamp() })
     } else if (op.op === 'update') {
       const { date, ...rest } = op.fields
-      batch.update(doc(db, 'financials', op.id), {
+      batch.update(tenantDoc('financials', op.id), {
         ...rest,
         ...(date ? { date: ts(date) } : {}),
         updatedAt: serverTimestamp(),
       })
     } else {
-      batch.delete(doc(db, 'financials', op.id))
+      batch.delete(tenantDoc('financials', op.id))
     }
   }
 }
@@ -423,7 +431,7 @@ export async function saveAppointment(
     if (conflict) throw new ConflictError(conflict, opts.intervalMinutes)
   }
 
-  const ref = opts.id ? doc(db, 'appointments', opts.id) : doc(col('appointments'))
+  const ref = opts.id ? tenantDoc('appointments', opts.id) : doc(col('appointments'))
   const linked = opts.id ? await readLinkedFinancials(opts.id) : []
   const ops = planAppointmentFinancials({ id: ref.id, ...input }, linked, now)
 
@@ -451,7 +459,7 @@ export async function saveAppointment(
 export async function setAppointmentStatus(apt: SyncAppointment, status: AppointmentStatus) {
   const ops = planAppointmentFinancials({ ...apt, status }, await readLinkedFinancials(apt.id), new Date())
   const batch = writeBatch(db)
-  batch.update(doc(db, 'appointments', apt.id), { status, updatedAt: serverTimestamp() })
+  batch.update(tenantDoc('appointments', apt.id), { status, updatedAt: serverTimestamp() })
   applyFinancialOps(batch, ops)
   return commit(batch.commit())
 }
@@ -459,7 +467,7 @@ export async function setAppointmentStatus(apt: SyncAppointment, status: Appoint
 export async function setAppointmentPayment(apt: SyncAppointment, paymentMethodId: string | null) {
   const ops = planAppointmentFinancials({ ...apt, paymentMethodId }, await readLinkedFinancials(apt.id), new Date())
   const batch = writeBatch(db)
-  batch.update(doc(db, 'appointments', apt.id), { paymentMethodId, updatedAt: serverTimestamp() })
+  batch.update(tenantDoc('appointments', apt.id), { paymentMethodId, updatedAt: serverTimestamp() })
   applyFinancialOps(batch, ops)
   return commit(batch.commit())
 }
@@ -468,7 +476,7 @@ export async function setAppointmentPayment(apt: SyncAppointment, paymentMethodI
 export async function deleteAppointment(id: string) {
   const linked = await readQuery(query(col('financials'), where('appointmentId', '==', id)))
   const batch = writeBatch(db)
-  batch.delete(doc(db, 'appointments', id))
+  batch.delete(tenantDoc('appointments', id))
   linked.docs.forEach(d => batch.delete(d.ref))
   return commit(batch.commit())
 }
@@ -497,12 +505,12 @@ export function saveEntry(input: EntryInput, id?: string) {
     category: input.category,
     paymentMethodId: input.paymentMethodId,
   }
-  if (id) return commit(updateDoc(doc(db, 'financials', id), { ...fields, updatedAt: serverTimestamp() }))
+  if (id) return commit(updateDoc(tenantDoc('financials', id), { ...fields, updatedAt: serverTimestamp() }))
   return commit(setDoc(doc(col('financials')), { ...fields, clientId: null, appointmentId: null, createdAt: serverTimestamp() }))
 }
 
 export function deleteEntry(id: string) {
-  return commit(deleteDoc(doc(db, 'financials', id)))
+  return commit(deleteDoc(tenantDoc('financials', id)))
 }
 
 // ─── Compras (geram a saída no Caixa) ────────────────────────────────────────
@@ -527,8 +535,8 @@ export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
     category: input.category || 'Estoque', paymentMethodId: null,
   }
   const batch = writeBatch(db)
-  const itemRef = item ? doc(db, 'inventory', item.id) : doc(col('inventory'))
-  const finRef = item?.financialId ? doc(db, 'financials', item.financialId) : doc(col('financials'))
+  const itemRef = item ? tenantDoc('inventory', item.id) : doc(col('inventory'))
+  const finRef = item?.financialId ? tenantDoc('financials', item.financialId) : doc(col('financials'))
   const fields = { name, value, purchaseDate: date, category: input.category, notes: input.notes?.trim() || null, financialId: finRef.id }
   if (item) batch.update(itemRef, { ...fields, updatedAt: serverTimestamp() })
   else batch.set(itemRef, { ...fields, createdAt: serverTimestamp() })
@@ -543,7 +551,7 @@ export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
 
 export function deletePurchase(item: InventoryItem) {
   const batch = writeBatch(db)
-  batch.delete(doc(db, 'inventory', item.id))
-  if (item.financialId) batch.delete(doc(db, 'financials', item.financialId))
+  batch.delete(tenantDoc('inventory', item.id))
+  if (item.financialId) batch.delete(tenantDoc('financials', item.financialId))
   return commit(batch.commit())
 }

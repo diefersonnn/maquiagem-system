@@ -1,8 +1,12 @@
-# Blush · Gestão para maquiadora
+# Blush
 
-App web (feito para o navegador do celular) para uma maquiadora autônoma: agenda, clientes e caixa.
+App web (feito para o navegador do celular) para profissionais autônomas de beleza: agenda, clientes e caixa.
+Cada profissional tem o próprio espaço, do tipo maquiagem ou estética.
 Roda como **site estático** na Vercel (https://maquiagem-system.vercel.app) e usa o Firestore e o Authentication
 no **plano gratuito (Spark)** do Firebase.
+
+> Em transição: o site no ar ainda é a versão para uma profissional só, com os dados na raiz do banco.
+> Nesta branch, cada profissional tem o próprio **espaço** (veja abaixo).
 
 ## Funcionalidades
 
@@ -22,23 +26,26 @@ no **plano gratuito (Spark)** do Firebase.
   perfil e senha, backup em arquivo e modo escuro.
 - **Mensagens prontas**: lembrete, chamar de volta e aniversário pelo WhatsApp (link wa.me, sem custo de API).
   No Instagram e no Facebook a mensagem é copiada para colar na conversa.
+- **Cadastro**: qualquer pessoa cria a conta, confirma o e-mail e espera a aprovação do suporte.
 - **Instalável na tela inicial** e abre sem internet (o Firestore guarda uma cópia no aparelho; gravações
   feitas sem internet sobem quando a conexão volta).
 
 ## Como rodar
 
-Pré-requisitos: Node.js 22 ou mais novo e o projeto no [Firebase Console](https://console.firebase.google.com/)
-com **Authentication** (Email/Senha) e **Firestore** ativos.
+Pré-requisito: Node.js 26 (a versão está em `.nvmrc`).
 
-1. Crie `frontend/.env.local` a partir de `frontend/.env.example`, com as credenciais do app Web
-   (Configurações do projeto › Geral › Seus apps).
+1. Crie `frontend/.env.local` a partir de `frontend/.env.example`, com as credenciais do app Web do
+   **projeto de testes**, `blush-testes` (Firebase Console › Configurações do projeto › Geral › Seus apps).
 2. Instale e rode:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev        # http://localhost:3000
 ```
+
+Entre com a conta fictícia do projeto de testes. Se aparecer no terminal o aviso **BANCO REAL**,
+pare e troque o `.env.local`: o que for salvo ali muda os dados da cliente.
 
 Outros comandos (dentro de `frontend/`):
 
@@ -49,7 +56,137 @@ Outros comandos (dentro de `frontend/`):
 | `npm run lint` | confere o código |
 | `npm run build` | gera o site estático em `frontend/out/` |
 
-O GitHub Actions roda os quatro a cada push (`.github/workflows/ci.yml`).
+As regras do banco e a migração têm testes próprios, que rodam no emulador do Firebase, neste computador
+e só com dados fictícios. Precisam do Java 21 (por exemplo, o Temurin) e, na primeira vez, de internet:
+
+```bash
+cd tools
+npm ci
+npm test
+```
+
+O GitHub Actions roda tudo isso em cada PR (`.github/workflows/ci.yml`).
+
+## Espaços
+
+Cada profissional tem um espaço próprio, e uma conta nunca vê o espaço de outra.
+A exceção é a conta de suporte (veja "Suporte").
+
+| Caminho no Firestore | O que guarda |
+|---|---|
+| `users/{uid}` | `role` ("admin" ou "suporte"), `tenantId` (só para admin), `nome` e `email`: diz qual é o espaço da conta |
+| `signupRequests/{uid}` | pedido de cadastro: `nome`, `email`, `whatsapp`, `negocio`, `type`, `status` ("pendente", "aprovado" ou "recusado"), `createdAt`, `reviewedBy` e `reviewedAt` |
+| `tenants/{tenantId}` | `name`, `type` ("maquiagem" ou "estetica") e `createdAt` |
+| `tenants/{tenantId}/<coleção>` | `clients`, `appointments`, `financials`, `inventory`, `services`, `paymentMethods` e `settings` |
+| `tenants/{tenantId}/supportLog/{id}` | cada entrada do suporte: `uid`, `nome` e `at`. Só se cria, nunca muda nem se apaga |
+| `tenants/{tenantId}/supportAccess/{uid}` | a última entrada do suporte: `at` (o acesso vale 8 horas a partir daí) e `logId` |
+
+- O id do espaço é o UID da conta dona, para nunca existirem dois espaços da mesma conta.
+- Ao entrar, o app lê `users/{uid}`. Sem espaço, mostra em que pé está o cadastro (veja "Cadastro e aprovação").
+- Todo caminho do banco é montado em `src/lib/paths.ts`. Sem espaço aberto, ele dá erro em vez de usar a raiz.
+- Pelo app, a profissional muda só o nome do espaço (Ajustes › Perfil e senha). O resto de `tenants/{tenantId}`
+  e todo o `users` vêm da aprovação do cadastro ou do script de migração. O suporte, dentro do espaço, muda também o tipo.
+
+### Tipo do espaço
+
+O tipo muda só textos e sugestões: mensagens prontas, categorias de compra e os exemplos dentro dos campos.
+As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar um tipo novo, inclua o nome em
+`TENANT_TYPES` (`tenant.ts` e `tools/migracao.mjs`) e preencha os textos.
+
+### Cadastro e aprovação
+
+1. **Criar conta** (link no login): nome, WhatsApp, nome do negócio, tipo, e-mail e senha de pelo menos 8 caracteres.
+2. **Confirmar o e-mail**: o Firebase envia o link. Até lá, o que foi preenchido fica no aparelho, sem a senha.
+   Em outro aparelho, o app pede esses dados de novo.
+3. **Em análise**: com o e-mail confirmado, o app grava o pedido em `signupRequests/{uid}` e mostra o botão para avisar
+   o suporte pelo WhatsApp. A pessoa não acessa mais nada, e não consegue mudar nem refazer o pedido.
+4. **Aprovar ou recusar**: os pedidos aparecem na primeira tela do suporte. A aprovação cria o espaço vazio, grava
+   `users/{uid}` e fecha o pedido de uma vez só: as regras recusam qualquer parte sozinha. Um recusado pode ser aprovado depois.
+
+- O app não envia e-mail de aprovação (exigiria um servidor). Depois de decidir, um botão abre o WhatsApp da pessoa com a mensagem pronta.
+- `NEXT_PUBLIC_SUPPORT_WHATSAPP` é o número que recebe os avisos, com DDD e só números. Ele fica visível para quem
+  abre o site. Sem ele, os botões não aparecem.
+- Limites do plano grátis: 1.000 e-mails de confirmação e 150 de senha por dia, e 100 contas novas por hora em cada
+  endereço de internet ([documentação](https://firebase.google.com/docs/auth/limits)).
+
+**Para funcionar, no Firebase Console › Authentication › Configurações:**
+
+- **Domínios autorizados**: inclua o endereço do site (`localhost` no projeto de testes). Sem isso, os e-mails
+  vão sem o botão que volta para o app.
+- **Ações do usuário**: ligue a criação de contas. Desligue a exclusão de contas, que vem ligada em projeto novo.
+
+Com a criação desligada, a tela avisa que o cadastro está fechado. É assim que se fecha o cadastro a qualquer momento.
+O nome que aparece nos e-mails é o ID do projeto. O campo de nome público só existe com o login do Google ativado
+([documentação](https://firebase.google.com/docs/auth/faq-and-troubleshooting)).
+
+### Suporte
+
+A conta de suporte não tem espaço. Ao entrar, ela vê **Escolher espaço**, com busca por nome ou e-mail.
+
+- Escolher um espaço grava a entrada no `supportLog` dele, e só então o app abre. São as regras do banco que
+  exigem isso: sem o registro, o suporte vê só a lista (nome e tipo do espaço, nome e e-mail da profissional).
+- Cada entrada vale por 8 horas (`SUPPORT_HOURS`, em `src/lib/domain/support.ts` e nas regras).
+- Dentro do espaço, a faixa **Modo suporte** fica no topo, com **Trocar de espaço**. Sair apaga a cópia dos dados do aparelho.
+- A profissional vê os 20 acessos mais recentes em **Ajustes › Acessos do suporte**.
+- O histórico cobre o uso do app. Quem tem acesso ao Firebase Console vê os dados sem deixar registro.
+
+**Criar a conta de suporte**, à mão no Firebase Console (o app nunca promove ninguém a suporte):
+
+1. Authentication › Usuários › Adicionar usuário, com um e-mail que não seja de uma profissional. Copie o UID.
+2. Firestore Database › Dados › coleção `users` › Adicionar documento, com o UID como ID do documento
+   e três campos do tipo string: `role` = `suporte`, `nome` (a profissional vê este nome no histórico) e `email`.
+
+Para retirar o acesso, apague esse documento: a tela do suporte fecha na hora. Para trocar a senha,
+use Authentication › Usuários › menu da conta › Redefinir senha.
+
+### Nome da plataforma
+
+Fica numa constante só, em `src/lib/brand.ts`. Login, aba do navegador e app instalado seguem dela.
+Os ícones de `public/icons` são imagens com a letra "B": ao trocar o nome, refaça-os.
+Dentro do app, o que aparece é o nome do espaço.
+
+## Ambientes
+
+São projetos Firebase separados, todos no plano grátis (Spark):
+
+| Onde | Projeto Firebase | Dados |
+|---|---|---|
+| Computador (`npm run dev`) | `blush-testes` | fictícios |
+| Vercel, Preview (branches e PRs) | `blush-testes` | fictícios |
+| Vercel, Production (`main`) | `blush-producao` | reais |
+| Nenhum: cópia de antes dos espaços | `amaquiagem-system` | reais, parados no dia da troca |
+
+**Trava de ambiente** (`frontend/env-check.mjs`, com testes): o build para se faltar alguma variável,
+se o Preview apontar para um banco com dados reais ou se a Production apontar para outro banco.
+Enquanto o Preview não tiver as variáveis do projeto de testes, o build dele falha de propósito.
+
+Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso precise refazer:
+
+1. Crie o projeto no Firebase Console, no plano Spark e sem Google Analytics.
+2. Firestore: banco `(default)`, modo de produção, região `southamerica-east1`.
+3. Authentication: ative só E-mail/senha e crie uma conta fictícia. Para testar o cadastro, veja "Cadastro e aprovação".
+4. Publique as regras de `firestore.rules` (cole o texto como está).
+5. Registre um app Web e copie os seis valores para o `.env.local`. Se quiser, preencha também `NEXT_PUBLIC_SUPPORT_WHATSAPP`.
+6. Crie o espaço da conta fictícia com o script de migração e a opção `--exemplo` (veja "Migração").
+
+No `.firebaserc`, o padrão é o `blush-testes`. O `blush-producao` tem o apelido `producao`: os comandos
+`firebase` só chegam nele com `--project producao`.
+
+## Trabalhar em dois computadores
+
+O que precisa ser igual está no repositório: versão do Node (`.nvmrc`), quebra de linha LF
+(`.gitattributes`), formatação (`.editorconfig`) e extensões do VS Code (`.vscode/extensions.json`,
+que o editor oferece para instalar).
+
+- **Em cada computador, uma vez:** instale o Node 26 (e o Java 21, para os testes das regras), clone o repositório e crie o `frontend/.env.local`.
+  Esse arquivo não vai para o Git: copie os valores do Firebase Console.
+- **Ao começar:** `git pull` e, se o `package-lock.json` mudou, `npm ci`.
+- **Ao terminar:** faça commit e push da branch, para continuar no outro computador.
+
+## Branches
+
+- Cada etapa tem a própria branch e o próprio PR, para a branch `plataforma`.
+- A `plataforma` só vai para a `main` quando tudo estiver pronto, porque a `main` publica o site.
 
 ## Publicar
 
@@ -59,31 +196,105 @@ e publica em https://maquiagem-system.vercel.app (leva 1 a 2 minutos).
 - Se o build falhar, a versão anterior continua no ar.
 - Para voltar uma versão: painel da Vercel › Deployments › versão anterior › Instant Rollback.
 - As credenciais do app Web do Firebase ficam nas variáveis de ambiente do projeto na Vercel
-  (os mesmos seis `NEXT_PUBLIC_FIREBASE_*` de `frontend/.env.example`).
+  (os mesmos seis `NEXT_PUBLIC_FIREBASE_*` de `frontend/.env.example`), separadas por Preview e Production.
+  A `NEXT_PUBLIC_SUPPORT_WHATSAPP` é opcional.
 
 O site é só arquivos estáticos (sem servidor nem Cloud Functions), então o Firebase continua no plano Spark.
 Alternativa também sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
-(`firebase deploy --only hosting`, projeto `amaquiagem-system` em `.firebaserc`).
+(`firebase deploy --only hosting --project producao`).
 
 ## Segurança: duas configurações feitas à mão no Console
 
 Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem você ver.
 
-1. **Regras do Firestore**: abra `firestore.rules`, troque `UID_DA_DONA` pelo UID da sua conta
-   (Authentication › Usuários) e cole o texto em Firestore Database › Regras › Publicar.
-   Assim só a sua conta lê e grava os dados. Se outra pessoa usa o sistema, inclua o UID dela.
-2. **Criação de contas desligada**: em Authentication › Configurações › Ações do usuário,
-   desmarque a criação de contas. Novas pessoas são cadastradas por você em Authentication › Usuários.
+1. **Regras do Firestore**: cole o texto inteiro de `firestore.rules` em Firestore Database › Regras › Publicar,
+   sem trocar nada. Cada conta só acessa o próprio espaço, o suporte só entra com registro,
+   quem se cadastra só envia o próprio pedido, e a raiz do banco fica fechada.
+   **Não publique este arquivo no `amaquiagem-system`:** os dados dele estão na raiz, e o site no ar pararia.
+   Para ele existe o `firestore-antigo.rules`, usado só no dia da troca.
+2. **Criação de contas**: em Authentication › Configurações › Ações do usuário. Fica desligada no `amaquiagem-system`,
+   sempre. No `blush-producao`, só é ligada depois que o site novo estiver no ar e conferido. A exclusão de contas
+   fica desligada em todos os projetos.
+
+## Migração
+
+O script `tools/migrar.mjs` copia um arquivo de **Baixar backup** para o espaço de uma conta, com os mesmos ids.
+Ele nunca se conecta ao banco de onde o backup saiu, e no destino só cria: não altera nem apaga nada.
+
+Dentro de `tools/`, depois do `npm ci`:
+
+```bash
+# Só confere o arquivo: quantidades, totais do Caixa e vínculos quebrados
+node migrar.mjs --backup "C:\caminho\backup.json"
+
+# Ensaio: a migração inteira num banco temporário deste computador (pede o Java 21)
+node migrar.mjs --ensaio --backup "C:\caminho\backup.json"
+
+# Confere também o destino, sem gravar
+node migrar.mjs --backup "C:\caminho\backup.json" --projeto ID_DO_PROJETO --chave "C:\caminho\chave.json" --email conta@exemplo.com
+
+# Grava de verdade: o mesmo comando, com o nome da pessoa, o nome do espaço e --gravar
+node migrar.mjs --backup "C:\caminho\backup.json" --projeto ID_DO_PROJETO --chave "C:\caminho\chave.json" --email conta@exemplo.com --nome "Nome da pessoa" --espaco "Nome do negócio" --gravar
+```
+
+- Com `--exemplo` no lugar de `--backup`, ele usa dados fictícios. É assim que se enche o `blush-testes`.
+- `--tipo estetica` cria o espaço com o tipo estética. Sem a opção, o tipo é maquiagem.
+- A **chave** vem de Configurações do projeto › Contas de serviço › Gerar nova chave privada. Ela dá acesso total
+  ao banco: guarde fora da pasta do projeto, nunca envie a ninguém e apague quando terminar
+  (no computador e no Google Cloud Console › Contas de serviço › Chaves).
+- A conta precisa existir antes, em Authentication › Usuários.
+- Depois de gravar, ele relê e compara cada registro. Só se tudo bater a conta ganha acesso ao espaço.
+- Se a conta ainda não tem nome, ele grava o de `--nome`, que aparece na saudação da tela Hoje.
+- Se a internet cair no meio, rode o mesmo comando: ele cria só o que falta. Com a conta já liberada, não grava mais nada.
+- Ele recusa o `amaquiagem-system` como destino, dados reais no `blush-testes` e dados fictícios em outro projeto.
+
+## Dia da troca de banco
+
+Acontece uma vez, quando todas as etapas estiverem prontas. O banco atual (`amaquiagem-system`) não é alterado
+e fica como cópia de segurança.
+
+**Dias antes**
+
+1. Crie o projeto de produção, o `blush-producao`, como o de testes (passos 1 a 5 em "Ambientes"). O id do projeto
+   é permanente e aparece nos e-mails de senha.
+2. Crie nele a conta da profissional, com o mesmo e-mail e uma senha provisória que ninguém vai usar.
+3. Crie nele a conta de suporte (veja "Suporte").
+4. Autorize nele o domínio do site, e deixe desligadas a criação e a exclusão de contas (veja "Cadastro e aprovação").
+5. Faça um ensaio com um backup atual: `node migrar.mjs --ensaio --backup ...`.
+
+**No dia**, com a profissional avisada para não usar o app
+
+1. Ela abre o app com internet e espera um minuto: o que foi salvo sem conexão sobe para o banco.
+2. No `amaquiagem-system`, publique `firestore-antigo.rules` com o UID dela. O banco antigo fica só para leitura.
+3. Ela (ou você, na conta dela) baixa o backup em Ajustes › Backup.
+4. Gere a chave do `blush-producao` e rode o script: primeiro sem `--gravar`, depois com `--gravar`.
+5. Na Vercel, troque as seis variáveis de **Production** pelas do `blush-producao`, crie a `NEXT_PUBLIC_SUPPORT_WHATSAPP`
+   e faça o merge da `plataforma` na `main`.
+6. Ela abre o site novo e usa **Esqueci minha senha** para escolher a senha. O e-mail pode cair no spam.
+7. Confira as quantidades e os totais do Caixa com os que o script mostrou.
+8. Apague a chave, no computador e no Google Cloud Console.
+9. Só depois de tudo conferido, ligue a criação de contas no `blush-producao`.
+
+As regras novas entram antes do site porque o banco novo precisa nascer fechado.
+
+**Como voltar atrás**
+
+1. Vercel › Deployments › publicação anterior › Instant Rollback. O site volta junto com o banco antigo.
+2. No `amaquiagem-system`, libere a gravação: em `firestore-antigo.rules`, troque `allow write: if false;`
+   por `allow write: if ehDona();` e publique.
+3. O que foi lançado no banco novo depois da troca precisa ser digitado de novo. Por isso, confira tudo no mesmo dia.
 
 ## Backup
 
-Em **Ajustes › Backup**, o botão **Baixar backup** lê todas as coleções e baixa um arquivo `.json`
+Em **Ajustes › Backup**, o botão **Baixar backup** lê todas as coleções do espaço e baixa um arquivo `.json`
 (só leitura: nada é alterado). O app lembra na tela Hoje quando passa uma semana sem backup.
 A exportação automática do Firestore exige o plano Blaze, por isso o backup é manual.
 
 ## Como o app economiza leituras (cota grátis: 50 mil por dia)
 
-- Clientes, serviços, formas de pagamento e ajustes são lidos uma vez por sessão e reaproveitados em todas as telas.
+- Nome e tipo do espaço, clientes, serviços, formas de pagamento e ajustes são lidos uma vez por sessão e reaproveitados em todas as telas.
+- As regras conferem o espaço da conta em `users/{uid}`: cerca de 1 leitura a mais por consulta ou gravação (2 para o suporte).
+- A primeira tela do suporte lê 2 documentos por espaço e os cadastros pendentes (até 50) cada vez que abre.
 - Atendimentos e lançamentos são lidos por período (dia, semana, mês) ou por cliente, nunca a coleção inteira.
 - As telas usam leituras ao vivo (`onSnapshot`) com o cache do aparelho: voltar para uma tela não relê tudo,
   e não há atualização automática a cada minuto.
@@ -95,22 +306,34 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 ```
 maquiagem-system/
 ├── frontend/                  # Next.js 14 (export estático) + TypeScript + Tailwind
-│   ├── public/                # manifesto, ícones e service worker
+│   ├── env-check.mjs          # trava de ambiente (banco de testes x banco real)
+│   ├── public/                # ícones e service worker
 │   └── src/
 │       ├── app/
-│       │   ├── (auth)/login/
+│       │   ├── (auth)/        # login e cadastro
 │       │   └── (admin)/       # dashboard (Hoje), schedule, close-day, clients, cliente, financial, settings
-│       ├── components/        # folhas (sheets), agenda, clientes, caixa, ajustes
+│       ├── components/        # folhas (sheets), agenda, clientes, caixa, ajustes, cadastro (signup)
 │       ├── hooks/useAuth.ts
 │       ├── lib/
-│       │   ├── domain/        # regras puras com testes: datas, dinheiro, receita, horários, mensagens
+│       │   ├── brand.ts       # nome da plataforma
+│       │   ├── domain/        # regras puras com testes: datas, dinheiro, receita, horários, textos por tipo
+│       │   ├── paths.ts       # único lugar que monta os caminhos do espaço
+│       │   ├── useTenantAccess.ts  # descobre o espaço da conta
+│       │   ├── support.ts     # modo suporte: entrar, registrar e sair
+│       │   ├── signup.ts      # cadastro: criar a conta, enviar o pedido, aprovar e recusar
 │       │   ├── firestore.ts   # leituras e gravações (sem índice composto)
 │       │   ├── live.ts        # leituras ao vivo
 │       │   └── refdata.tsx    # cadastros lidos uma vez por sessão
 │       └── types/
+├── tools/                     # migração e testes das regras (Admin SDK e emulador)
+│   ├── migrar.mjs             # o comando
+│   ├── migracao.mjs           # regras e passos da migração
+│   ├── exemplo.mjs            # backup fictício
+│   └── *.test.mjs
 ├── firebase.json              # alternativa: Firebase Hosting (frontend/out)
-├── firestore.rules            # regras sugeridas (colar no Console)
-└── .firebaserc
+├── firestore.rules            # regras dos espaços (colar no Console)
+├── firestore-antigo.rules     # congela o banco antigo no dia da troca
+└── .firebaserc                # apelidos dos projetos Firebase
 ```
 
 A versão antiga com backend (Express + Prisma) e Docker foi movida para a pasta

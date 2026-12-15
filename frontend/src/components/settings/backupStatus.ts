@@ -1,11 +1,12 @@
 /**
  * Quando foi o último backup baixado neste aparelho, e quando lembrar do próximo.
- * Fica só no navegador (localStorage), nunca no banco.
+ * Fica só no navegador (localStorage, separado por espaço), nunca no banco.
  */
 import type { BackupFile } from '@/lib/backup'
+import { deviceKey } from '@/lib/paths'
 
-export const LAST_BACKUP_KEY = 'blush:lastBackup'
-const SNOOZE_KEY = 'blush:backupSnoozeUntil'
+const LAST_BACKUP_KEY = 'lastBackup'
+const SNOOZE_KEY = 'backupSnoozeUntil'
 
 /** Lembrete semanal */
 export const BACKUP_EVERY_DAYS = 7
@@ -20,7 +21,7 @@ export interface LastBackup {
 
 export function readLastBackup(): LastBackup | null {
   try {
-    const raw = localStorage.getItem(LAST_BACKUP_KEY)
+    const raw = localStorage.getItem(deviceKey(LAST_BACKUP_KEY))
     const parsed = raw ? JSON.parse(raw) : null
     if (parsed && typeof parsed.at === 'string' && !Number.isNaN(new Date(parsed.at).getTime())) return parsed as LastBackup
   } catch { /* valor corrompido ou sem localStorage */ }
@@ -29,8 +30,8 @@ export function readLastBackup(): LastBackup | null {
 
 export function saveLastBackup(info: LastBackup) {
   try {
-    localStorage.setItem(LAST_BACKUP_KEY, JSON.stringify(info))
-    localStorage.removeItem(SNOOZE_KEY)
+    localStorage.setItem(deviceKey(LAST_BACKUP_KEY), JSON.stringify(info))
+    localStorage.removeItem(deviceKey(SNOOZE_KEY))
   } catch { /* sem localStorage: o lembrete volta a aparecer, sem problema */ }
 }
 
@@ -43,7 +44,7 @@ export function daysSinceBackup(now: Date): number | null {
 
 export function isBackupDue(now: Date): boolean {
   try {
-    const snooze = Number(localStorage.getItem(SNOOZE_KEY) ?? 0)
+    const snooze = Number(localStorage.getItem(deviceKey(SNOOZE_KEY)) ?? 0)
     if (snooze > now.getTime()) return false
   } catch { /* segue */ }
   const days = daysSinceBackup(now)
@@ -52,6 +53,6 @@ export function isBackupDue(now: Date): boolean {
 
 export function snoozeBackupReminder(now: Date) {
   try {
-    localStorage.setItem(SNOOZE_KEY, String(now.getTime() + SNOOZE_DAYS * DAY))
+    localStorage.setItem(deviceKey(SNOOZE_KEY), String(now.getTime() + SNOOZE_DAYS * DAY))
   } catch { /* segue */ }
 }

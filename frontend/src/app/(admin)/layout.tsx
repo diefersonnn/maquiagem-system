@@ -6,9 +6,15 @@ import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
 import { RefDataProvider, useRefData } from '@/lib/refdata'
 import { errorMessage } from '@/lib/firestore'
+import { forgetSupportChoice } from '@/lib/support'
+import { useTenantAccess } from '@/lib/useTenantAccess'
 import { AgendaActionsProvider } from '@/components/appointments/AgendaActions'
+import SignupStatus from '@/components/signup/SignupStatus'
 import Sidebar from '@/components/layout/Sidebar'
 import BottomNav from '@/components/layout/BottomNav'
+import NoTenant from '@/components/layout/NoTenant'
+import SupportBanner from '@/components/layout/SupportBanner'
+import SupportPicker from '@/components/layout/SupportPicker'
 import { Loading } from '@/components/ui/bits'
 
 function RefDataError() {
@@ -21,25 +27,38 @@ function RefDataError() {
   )
 }
 
-/** Área logada: barra lateral no computador, barra inferior com "+" no celular. */
+/**
+ * Área logada: barra lateral no computador, barra inferior com "+" no celular. Só abre para conta
+ * com espaço, ou para o suporte depois de escolher um. Quem ainda não tem espaço vê o próprio cadastro.
+ */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
-  const [checked, setChecked] = useState(false)
+  const [user, setUser] = useState<{ uid: string; email: string | null } | null>(null)
+  const access = useTenantAccess(user?.uid ?? null)
 
-  useEffect(() => onAuthStateChanged(auth, user => {
-    if (!user) router.replace('/login')
-    else setChecked(true)
+  useEffect(() => onAuthStateChanged(auth, u => {
+    setUser(u && { uid: u.uid, email: u.email })
+    if (u) return
+    forgetSupportChoice() // entrar de novo pede outra escolha, e outro registro
+    router.replace('/login')
   }), [router])
 
-  if (!checked) {
+  if (!user || access.status === 'loading') {
     return <div className="min-h-dvh flex items-center justify-center"><Loading label="Abrindo…" /></div>
   }
 
+  if (access.status === 'choose') return <SupportPicker uid={user.uid} name={access.name} email={user.email} />
+
+  if (access.status === 'none') return <SignupStatus key={user.uid} uid={user.uid} email={user.email} />
+
+  if (access.status !== 'ready') return <NoTenant access={access} email={user.email} />
+
   return (
-    <RefDataProvider>
+    <RefDataProvider support={access.support}>
       <AgendaActionsProvider>
         <Sidebar />
         <div className="lg:pl-64">
+          {access.support && <SupportBanner uid={user.uid} />}
           <main className="max-w-3xl mx-auto px-4 sm:px-6 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-12">
             <RefDataError />
             {children}

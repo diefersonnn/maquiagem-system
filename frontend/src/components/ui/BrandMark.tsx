@@ -1,4 +1,6 @@
-/** Marca do Blush: o "B" em magenta e o nome em Fraunces. */
+import { PLATFORM_NAME } from '@/lib/brand'
+
+/** Marca da plataforma: a inicial em magenta e o nome em Fraunces. */
 export default function BrandMark({ size = 56, withName = true }: { size?: number; withName?: boolean }) {
   return (
     <div className="flex flex-col items-center gap-3">
@@ -7,9 +9,9 @@ export default function BrandMark({ size = 56, withName = true }: { size?: numbe
         style={{ width: size, height: size, fontSize: Math.round(size * 0.5) }}
         aria-hidden
       >
-        B
+        {PLATFORM_NAME[0]}
       </span>
-      {withName && <span className="font-display text-[34px] font-semibold leading-none">Blush</span>}
+      {withName && <span className="font-display text-[34px] font-semibold leading-none">{PLATFORM_NAME}</span>}
     </div>
   )
 }

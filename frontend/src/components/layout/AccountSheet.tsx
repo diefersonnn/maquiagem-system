@@ -6,6 +6,7 @@ import { ChevronRight, ClipboardCheck, DatabaseBackup, LogOut, Moon, Settings } 
 import Sheet from '@/components/ui/Sheet'
 import { Avatar, Switch } from '@/components/ui/bits'
 import { useAuth } from '@/hooks/useAuth'
+import { useRefData } from '@/lib/refdata'
 import { useTheme } from '@/app/providers'
 
 function AccountLinks({ onNavigate }: { onNavigate?: () => void }) {
@@ -44,15 +45,16 @@ function AccountLinks({ onNavigate }: { onNavigate?: () => void }) {
 /** Avatar no topo das telas (celular): abre Ajustes, Backup, modo escuro e Sair. */
 export function AccountButton({ className }: { className?: string }) {
   const { user } = useAuth()
+  const { tenant } = useRefData()
   const [open, setOpen] = useState(false)
   const name = user?.name ?? ''
 
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={`rounded-full p-0.5 active:scale-95 transition ${className ?? ''}`} aria-label="Conta, ajustes e sair">
-        <Avatar name={name || 'B'} size={44} />
+        <Avatar name={name || tenant.name} size={44} />
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={name || 'Conta'} subtitle={user?.email}>
+      <Sheet open={open} onClose={() => setOpen(false)} title={name || 'Conta'} subtitle={<><span className="block font-semibold text-ink">{tenant.name}</span>{user?.email}</>}>
         <AccountLinks onNavigate={() => setOpen(false)} />
       </Sheet>
     </>

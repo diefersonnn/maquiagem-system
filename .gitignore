@@ -1,4 +1,4 @@
-﻿# Dependências
+# Dependências
 node_modules/
 .pnpm-store/
 
@@ -8,17 +8,22 @@ dist/
 out/
 *.tsbuildinfo
 
-# Env
-.env
-.env.local
-.env.production
+# Env (só o exemplo vai para o Git)
+.env*
+!.env.example
+
+# Chaves do Firebase (Admin SDK)
+*serviceAccount*.json
+*service-account*.json
+*firebase-adminsdk*.json
 
 # Logs
 *.log
 logs/
 
-# Backups
-backend/backups/
+# Backups (têm dados de clientes)
+backup-*.json
+blush-backup-*.json
 
 # OS
 .DS_Store
