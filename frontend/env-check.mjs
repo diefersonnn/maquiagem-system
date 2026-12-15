@@ -9,7 +9,7 @@ export const PRODUCTION_PROJECT = 'blush-producao'
 /** Banco de antes dos espaços, guardado como cópia de segurança. Também tem dados reais. */
 export const LEGACY_PROJECT = 'amaquiagem-system'
 
-const REAL_PROJECTS = [PRODUCTION_PROJECT, LEGACY_PROJECT]
+export const REAL_PROJECTS = [PRODUCTION_PROJECT, LEGACY_PROJECT]
 
 export const REQUIRED_VARS = [
   'NEXT_PUBLIC_FIREBASE_API_KEY',
