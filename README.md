@@ -4,6 +4,9 @@ App web (feito para o navegador do celular) para uma maquiadora autônoma: agend
 Roda como **site estático** na Vercel (https://maquiagem-system.vercel.app) e usa o Firestore e o Authentication
 no **plano gratuito (Spark)** do Firebase.
 
+> Em transição: o site no ar ainda é a versão para uma profissional só, com os dados na raiz do banco.
+> Nesta branch, cada profissional tem o próprio **espaço** (veja abaixo).
+
 ## Funcionalidades
 
 - **Hoje**: a agenda do dia primeiro, com a próxima cliente em destaque, WhatsApp e **Feito** a um toque.
@@ -51,7 +54,31 @@ Outros comandos (dentro de `frontend/`):
 | `npm run lint` | confere o código |
 | `npm run build` | gera o site estático em `frontend/out/` |
 
-O GitHub Actions roda os quatro a cada push (`.github/workflows/ci.yml`).
+As regras do banco e a migração têm testes próprios, que rodam no emulador do Firebase, neste computador
+e só com dados fictícios. Precisam do Java 21 (por exemplo, o Temurin) e, na primeira vez, de internet:
+
+```bash
+cd tools
+npm ci
+npm test
+```
+
+O GitHub Actions roda tudo isso em cada PR (`.github/workflows/ci.yml`).
+
+## Espaços
+
+Cada profissional tem um espaço próprio, e uma conta nunca vê o espaço de outra.
+
+| Caminho no Firestore | O que guarda |
+|---|---|
+| `users/{uid}` | `role` ("admin"), `tenantId`, `nome` e `email`: diz qual é o espaço da conta |
+| `tenants/{tenantId}` | `name`, `type` ("maquiagem" ou "estetica") e `createdAt` |
+| `tenants/{tenantId}/<coleção>` | `clients`, `appointments`, `financials`, `inventory`, `services`, `paymentMethods` e `settings` |
+
+- O id do espaço é o UID da conta dona, para nunca existirem dois espaços da mesma conta.
+- Ao entrar, o app lê `users/{uid}`. Sem espaço, mostra a tela "Sua conta ainda não tem um espaço".
+- Todo caminho do banco é montado em `src/lib/paths.ts`. Sem espaço aberto, ele dá erro em vez de usar a raiz.
+- Ninguém grava em `users` nem em `tenants/{tenantId}` pelo app: só o script de migração.
 
 ## Ambientes
 
@@ -72,8 +99,9 @@ Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso pre
 1. Crie o projeto no Firebase Console, no plano Spark e sem Google Analytics.
 2. Firestore: banco `(default)`, modo de produção, região `southamerica-east1`.
 3. Authentication: ative só E-mail/senha, crie uma conta fictícia e desligue a criação de contas.
-4. Publique as regras de `firestore.rules` com o UID dessa conta.
+4. Publique as regras de `firestore.rules` (cole o texto como está).
 5. Registre um app Web e copie os seis valores para o `.env.local`.
+6. Crie o espaço da conta fictícia com o script de migração e a opção `--exemplo` (veja "Migração").
 
 No `.firebaserc`, o padrão é o `blush-testes`. O projeto real tem o apelido `producao`: os comandos
 `firebase` só chegam nele com `--project producao`.
@@ -84,7 +112,7 @@ O que precisa ser igual está no repositório: versão do Node (`.nvmrc`), quebr
 (`.gitattributes`), formatação (`.editorconfig`) e extensões do VS Code (`.vscode/extensions.json`,
 que o editor oferece para instalar).
 
-- **Em cada computador, uma vez:** instale o Node 26, clone o repositório e crie o `frontend/.env.local`.
+- **Em cada computador, uma vez:** instale o Node 26 (e o Java 21, para os testes das regras), clone o repositório e crie o `frontend/.env.local`.
   Esse arquivo não vai para o Git: copie os valores do Firebase Console.
 - **Ao começar:** `git pull` e, se o `package-lock.json` mudou, `npm ci`.
 - **Ao terminar:** faça commit e push da branch, para continuar no outro computador.
@@ -112,21 +140,85 @@ Alternativa também sem custo: o `firebase.json` já deixa o site pronto para o 
 
 Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem você ver.
 
-1. **Regras do Firestore**: abra `firestore.rules`, troque `UID_DA_DONA` pelo UID da sua conta
-   (Authentication › Usuários) e cole o texto em Firestore Database › Regras › Publicar.
-   Assim só a sua conta lê e grava os dados. Se outra pessoa usa o sistema, inclua o UID dela.
+1. **Regras do Firestore**: cole o texto inteiro de `firestore.rules` em Firestore Database › Regras › Publicar,
+   sem trocar nada. Cada conta só acessa o próprio espaço, e a raiz do banco fica fechada.
+   **Não publique este arquivo no `amaquiagem-system`:** os dados dele estão na raiz, e o site no ar pararia.
+   Para ele existe o `firestore-antigo.rules`, usado só no dia da troca.
 2. **Criação de contas desligada**: em Authentication › Configurações › Ações do usuário,
    desmarque a criação de contas. Novas pessoas são cadastradas por você em Authentication › Usuários.
 
+## Migração
+
+O script `tools/migrar.mjs` copia um arquivo de **Baixar backup** para o espaço de uma conta, com os mesmos ids.
+Ele nunca se conecta ao banco de onde o backup saiu, e no destino só cria: não altera nem apaga nada.
+
+Dentro de `tools/`, depois do `npm ci`:
+
+```bash
+# Só confere o arquivo: quantidades, totais do Caixa e vínculos quebrados
+node migrar.mjs --backup "C:\caminho\blush-backup.json"
+
+# Ensaio: a migração inteira num banco temporário deste computador (pede o Java 21)
+node migrar.mjs --ensaio --backup "C:\caminho\blush-backup.json"
+
+# Confere também o destino, sem gravar
+node migrar.mjs --backup "C:\caminho\blush-backup.json" --projeto ID_DO_PROJETO --chave "C:\caminho\chave.json" --email conta@exemplo.com
+
+# Grava de verdade: o mesmo comando, com o nome da pessoa, o nome do espaço e --gravar
+node migrar.mjs --backup "C:\caminho\blush-backup.json" --projeto ID_DO_PROJETO --chave "C:\caminho\chave.json" --email conta@exemplo.com --nome "Nome da pessoa" --espaco "Nome do negócio" --gravar
+```
+
+- Com `--exemplo` no lugar de `--backup`, ele usa dados fictícios. É assim que se enche o `blush-testes`.
+- A **chave** vem de Configurações do projeto › Contas de serviço › Gerar nova chave privada. Ela dá acesso total
+  ao banco: guarde fora da pasta do projeto, nunca envie a ninguém e apague quando terminar
+  (no computador e no Google Cloud Console › Contas de serviço › Chaves).
+- A conta precisa existir antes, em Authentication › Usuários.
+- Depois de gravar, ele relê e compara cada registro. Só se tudo bater a conta ganha acesso ao espaço.
+- Se a internet cair no meio, rode o mesmo comando: ele cria só o que falta. Com a conta já liberada, não grava mais nada.
+- Ele recusa o `amaquiagem-system` como destino, dados reais no `blush-testes` e dados fictícios em outro projeto.
+
+## Dia da troca de banco
+
+Acontece uma vez, quando todas as etapas estiverem prontas. O banco atual (`amaquiagem-system`) não é alterado
+e fica como cópia de segurança.
+
+**Dias antes**
+
+1. Crie o projeto de produção novo, como o de testes (passos 1 a 5 em "Ambientes"). O id do projeto é permanente
+   e aparece nos e-mails de senha.
+2. Crie nele a conta da profissional, com o mesmo e-mail, e envie o link para ela escolher a senha
+   (Authentication › Usuários › menu da conta › Redefinir senha).
+3. Faça um ensaio com um backup atual: `node migrar.mjs --ensaio --backup ...`.
+
+**No dia**, com a profissional avisada para não usar o app
+
+1. Ela abre o app com internet e espera um minuto: o que foi salvo sem conexão sobe para o banco.
+2. No `amaquiagem-system`, publique `firestore-antigo.rules` com o UID dela. O banco antigo fica só para leitura.
+3. Ela (ou você, na conta dela) baixa o backup em Ajustes › Backup.
+4. Rode o script no projeto novo: primeiro sem `--gravar`, depois com `--gravar`.
+5. Em `frontend/env-check.mjs`, troque `PRODUCTION_PROJECT` pelo id do projeto novo.
+6. Na Vercel, troque as seis variáveis de **Production** pelas do projeto novo e faça o merge da `plataforma` na `main`.
+7. Ela entra com a senha nova. Confira as quantidades e os totais do Caixa com os que o script mostrou.
+
+As regras novas entram antes do site porque o banco novo precisa nascer fechado.
+
+**Como voltar atrás**
+
+1. Vercel › Deployments › publicação anterior › Instant Rollback. O site volta junto com o banco antigo.
+2. No `amaquiagem-system`, libere a gravação: em `firestore-antigo.rules`, troque `allow write: if false;`
+   por `allow write: if ehDona();` e publique.
+3. O que foi lançado no banco novo depois da troca precisa ser digitado de novo. Por isso, confira tudo no mesmo dia.
+
 ## Backup
 
-Em **Ajustes › Backup**, o botão **Baixar backup** lê todas as coleções e baixa um arquivo `.json`
+Em **Ajustes › Backup**, o botão **Baixar backup** lê todas as coleções do espaço e baixa um arquivo `.json`
 (só leitura: nada é alterado). O app lembra na tela Hoje quando passa uma semana sem backup.
 A exportação automática do Firestore exige o plano Blaze, por isso o backup é manual.
 
 ## Como o app economiza leituras (cota grátis: 50 mil por dia)
 
 - Clientes, serviços, formas de pagamento e ajustes são lidos uma vez por sessão e reaproveitados em todas as telas.
+- As regras conferem o espaço da conta em `users/{uid}`: cerca de 1 leitura a mais por consulta ou gravação.
 - Atendimentos e lançamentos são lidos por período (dia, semana, mês) ou por cliente, nunca a coleção inteira.
 - As telas usam leituras ao vivo (`onSnapshot`) com o cache do aparelho: voltar para uma tela não relê tudo,
   e não há atualização automática a cada minuto.
@@ -148,12 +240,20 @@ maquiagem-system/
 │       ├── hooks/useAuth.ts
 │       ├── lib/
 │       │   ├── domain/        # regras puras com testes: datas, dinheiro, receita, horários, mensagens
+│       │   ├── paths.ts       # único lugar que monta os caminhos do espaço
+│       │   ├── useTenantAccess.ts  # descobre o espaço da conta
 │       │   ├── firestore.ts   # leituras e gravações (sem índice composto)
 │       │   ├── live.ts        # leituras ao vivo
 │       │   └── refdata.tsx    # cadastros lidos uma vez por sessão
 │       └── types/
+├── tools/                     # migração e testes das regras (Admin SDK e emulador)
+│   ├── migrar.mjs             # o comando
+│   ├── migracao.mjs           # regras e passos da migração
+│   ├── exemplo.mjs            # backup fictício
+│   └── *.test.mjs
 ├── firebase.json              # alternativa: Firebase Hosting (frontend/out)
-├── firestore.rules            # regras sugeridas (colar no Console)
+├── firestore.rules            # regras dos espaços (colar no Console)
+├── firestore-antigo.rules     # congela o banco antigo no dia da troca
 └── .firebaserc                # apelidos dos projetos Firebase
 ```
 

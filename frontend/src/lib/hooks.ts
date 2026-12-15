@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { deviceKey } from './paths'
 
 /** Hora atual, atualizada a cada minuto ("em 25 min", virada do dia). */
 export function useNow(intervalMs = 60_000): Date {
@@ -22,12 +23,12 @@ export function useDebounced<T>(value: T, ms = 300): T {
   return debounced
 }
 
-const RECENT_KEY = 'blush:recentClients'
+const RECENT_KEY = 'recentClients'
 
 /** Últimas clientes agendadas neste aparelho (para a busca do novo agendamento). */
 export function readRecentClients(): string[] {
   try {
-    const raw = localStorage.getItem(RECENT_KEY)
+    const raw = localStorage.getItem(deviceKey(RECENT_KEY))
     const list = raw ? JSON.parse(raw) : []
     return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []
   } catch {
@@ -38,6 +39,6 @@ export function readRecentClients(): string[] {
 export function rememberRecentClient(id: string) {
   try {
     const list = [id, ...readRecentClients().filter(x => x !== id)].slice(0, 8)
-    localStorage.setItem(RECENT_KEY, JSON.stringify(list))
+    localStorage.setItem(deviceKey(RECENT_KEY), JSON.stringify(list))
   } catch { /* sem localStorage: ignora */ }
 }

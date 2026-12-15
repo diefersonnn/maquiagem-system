@@ -1,21 +1,41 @@
-// Regras sugeridas para o Firestore do Blush.
+// Regras do Firestore: cada profissional só acessa o próprio espaço.
 //
 // NÃO são publicadas pelo "firebase deploy" (o firebase.json não aponta para este arquivo),
-// para nada no banco mudar sem você ver. Para usar:
-//   1. Firebase Console › Authentication › Usuários: copie o UID da sua conta.
-//   2. Troque UID_DA_DONA abaixo por esse UID.
-//   3. Firebase Console › Firestore Database › Regras: cole o texto e clique em Publicar.
-// Se outra pessoa também usa o sistema, inclua o UID dela:
-//   request.auth.uid in ['UID_DA_DONA', 'UID_DA_OUTRA_PESSOA']
+// para nada no banco mudar sem você ver. Para publicar: Firebase Console › Firestore Database ›
+// Regras, cole o texto inteiro e clique em Publicar. Não há nada para trocar no texto.
 //
-// Também em Authentication › Configurações › Ações do usuário: desmarque "Permitir criação
-// de contas" (assim ninguém cria uma conta pela API pública para tentar ler os dados).
+// O banco de antes dos espaços (dados na raiz) usa firestore-antigo.rules, não este arquivo.
+// Testes: pasta tools/, com "npm test".
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == 'UID_DA_DONA';
+
+    // Cadastro da conta logada. Cada consulta ou gravação paga 1 leitura por esta conferência.
+    function perfil() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
+
+    function ehDona(tenantId) {
+      return request.auth != null
+        && perfil().role == 'admin'
+        && perfil().tenantId == tenantId;
+    }
+
+    // Diz qual é o espaço da conta. Ninguém grava pelo app: só o script de migração.
+    match /users/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /tenants/{tenantId} {
+      allow get: if ehDona(tenantId);
+
+      // Mesma lista de frontend/src/lib/domain/tenant.ts
+      match /{colecao}/{id} {
+        allow read, write: if ehDona(tenantId)
+          && colecao in ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings'];
+      }
+    }
+
+    // Todo o resto, inclusive as coleções antigas na raiz, fica fechado.
   }
 }

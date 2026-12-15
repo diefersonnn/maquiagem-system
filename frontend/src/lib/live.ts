@@ -7,10 +7,11 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import {
-  doc, onSnapshot,
+  onSnapshot,
   type DocumentData, type DocumentSnapshot, type FirestoreError, type Query, type QueryDocumentSnapshot,
 } from 'firebase/firestore'
-import { db } from './firebase'
+import { tenantDoc } from './paths'
+import type { TenantCollection } from './domain/tenant'
 import {
   queries, toAppointment, toFinancial, toInventoryItem,
 } from './firestore'
@@ -67,26 +68,31 @@ export function useLiveQuery<T>(
   }
 }
 
-export function useLiveDoc<T>(path: string | null, map: (snap: DocumentSnapshot<DocumentData>) => T | null): LiveResult<T | null> {
+export function useLiveDoc<T>(
+  name: TenantCollection,
+  id: string | null,
+  map: (snap: DocumentSnapshot<DocumentData>) => T | null,
+): LiveResult<T | null> {
+  const key = id ? `${name}/${id}` : null
   const [state, setState] = useState<State<T | null>>({ key: null, data: undefined, error: null })
   const mapRef = useRef(map)
   mapRef.current = map
 
   useEffect(() => {
-    if (!path) return
+    if (!key || !id) return
     const unsub = onSnapshot(
-      doc(db, path),
-      snap => setState({ key: path, data: mapRef.current(snap), error: null }),
-      error => setState({ key: path, data: undefined, error }),
+      tenantDoc(name, id),
+      snap => setState({ key, data: mapRef.current(snap), error: null }),
+      error => setState({ key, data: undefined, error }),
     )
     return unsub
-  }, [path])
+  }, [key, name, id])
 
-  const current = state.key === path
+  const current = state.key === key
   return {
     data: current ? state.data : undefined,
     error: current ? state.error : null,
-    loading: !!path && (!current || (state.data === undefined && !state.error)),
+    loading: !!key && (!current || (state.data === undefined && !state.error)),
   }
 }
 
@@ -119,9 +125,9 @@ export function useInventory(enabled = true): LiveResult<InventoryItem[]> {
 }
 
 export function useAppointment(id: string | null): LiveResult<Appointment | null> {
-  return useLiveDoc(id ? `appointments/${id}` : null, toAppointment)
+  return useLiveDoc('appointments', id, toAppointment)
 }
 
 export function useInventoryItem(id: string | null): LiveResult<InventoryItem | null> {
-  return useLiveDoc(id ? `inventory/${id}` : null, toInventoryItem)
+  return useLiveDoc('inventory', id, toInventoryItem)
 }
