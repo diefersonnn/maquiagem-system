@@ -27,18 +27,20 @@ no **plano gratuito (Spark)** do Firebase.
 
 ## Como rodar
 
-Pré-requisitos: Node.js 22 ou mais novo e o projeto no [Firebase Console](https://console.firebase.google.com/)
-com **Authentication** (Email/Senha) e **Firestore** ativos.
+Pré-requisito: Node.js 26 (a versão está em `.nvmrc`).
 
-1. Crie `frontend/.env.local` a partir de `frontend/.env.example`, com as credenciais do app Web
-   (Configurações do projeto › Geral › Seus apps).
+1. Crie `frontend/.env.local` a partir de `frontend/.env.example`, com as credenciais do app Web do
+   **projeto de testes**, `blush-testes` (Firebase Console › Configurações do projeto › Geral › Seus apps).
 2. Instale e rode:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev        # http://localhost:3000
 ```
+
+Entre com a conta fictícia do projeto de testes. Se aparecer no terminal o aviso **BANCO REAL**,
+pare e troque o `.env.local`: o que for salvo ali muda os dados da cliente.
 
 Outros comandos (dentro de `frontend/`):
 
@@ -51,6 +53,47 @@ Outros comandos (dentro de `frontend/`):
 
 O GitHub Actions roda os quatro a cada push (`.github/workflows/ci.yml`).
 
+## Ambientes
+
+São projetos Firebase separados, todos no plano grátis (Spark):
+
+| Onde | Projeto Firebase | Dados |
+|---|---|---|
+| Computador (`npm run dev`) | `blush-testes` | fictícios |
+| Vercel, Preview (branches e PRs) | `blush-testes` | fictícios |
+| Vercel, Production (`main`) | `amaquiagem-system` | reais |
+
+**Trava de ambiente** (`frontend/env-check.mjs`, com testes): o build para se faltar alguma variável,
+se o Preview apontar para o banco real ou se a Production apontar para outro banco.
+Enquanto o Preview não tiver as variáveis do projeto de testes, o build dele falha de propósito.
+
+Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso precise refazer:
+
+1. Crie o projeto no Firebase Console, no plano Spark e sem Google Analytics.
+2. Firestore: banco `(default)`, modo de produção, região `southamerica-east1`.
+3. Authentication: ative só E-mail/senha, crie uma conta fictícia e desligue a criação de contas.
+4. Publique as regras de `firestore.rules` com o UID dessa conta.
+5. Registre um app Web e copie os seis valores para o `.env.local`.
+
+No `.firebaserc`, o padrão é o `blush-testes`. O projeto real tem o apelido `producao`: os comandos
+`firebase` só chegam nele com `--project producao`.
+
+## Trabalhar em dois computadores
+
+O que precisa ser igual está no repositório: versão do Node (`.nvmrc`), quebra de linha LF
+(`.gitattributes`), formatação (`.editorconfig`) e extensões do VS Code (`.vscode/extensions.json`,
+que o editor oferece para instalar).
+
+- **Em cada computador, uma vez:** instale o Node 26, clone o repositório e crie o `frontend/.env.local`.
+  Esse arquivo não vai para o Git: copie os valores do Firebase Console.
+- **Ao começar:** `git pull` e, se o `package-lock.json` mudou, `npm ci`.
+- **Ao terminar:** faça commit e push da branch, para continuar no outro computador.
+
+## Branches
+
+- Cada etapa tem a própria branch e o próprio PR, para a branch `plataforma`.
+- A `plataforma` só vai para a `main` quando tudo estiver pronto, porque a `main` publica o site.
+
 ## Publicar
 
 A Vercel está ligada a este repositório: cada push na branch `main` gera o build de `frontend/`
@@ -59,11 +102,11 @@ e publica em https://maquiagem-system.vercel.app (leva 1 a 2 minutos).
 - Se o build falhar, a versão anterior continua no ar.
 - Para voltar uma versão: painel da Vercel › Deployments › versão anterior › Instant Rollback.
 - As credenciais do app Web do Firebase ficam nas variáveis de ambiente do projeto na Vercel
-  (os mesmos seis `NEXT_PUBLIC_FIREBASE_*` de `frontend/.env.example`).
+  (os mesmos seis `NEXT_PUBLIC_FIREBASE_*` de `frontend/.env.example`), separadas por Preview e Production.
 
 O site é só arquivos estáticos (sem servidor nem Cloud Functions), então o Firebase continua no plano Spark.
 Alternativa também sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
-(`firebase deploy --only hosting`, projeto `amaquiagem-system` em `.firebaserc`).
+(`firebase deploy --only hosting --project producao`).
 
 ## Segurança: duas configurações feitas à mão no Console
 
@@ -95,6 +138,7 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 ```
 maquiagem-system/
 ├── frontend/                  # Next.js 14 (export estático) + TypeScript + Tailwind
+│   ├── env-check.mjs          # trava de ambiente (banco de testes x banco real)
 │   ├── public/                # manifesto, ícones e service worker
 │   └── src/
 │       ├── app/
@@ -110,7 +154,7 @@ maquiagem-system/
 │       └── types/
 ├── firebase.json              # alternativa: Firebase Hosting (frontend/out)
 ├── firestore.rules            # regras sugeridas (colar no Console)
-└── .firebaserc
+└── .firebaserc                # apelidos dos projetos Firebase
 ```
 
 A versão antiga com backend (Express + Prisma) e Docker foi movida para a pasta
