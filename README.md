@@ -34,15 +34,15 @@ no **plano gratuito (Spark)** do Firebase.
 
 Pré-requisito: Node.js 26 (a versão está em `.nvmrc`).
 
-1. Crie `frontend/.env.local` a partir de `frontend/.env.example`, com as credenciais do app Web do
-   **projeto de testes**, `blush-testes` (Firebase Console › Configurações do projeto › Geral › Seus apps).
-2. Instale e rode:
-
 ```bash
+node preparar.mjs  # confere os programas, cria o .env.local e instala tudo
 cd frontend
-npm ci
 npm run dev        # http://localhost:3000
 ```
+
+O `preparar.mjs` pede o texto do `frontend/.env.local`. São os campos de `frontend/.env.example` com as
+credenciais do app Web do **projeto de testes**, `blush-testes` (Firebase Console › Configurações do projeto ›
+Geral › Seus apps). Guarde esse texto no cofre de senhas para o próximo computador.
 
 Entre com a conta fictícia do projeto de testes. Se aparecer no terminal o aviso **BANCO REAL**,
 pare e troque o `.env.local`: o que for salvo ali muda os dados da cliente.
@@ -178,15 +178,21 @@ O que precisa ser igual está no repositório: versão do Node (`.nvmrc`), quebr
 (`.gitattributes`), formatação (`.editorconfig`) e extensões do VS Code (`.vscode/extensions.json`,
 que o editor oferece para instalar).
 
-- **Em cada computador, uma vez:** instale o Node 26 (e o Java 21, para os testes das regras), clone o repositório e crie o `frontend/.env.local`.
-  Esse arquivo não vai para o Git: copie os valores do Firebase Console.
-- **Ao começar:** `git pull` e, se o `package-lock.json` mudou, `npm ci`.
+O que é segredo não vai para o Git. Guarde num cofre de senhas (por exemplo, o Bitwarden, que tem plano grátis):
+o texto do `frontend/.env.local` e as senhas das contas de teste e de suporte. Chave de conta de serviço não se
+guarda: gere uma quando precisar e apague depois.
+
+- **Em cada computador, uma vez:** instale o Git, o Node 26 e o Java 21 (para os testes das regras), clone o repositório
+  e rode `node preparar.mjs`. Ele mostra o que faltar.
+- **Ao começar:** `git pull` e `node preparar.mjs`, que só reinstala se as dependências mudaram.
 - **Ao terminar:** faça commit e push da branch, para continuar no outro computador.
+- **Claude Code:** as regras do projeto estão no `CLAUDE.md`, e valem em qualquer computador.
 
 ## Branches
 
-- Cada etapa tem a própria branch e o próprio PR, para a branch `plataforma`.
-- A `plataforma` só vai para a `main` quando tudo estiver pronto, porque a `main` publica o site.
+- Cada mudança tem a própria branch, criada a partir da `main`, e o próprio PR para a `main`.
+- O merge na `main` publica o site: teste antes no computador, com o `blush-testes`.
+- A `plataforma` juntou as etapas até a troca de banco e não é mais usada.
 
 ## Publicar
 
@@ -250,8 +256,8 @@ node migrar.mjs --backup "C:\caminho\backup.json" --projeto ID_DO_PROJETO --chav
 
 ## Dia da troca de banco
 
-Acontece uma vez, quando todas as etapas estiverem prontas. O banco atual (`amaquiagem-system`) não é alterado
-e fica como cópia de segurança.
+Foi feita em 15/12/2026. Os passos ficam aqui para consulta e para voltar atrás. O banco antigo
+(`amaquiagem-system`) está só para leitura e fica como cópia de segurança.
 
 **Dias antes**
 
@@ -325,6 +331,8 @@ maquiagem-system/
 │       │   ├── live.ts        # leituras ao vivo
 │       │   └── refdata.tsx    # cadastros lidos uma vez por sessão
 │       └── types/
+├── preparar.mjs               # prepara um computador para o projeto
+├── CLAUDE.md                  # regras do projeto para o Claude Code
 ├── tools/                     # migração e testes das regras (Admin SDK e emulador)
 │   ├── migrar.mjs             # o comando
 │   ├── migracao.mjs           # regras e passos da migração
