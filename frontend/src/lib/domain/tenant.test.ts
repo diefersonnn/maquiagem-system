@@ -13,8 +13,13 @@ describe('resolveTenantAccess', () => {
     expect(resolveTenantAccess(null, false)).toEqual({ kind: 'none' })
   })
 
-  it('recusa papel diferente de admin e tenantId inválido', () => {
-    expect(resolveTenantAccess({ role: 'suporte', tenantId: 'esp1' }, false)).toEqual({ kind: 'none' })
+  it('a conta de suporte escolhe o espaço, mesmo se tiver um tenantId', () => {
+    expect(resolveTenantAccess({ role: 'suporte', nome: 'Suporte' }, true)).toEqual({ kind: 'support', name: 'Suporte' })
+    expect(resolveTenantAccess({ role: 'suporte', tenantId: 'esp1' }, false)).toEqual({ kind: 'support', name: '' })
+  })
+
+  it('recusa papel desconhecido e tenantId inválido', () => {
+    expect(resolveTenantAccess({ role: 'outro', tenantId: 'esp1' }, false)).toEqual({ kind: 'none' })
     expect(resolveTenantAccess({ tenantId: 'esp1' }, false)).toEqual({ kind: 'none' })
     for (const tenantId of [undefined, null, '', '  ', 10, 'esp1/clients/x']) {
       expect(resolveTenantAccess({ role: 'admin', tenantId }, false)).toEqual({ kind: 'none' })

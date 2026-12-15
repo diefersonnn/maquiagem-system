@@ -18,6 +18,8 @@ import { compareClients, fullName } from './domain/clients'
 import type { SyncAppointment } from './domain/finance'
 
 export interface RefData {
+  /** Quem está usando é o suporte, e não a profissional */
+  support: boolean
   /** Nome vazio enquanto carrega */
   tenant: TenantInfo
   /** Textos e sugestões do tipo do espaço */
@@ -41,7 +43,7 @@ const RefDataContext = createContext<RefData | null>(null)
 
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
 
-export function RefDataProvider({ children }: { children: React.ReactNode }) {
+export function RefDataProvider({ support, children }: { support: boolean; children: React.ReactNode }) {
   const tenantInfo = useTenantInfo()
   const clients = useLiveQuery('ref:clients', queries.clients, toClient)
   const services = useLiveQuery('ref:services', queries.services, toService)
@@ -56,6 +58,7 @@ export function RefDataProvider({ children }: { children: React.ReactNode }) {
     const tenant = tenantInfo.data ?? toTenantInfo(null)
     const texts = TENANT_TEXTS[tenant.type]
     return {
+      support,
       tenant,
       texts,
       clients: clientList,
@@ -72,7 +75,7 @@ export function RefDataProvider({ children }: { children: React.ReactNode }) {
       error: tenantInfo.error ?? clients.error ?? services.error ?? pms.error ?? settings.error,
       methodName: (id: string | null) => (id ? pmById.get(id)?.name ?? 'Forma removida' : 'Sem forma definida'),
     }
-  }, [tenantInfo.data, tenantInfo.error, clients.data, clients.error, services.data, services.error, pms.data, pms.error, settings.data, settings.error])
+  }, [support, tenantInfo.data, tenantInfo.error, clients.data, clients.error, services.data, services.error, pms.data, pms.error, settings.data, settings.error])
 
   return <RefDataContext.Provider value={value}>{children}</RefDataContext.Provider>
 }

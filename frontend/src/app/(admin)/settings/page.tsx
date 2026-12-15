@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
-  ArrowLeft, ChevronRight, Clock, CreditCard, DatabaseBackup, LogOut, MessageCircle, Moon, Plus, Sparkles, UserRound,
+  ArrowLeft, ChevronRight, Clock, CreditCard, DatabaseBackup, LifeBuoy, LogOut, MessageCircle, Moon, Plus, Sparkles, UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { PaymentMethod, Service } from '@/types'
@@ -13,8 +13,9 @@ import { Loading, Switch } from '@/components/ui/bits'
 import BackupPanel from '@/components/settings/BackupPanel'
 import { PaymentMethodSheet, ServiceSheet } from '@/components/settings/CatalogSheets'
 import ProfileForm from '@/components/settings/ProfileForm'
+import SupportLogPanel from '@/components/settings/SupportLogPanel'
 import TemplateEditor from '@/components/settings/TemplateEditor'
-import TenantNameForm from '@/components/settings/TenantNameForm'
+import TenantForm from '@/components/settings/TenantForm'
 import { useTheme } from '@/app/providers'
 import { useAuth } from '@/hooks/useAuth'
 import { useRefData } from '@/lib/refdata'
@@ -23,7 +24,7 @@ import { useWrite } from '@/lib/useWrite'
 import { cn, formatCurrency } from '@/lib/utils'
 import { SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
-type SectionId = 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'perfil' | 'backup' | 'aparencia'
+type SectionId = 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'perfil' | 'suporte' | 'backup' | 'aparencia'
 
 const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon }[] = [
   { id: 'servicos', label: 'Serviços', hint: 'Nomes e preços sugeridos', icon: Sparkles },
@@ -31,6 +32,7 @@ const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon }
   { id: 'agenda', label: 'Agenda', hint: 'Intervalo entre atendimentos', icon: Clock },
   { id: 'mensagens', label: 'Mensagens prontas', hint: 'Lembrete, chamar de volta e aniversário', icon: MessageCircle },
   { id: 'perfil', label: 'Perfil e senha', hint: 'Nome do espaço, seu nome e a senha', icon: UserRound },
+  { id: 'suporte', label: 'Acessos do suporte', hint: 'Quando o suporte abriu o seu espaço', icon: LifeBuoy },
   { id: 'backup', label: 'Backup', hint: 'Baixar uma cópia de todos os dados', icon: DatabaseBackup },
   { id: 'aparencia', label: 'Aparência', hint: 'Modo escuro', icon: Moon },
 ]
@@ -193,13 +195,27 @@ function AppearanceSection() {
   )
 }
 
+/** No modo suporte, só o espaço: o nome e a senha seriam os da conta de suporte, e não os da profissional. */
+function ProfileSection() {
+  const { support } = useRefData()
+  return (
+    <div className="space-y-4">
+      <TenantForm />
+      {support
+        ? <p className="text-[15px] text-muted px-1">O nome e a senha da profissional só ela muda, na conta dela.</p>
+        : <ProfileForm />}
+    </div>
+  )
+}
+
 function SectionContent({ id }: { id: SectionId }) {
   switch (id) {
     case 'servicos': return <ServicesSection />
     case 'pagamentos': return <PaymentsSection />
     case 'agenda': return <AgendaSection />
     case 'mensagens': return <MessagesSection />
-    case 'perfil': return <div className="space-y-4"><TenantNameForm /><ProfileForm /></div>
+    case 'perfil': return <ProfileSection />
+    case 'suporte': return <SupportLogPanel />
     case 'backup': return <BackupPanel />
     case 'aparencia': return <AppearanceSection />
   }

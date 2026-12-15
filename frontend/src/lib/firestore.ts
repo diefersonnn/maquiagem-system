@@ -15,7 +15,7 @@ import {
 } from 'firebase/firestore'
 import { db } from './firebase'
 import { tenantCol as col, tenantDoc, tenantRoot } from './paths'
-import { cleanTenantName } from './domain/tenant'
+import { cleanTenantName, type TenantType } from './domain/tenant'
 import type { TenantTexts } from './domain/tenantType'
 import type {
   Appointment, AppointmentStatus, AppSettings, Client, ContactType, Financial, FinancialType,
@@ -337,9 +337,9 @@ export function saveSetting(key: string, value: string) {
   return commit(setDoc(tenantDoc('settings', key), { value, label: SETTING_LABELS[key] ?? null }, { merge: true }))
 }
 
-/** Nome do espaço: o único campo dele que as regras deixam a profissional mudar. */
-export async function saveTenantName(name: string) {
-  return commit(updateDoc(tenantRoot(), { name: cleanTenantName(name) }))
+/** Nome do espaço. O tipo vai só quando é o suporte: as regras recusam a profissional mudando o dela. */
+export async function saveTenant(name: string, type?: TenantType) {
+  return commit(updateDoc(tenantRoot(), { name: cleanTenantName(name), ...(type && { type }) }))
 }
 
 // ─── Atendimentos ────────────────────────────────────────────────────────────
