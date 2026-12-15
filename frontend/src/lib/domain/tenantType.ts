@@ -5,6 +5,8 @@
 import type { TenantType } from './tenant'
 
 export interface TenantTexts {
+  /** Nome do tipo na tela */
+  label: string
   /** Mensagens prontas, até a profissional escrever as próprias em Ajustes */
   templates: { reminder: string; winBack: string; birthday: string }
   purchaseCategories: string[]
@@ -22,6 +24,7 @@ const REMINDER = 'Oi, {nome}! Tudo bem? Passando para confirmar seu horário de 
 
 export const TENANT_TEXTS: Record<TenantType, TenantTexts> = {
   maquiagem: {
+    label: 'Maquiagem',
     templates: {
       reminder: REMINDER,
       winBack: 'Oi, {nome}! Faz um tempinho que você não aparece por aqui. Quer agendar sua próxima make? Tenho horários livres nos próximos sábados.',
@@ -37,6 +40,7 @@ export const TENANT_TEXTS: Record<TenantType, TenantTexts> = {
     },
   },
   estetica: {
+    label: 'Estética',
     templates: {
       reminder: REMINDER,
       winBack: 'Oi, {nome}! Faz um tempinho que você não aparece por aqui. Quer agendar seu próximo horário? Tenho vagas nos próximos dias.',

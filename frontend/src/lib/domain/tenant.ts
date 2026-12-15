@@ -2,7 +2,7 @@
  * Espaço de cada profissional (tenant): regras puras, sem acesso ao banco.
  *
  * Os dados de uma profissional ficam em tenants/{tenantId}/<coleção>, e o documento
- * users/{uid} diz qual é o espaço da conta. Só o suporte grava em users.
+ * users/{uid} diz qual é o espaço da conta. O suporte não tem espaço: escolhe qual abrir.
  */
 
 /** Coleções dentro de cada espaço. As regras do Firestore têm a mesma lista. */
@@ -40,6 +40,8 @@ export function cleanTenantName(raw: string): string {
 
 export type TenantAccess =
   | { kind: 'tenant'; tenantId: string }
+  /** Conta de suporte: escolhe o espaço (ver support.ts) */
+  | { kind: 'support'; name: string }
   /** O servidor confirmou: a conta não tem espaço. */
   | { kind: 'none' }
   /** Só a cópia do aparelho respondeu, e ela não sabe: é preciso esperar o servidor. */
@@ -53,6 +55,7 @@ function isTenantId(value: unknown): value is string {
 /** Lê users/{uid} (null = documento não existe) e diz qual espaço abrir. */
 export function resolveTenantAccess(profile: Record<string, unknown> | null, fromCache: boolean): TenantAccess {
   if (profile?.role === 'admin' && isTenantId(profile.tenantId)) return { kind: 'tenant', tenantId: profile.tenantId }
+  if (profile?.role === 'suporte') return { kind: 'support', name: typeof profile.nome === 'string' ? profile.nome : '' }
   return fromCache ? { kind: 'unknown' } : { kind: 'none' }
 }
 

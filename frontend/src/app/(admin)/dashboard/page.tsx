@@ -234,7 +234,7 @@ export default function TodayPage() {
       )}
 
       <div className="mt-6">
-        <BackupReminder />
+        {!ref.support && <BackupReminder />}
       </div>
     </>
   )
