@@ -113,10 +113,11 @@ As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar
 
 - **Domínios autorizados**: inclua o endereço do site (`localhost` no projeto de testes). Sem isso, os e-mails
   vão sem o botão que volta para o app.
-- **Ações do usuário**: ligue a criação de contas. Deixe a exclusão de contas desligada.
+- **Ações do usuário**: ligue a criação de contas. Desligue a exclusão de contas, que vem ligada em projeto novo.
 
 Com a criação desligada, a tela avisa que o cadastro está fechado. É assim que se fecha o cadastro a qualquer momento.
-O nome que aparece nos e-mails é o **nome público** do projeto (Configurações do projeto › Geral).
+O nome que aparece nos e-mails é o ID do projeto. O campo de nome público só existe com o login do Google ativado
+([documentação](https://firebase.google.com/docs/auth/faq-and-troubleshooting)).
 
 ### Suporte
 
@@ -152,10 +153,11 @@ São projetos Firebase separados, todos no plano grátis (Spark):
 |---|---|---|
 | Computador (`npm run dev`) | `blush-testes` | fictícios |
 | Vercel, Preview (branches e PRs) | `blush-testes` | fictícios |
-| Vercel, Production (`main`) | `amaquiagem-system` | reais |
+| Vercel, Production (`main`) | `blush-producao` | reais |
+| Nenhum: cópia de antes dos espaços | `amaquiagem-system` | reais, parados no dia da troca |
 
 **Trava de ambiente** (`frontend/env-check.mjs`, com testes): o build para se faltar alguma variável,
-se o Preview apontar para o banco real ou se a Production apontar para outro banco.
+se o Preview apontar para um banco com dados reais ou se a Production apontar para outro banco.
 Enquanto o Preview não tiver as variáveis do projeto de testes, o build dele falha de propósito.
 
 Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso precise refazer:
@@ -167,7 +169,7 @@ Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso pre
 5. Registre um app Web e copie os seis valores para o `.env.local`. Se quiser, preencha também `NEXT_PUBLIC_SUPPORT_WHATSAPP`.
 6. Crie o espaço da conta fictícia com o script de migração e a opção `--exemplo` (veja "Migração").
 
-No `.firebaserc`, o padrão é o `blush-testes`. O projeto real tem o apelido `producao`: os comandos
+No `.firebaserc`, o padrão é o `blush-testes`. O `blush-producao` tem o apelido `producao`: os comandos
 `firebase` só chegam nele com `--project producao`.
 
 ## Trabalhar em dois computadores
@@ -211,7 +213,8 @@ Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem 
    **Não publique este arquivo no `amaquiagem-system`:** os dados dele estão na raiz, e o site no ar pararia.
    Para ele existe o `firestore-antigo.rules`, usado só no dia da troca.
 2. **Criação de contas**: em Authentication › Configurações › Ações do usuário. Fica desligada no `amaquiagem-system`,
-   sempre. No projeto novo, só é ligada depois que as regras e o site novos estiverem no ar e conferidos.
+   sempre. No `blush-producao`, só é ligada depois que o site novo estiver no ar e conferido. A exclusão de contas
+   fica desligada em todos os projetos.
 
 ## Migração
 
@@ -252,13 +255,11 @@ e fica como cópia de segurança.
 
 **Dias antes**
 
-1. Crie o projeto de produção novo, como o de testes (passos 1 a 5 em "Ambientes"). O id do projeto é permanente
-   e aparece nos e-mails de senha.
-2. Crie nele a conta da profissional, com o mesmo e-mail, e envie o link para ela escolher a senha
-   (Authentication › Usuários › menu da conta › Redefinir senha).
+1. Crie o projeto de produção, o `blush-producao`, como o de testes (passos 1 a 5 em "Ambientes"). O id do projeto
+   é permanente e aparece nos e-mails de senha.
+2. Crie nele a conta da profissional, com o mesmo e-mail e uma senha provisória que ninguém vai usar.
 3. Crie nele a conta de suporte (veja "Suporte").
-4. Autorize nele o domínio do site e escolha o nome público, mas deixe a criação de contas desligada
-   (veja "Cadastro e aprovação").
+4. Autorize nele o domínio do site, e deixe desligadas a criação e a exclusão de contas (veja "Cadastro e aprovação").
 5. Faça um ensaio com um backup atual: `node migrar.mjs --ensaio --backup ...`.
 
 **No dia**, com a profissional avisada para não usar o app
@@ -266,11 +267,13 @@ e fica como cópia de segurança.
 1. Ela abre o app com internet e espera um minuto: o que foi salvo sem conexão sobe para o banco.
 2. No `amaquiagem-system`, publique `firestore-antigo.rules` com o UID dela. O banco antigo fica só para leitura.
 3. Ela (ou você, na conta dela) baixa o backup em Ajustes › Backup.
-4. Rode o script no projeto novo: primeiro sem `--gravar`, depois com `--gravar`.
-5. Em `frontend/env-check.mjs`, troque `PRODUCTION_PROJECT` pelo id do projeto novo.
-6. Na Vercel, troque as seis variáveis de **Production** pelas do projeto novo, crie a `NEXT_PUBLIC_SUPPORT_WHATSAPP` e faça o merge da `plataforma` na `main`.
-7. Ela entra com a senha nova. Confira as quantidades e os totais do Caixa com os que o script mostrou.
-8. Só depois de tudo conferido, ligue a criação de contas no projeto novo.
+4. Gere a chave do `blush-producao` e rode o script: primeiro sem `--gravar`, depois com `--gravar`.
+5. Na Vercel, troque as seis variáveis de **Production** pelas do `blush-producao`, crie a `NEXT_PUBLIC_SUPPORT_WHATSAPP`
+   e faça o merge da `plataforma` na `main`.
+6. Ela abre o site novo e usa **Esqueci minha senha** para escolher a senha. O e-mail pode cair no spam.
+7. Confira as quantidades e os totais do Caixa com os que o script mostrou.
+8. Apague a chave, no computador e no Google Cloud Console.
+9. Só depois de tudo conferido, ligue a criação de contas no `blush-producao`.
 
 As regras novas entram antes do site porque o banco novo precisa nascer fechado.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildProblems, devWarnings, PRODUCTION_PROJECT, REQUIRED_VARS } from '../../env-check.mjs'
+import { buildProblems, devWarnings, LEGACY_PROJECT, PRODUCTION_PROJECT, REQUIRED_VARS } from '../../env-check.mjs'
 
 const envFor = (project: string, extra: Record<string, string> = {}): Record<string, string | undefined> => ({
   ...Object.fromEntries(REQUIRED_VARS.map(name => [name, 'valor'])),
@@ -14,9 +14,13 @@ describe('buildProblems', () => {
     expect(buildProblems(envFor('ci-placeholder'))).toEqual([]) // fora da Vercel (CI e computador)
   })
 
-  it('barra o Preview no banco real e a Production em outro banco', () => {
-    expect(buildProblems(envFor(PRODUCTION_PROJECT, { VERCEL_ENV: 'preview' }))[0]).toContain('banco real')
-    expect(buildProblems(envFor('projeto-de-testes', { VERCEL_ENV: 'production' }))[0]).toContain('projeto-de-testes')
+  it('barra o Preview nos bancos com dados reais e a Production em outro banco', () => {
+    for (const project of [PRODUCTION_PROJECT, LEGACY_PROJECT]) {
+      expect(buildProblems(envFor(project, { VERCEL_ENV: 'preview' }))[0]).toContain('banco real')
+    }
+    for (const project of ['projeto-de-testes', LEGACY_PROJECT]) {
+      expect(buildProblems(envFor(project, { VERCEL_ENV: 'production' }))[0]).toContain(project)
+    }
   })
 
   it('barra variável ausente, vazia ou ainda com o texto do exemplo', () => {
@@ -30,6 +34,7 @@ describe('buildProblems', () => {
 describe('devWarnings', () => {
   it('avisa quando o computador está no banco real', () => {
     expect(devWarnings(envFor(PRODUCTION_PROJECT))[0]).toContain('BANCO REAL')
+    expect(devWarnings(envFor(LEGACY_PROJECT))[0]).toContain('BANCO REAL')
     expect(devWarnings(envFor('projeto-de-testes'))).toEqual([])
   })
 

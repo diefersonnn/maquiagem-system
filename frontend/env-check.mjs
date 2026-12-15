@@ -3,8 +3,13 @@
  * um build sem configuração seja publicado. Chamada pelo next.config.mjs.
  */
 
-/** Projeto Firebase com os dados reais. Muda uma única vez, no dia da troca de banco. */
-export const PRODUCTION_PROJECT = 'amaquiagem-system'
+/** Projeto Firebase do site no ar. */
+export const PRODUCTION_PROJECT = 'blush-producao'
+
+/** Banco de antes dos espaços, guardado como cópia de segurança. Também tem dados reais. */
+export const LEGACY_PROJECT = 'amaquiagem-system'
+
+const REAL_PROJECTS = [PRODUCTION_PROJECT, LEGACY_PROJECT]
 
 export const REQUIRED_VARS = [
   'NEXT_PUBLIC_FIREBASE_API_KEY',
@@ -25,11 +30,11 @@ export function buildProblems(env) {
   if (missing.length > 0) return [`Faltam variáveis do Firebase: ${missing.join(', ')}`]
 
   const project = env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
-  if (env.VERCEL_ENV === 'preview' && project === PRODUCTION_PROJECT) {
+  if (env.VERCEL_ENV === 'preview' && REAL_PROJECTS.includes(project)) {
     return [`O Preview da Vercel está apontando para o banco real (${project}). Use o projeto de testes.`]
   }
   if (env.VERCEL_ENV === 'production' && project !== PRODUCTION_PROJECT) {
-    return [`A Production da Vercel está apontando para ${project}, e o banco real é ${PRODUCTION_PROJECT}.`]
+    return [`A Production da Vercel está apontando para ${project}, e o banco do site é ${PRODUCTION_PROJECT}.`]
   }
   return []
 }
@@ -44,8 +49,9 @@ export function devWarnings(env) {
   if (buildProblems({ ...env, VERCEL_ENV: undefined }).length > 0) {
     warnings.push('Configure o frontend/.env.local a partir do .env.example.')
   }
-  if (env.NEXT_PUBLIC_FIREBASE_PROJECT_ID === PRODUCTION_PROJECT) {
-    warnings.push(`Você está no BANCO REAL (${PRODUCTION_PROJECT}). O que salvar aqui muda os dados da cliente.`)
+  const project = env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
+  if (REAL_PROJECTS.includes(project)) {
+    warnings.push(`Você está no BANCO REAL (${project}). O que salvar aqui muda dados de verdade.`)
   }
   return warnings
 }
