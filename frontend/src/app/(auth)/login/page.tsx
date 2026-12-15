@@ -1,21 +1,20 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
-import { Eye, EyeOff } from 'lucide-react'
 import { auth } from '@/lib/firebase'
+import { authErrorMessage, sendPasswordReset } from '@/lib/auth'
 import { PLATFORM_TAGLINE } from '@/lib/brand'
 import { useAuth } from '@/hooks/useAuth'
 import BrandMark from '@/components/ui/BrandMark'
+import PasswordInput from '@/components/ui/PasswordInput'
 
 function loginError(err: unknown): string {
   const code = (err as { code?: string } | null)?.code
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') return 'E-mail ou senha incorretos'
-  if (code === 'auth/too-many-requests') return 'Muitas tentativas. Tente de novo mais tarde.'
-  if (code === 'auth/network-request-failed') return 'Sem internet. Verifique a conexão e tente de novo.'
-  if (code === 'auth/invalid-email') return 'Confira o e-mail'
-  return 'Não foi possível entrar. Tente de novo.'
+  return authErrorMessage(err, 'Não foi possível entrar. Tente de novo.')
 }
 
 export default function LoginPage() {
@@ -23,9 +22,9 @@ export default function LoginPage() {
   const { login } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
 
   // Já está logada: vai direto para Hoje
   useEffect(() => onAuthStateChanged(auth, user => {
@@ -35,12 +34,28 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    setNotice('')
     setLoading(true)
     try {
       await login(email.trim(), password)
       router.replace('/dashboard')
     } catch (err) {
       setError(loginError(err))
+      setLoading(false)
+    }
+  }
+
+  const handleForgot = async () => {
+    setError('')
+    setNotice('')
+    if (!email.trim()) return setError('Digite o seu e-mail acima para receber o link')
+    setLoading(true)
+    try {
+      await sendPasswordReset(email.trim())
+      setNotice('Se existir uma conta com este e-mail, o link para trocar a senha chega em alguns minutos. Confira também o spam.')
+    } catch (err) {
+      setError(authErrorMessage(err, 'Não foi possível enviar. Tente de novo.'))
+    } finally {
       setLoading(false)
     }
   }
@@ -72,32 +87,18 @@ export default function LoginPage() {
           </div>
           <div>
             <label className="label" htmlFor="login-password">Senha</label>
-            <div className="relative">
-              <input
-                id="login-password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                className="input pr-12"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                required
-              />
-              <button
-                type="button"
-                className="icon-btn absolute right-0 top-1/2 -translate-y-1/2"
-                onClick={() => setShowPassword(v => !v)}
-                aria-label={showPassword ? 'Esconder senha' : 'Mostrar senha'}
-                aria-pressed={showPassword}
-              >
-                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-              </button>
-            </div>
+            <PasswordInput id="login-password" value={password} onChange={setPassword} autoComplete="current-password" />
           </div>
           {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
           <button type="submit" className="btn-primary w-full" disabled={loading || !email || !password}>
-            {loading ? 'Entrando…' : 'Entrar'}
+            {loading ? 'Um instante…' : 'Entrar'}
           </button>
+          {notice && <p className="text-[15px] text-muted" role="status">{notice}</p>}
+          <button type="button" className="btn w-full text-brand" onClick={handleForgot} disabled={loading}>Esqueci minha senha</button>
         </form>
+        <p className="text-center mt-4 text-[15px] text-muted">
+          Ainda não tem conta? <Link href="/cadastro" className="inline-flex items-center min-h-12 px-1 font-semibold text-brand">Criar conta</Link>
+        </p>
       </div>
     </main>
   )

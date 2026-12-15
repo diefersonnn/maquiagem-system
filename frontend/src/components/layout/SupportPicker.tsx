@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronRight, DoorClosed, Search } from 'lucide-react'
+import SignupQueue from '@/components/signup/SignupQueue'
 import BrandMark from '@/components/ui/BrandMark'
 import { Avatar, EmptyState, ErrorState, Loading } from '@/components/ui/bits'
 import { logout } from '@/lib/auth'
 import { errorMessage } from '@/lib/firestore'
 import { enterTenant, loadSupportSpaces } from '@/lib/support'
-import { filterSpaces, SUPPORT_HOURS, type SupportSpace } from '@/lib/domain/support'
+import { addSpace, filterSpaces, SUPPORT_HOURS, type SupportSpace } from '@/lib/domain/support'
 import { TENANT_TEXTS } from '@/lib/domain/tenantType'
 
-/** Primeira tela da conta de suporte: escolher qual espaço abrir. */
+/** Primeira tela da conta de suporte: analisar cadastros e escolher qual espaço abrir. */
 export default function SupportPicker({ uid, name, email }: { uid: string; name: string; email: string | null }) {
   const [spaces, setSpaces] = useState<SupportSpace[] | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -41,6 +42,12 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
   return (
     <main className="max-w-md mx-auto min-h-dvh px-5 py-10">
       <BrandMark />
+      <div className="mt-8">
+        <SignupQueue
+          reviewerUid={uid}
+          onApproved={r => setSpaces(list => list && addSpace(list, { id: r.id, name: r.negocio, type: r.type, ownerName: r.nome, ownerEmail: r.email }))}
+        />
+      </div>
       <h1 className="font-display font-semibold text-[26px] leading-tight mt-8">Escolher espaço</h1>
       <p className="text-[15px] text-muted mt-1 mb-4">
         Cada entrada fica registrada, e a profissional vê em Ajustes. O acesso vale por {SUPPORT_HOURS} horas.
