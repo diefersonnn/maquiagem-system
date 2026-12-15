@@ -66,7 +66,7 @@ export default function ClientFormSheet({
         onSaved?.(client.id)
       } else {
         const { id, result } = await createClient(input)
-        addToast(result === 'queued' ? 'info' : 'success', result === 'queued' ? QUEUED_MESSAGE : `${firstName.trim()} cadastrada`)
+        addToast(result === 'queued' ? 'info' : 'success', result === 'queued' ? QUEUED_MESSAGE : `Cadastro de ${firstName.trim()} feito`)
         onSaved?.(id)
       }
       onClose()
@@ -81,7 +81,7 @@ export default function ClientFormSheet({
     <Sheet
       open
       onClose={onClose}
-      title={editing ? 'Editar cliente' : 'Nova cliente'}
+      title={editing ? 'Editar cliente' : 'Cadastrar cliente'}
       footer={
         <div className="space-y-2">
           {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
@@ -144,13 +144,13 @@ export default function ClientFormSheet({
 
             <div>
               <label className="label" htmlFor="client-allergies">Alergias</label>
-              <input id="client-allergies" className="input" value={allergies} onChange={e => setAllergies(e.target.value)} placeholder="Ex.: cílios de seda, látex" />
+              <input id="client-allergies" className="input" value={allergies} onChange={e => setAllergies(e.target.value)} placeholder={`Ex.: ${ref.texts.examples.allergies}`} />
               <p className="hint">Aparece em destaque no agendamento.</p>
             </div>
 
             <div>
               <label className="label" htmlFor="client-prefs">Preferências</label>
-              <textarea id="client-prefs" className="input py-3 min-h-[88px]" value={preferences} onChange={e => setPreferences(e.target.value)} placeholder="Ex.: prefere make leve, batom nude" />
+              <textarea id="client-prefs" className="input py-3 min-h-[88px]" value={preferences} onChange={e => setPreferences(e.target.value)} placeholder={`Ex.: ${ref.texts.examples.preferences}`} />
             </div>
 
             <div>

@@ -8,8 +8,14 @@ import { login as firebaseLogin, logout as firebaseLogout } from '@/lib/auth'
 /** Disparado depois de trocar o nome em Ajustes › Perfil (o Firebase não avisa sozinho). */
 export const PROFILE_EVENT = 'blush:profile'
 
+/** Nome em users/{uid}, para contas criadas à mão no Console, que não têm nome no Authentication. */
+let profileName = ''
+export function setProfileName(name: unknown) {
+  profileName = typeof name === 'string' ? name.trim() : ''
+}
+
 function toUser(fbUser: FirebaseUser | null) {
-  return fbUser ? { name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Maquiadora', email: fbUser.email || '' } : null
+  return fbUser ? { name: fbUser.displayName || profileName || fbUser.email?.split('@')[0] || '', email: fbUser.email || '' } : null
 }
 
 export function useAuth() {

@@ -34,5 +34,7 @@ function createDb(): Firestore {
 }
 
 export const auth = getAuth(app)
+/** Idioma dos e-mails de confirmação e de senha, e das páginas que os links abrem */
+auth.languageCode = 'pt-BR'
 export const db = createDb()
 export default app

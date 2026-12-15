@@ -84,7 +84,7 @@ export default function BackupPanel() {
         <AlertTriangle size={20} className="shrink-0 mt-0.5" />
         <p>
           Guarde uma cópia também fora do aparelho (Google Drive, pendrive ou e-mail) e faça um novo backup pelo
-          menos uma vez por semana. O arquivo tem dados pessoais das clientes: não compartilhe.
+          menos uma vez por semana. O arquivo tem dados pessoais de clientes: não compartilhe.
         </p>
       </div>
     </div>

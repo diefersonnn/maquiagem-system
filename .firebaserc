@@ -1,5 +1,6 @@
-﻿{
+{
   "projects": {
-    "default": "amaquiagem-system"
+    "default": "blush-testes",
+    "producao": "blush-producao"
   }
 }

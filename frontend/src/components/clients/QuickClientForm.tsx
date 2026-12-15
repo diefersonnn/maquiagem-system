@@ -40,7 +40,7 @@ export default function QuickClientForm({
         firstName, lastName, ...contact.fields(),
         birthday: '', skinType: '', allergies: '', preferences: '', notes: '',
       })
-      addToast('success', `${firstName.trim()} cadastrada`)
+      addToast('success', `Cadastro de ${firstName.trim()} feito`)
       onCreated(id)
     } catch (err) {
       setError(errorMessage(err, 'Não foi possível cadastrar'))
@@ -51,7 +51,7 @@ export default function QuickClientForm({
 
   return (
     <div className="rounded-2xl bg-soft/60 p-4 space-y-3">
-      <p className="font-semibold">Nova cliente</p>
+      <p className="font-semibold">Cadastrar cliente</p>
       <div className="grid grid-cols-2 gap-2">
         <input className="input" placeholder="Nome" value={firstName} onChange={e => setFirstName(e.target.value)} aria-label="Nome" autoCapitalize="words" />
         <input className="input" placeholder="Sobrenome" value={lastName} onChange={e => setLastName(e.target.value)} aria-label="Sobrenome" autoCapitalize="words" />
@@ -60,7 +60,7 @@ export default function QuickClientForm({
       {duplicate && (
         <div className="rounded-2xl bg-goldbg text-goldink p-3 text-[15px]">
           Já existe {fullName(duplicate)} com este contato.{' '}
-          <button type="button" className="font-semibold underline" onClick={() => onCreated(duplicate.id)}>Usar esta cliente</button>
+          <button type="button" className="font-semibold underline" onClick={() => onCreated(duplicate.id)}>Usar este cadastro</button>
         </div>
       )}
       {error && <p className="text-[14px] text-red-600 dark:text-red-400">{error}</p>}

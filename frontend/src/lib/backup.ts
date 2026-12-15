@@ -1,23 +1,21 @@
 /**
  * Backup do Firestore: SOMENTE LEITURA.
  *
- * Este módulo importa apenas funções de leitura do Firestore (collection + getDocsFromServer).
+ * Lê só o espaço da conta, com uma única função do Firestore (getDocsFromServer).
  * Nada aqui grava, altera ou apaga dados no banco. O resultado é um arquivo .json baixado
  * no computador do usuário, com IDs e tipos preservados para permitir uma restauração fiel.
  */
 import {
-  collection, getDocsFromServer,
+  getDocsFromServer,
   Timestamp, GeoPoint, Bytes, DocumentReference,
 } from 'firebase/firestore'
 import { db } from './firebase'
+import { currentTenant, tenantCol } from './paths'
+import { TENANT_COLLECTIONS, type TenantCollection } from './domain/tenant'
 import { formatDate } from './utils'
 
-// Todas as coleções usadas pelo sistema (ver src/lib/firestore.ts)
-export const BACKUP_COLLECTIONS = [
-  'clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings',
-] as const
-
-export type BackupCollection = typeof BACKUP_COLLECTIONS[number]
+export const BACKUP_COLLECTIONS = TENANT_COLLECTIONS
+export type BackupCollection = TenantCollection
 
 export const BACKUP_COLLECTION_LABELS: Record<BackupCollection, string> = {
   clients: 'Clientes',
@@ -33,6 +31,7 @@ export interface BackupFile {
   format: 'blush-firestore-backup'
   version: 1
   projectId: string
+  tenantId?: string   // ausente nos backups de antes dos espaços
   exportedAt: string
   counts: Record<BackupCollection, number>
   collections: Record<BackupCollection, Record<string, Record<string, unknown>>>
@@ -63,7 +62,7 @@ export function serializeValue(value: unknown): unknown {
  */
 export async function exportFirestoreBackup(): Promise<BackupFile> {
   const snapshots = await Promise.all(
-    BACKUP_COLLECTIONS.map(name => getDocsFromServer(collection(db, name))),
+    BACKUP_COLLECTIONS.map(name => getDocsFromServer(tenantCol(name))),
   )
 
   const collections = {} as BackupFile['collections']
@@ -79,15 +78,16 @@ export async function exportFirestoreBackup(): Promise<BackupFile> {
     format: 'blush-firestore-backup',
     version: 1,
     projectId: db.app.options.projectId ?? 'desconhecido',
+    tenantId: currentTenant(),
     exportedAt: new Date().toISOString(),
     counts,
     collections,
   }
 }
 
-/** Baixa o backup como arquivo .json (ex.: blush-backup-2026-12-11_14h30.json). */
+/** Baixa o backup como arquivo .json (ex.: backup-2026-12-11_14h30.json). */
 export function downloadBackup(backup: BackupFile): string {
-  const fileName = `blush-backup-${formatDate(new Date(backup.exportedAt), "yyyy-MM-dd_HH'h'mm")}.json`
+  const fileName = `backup-${formatDate(new Date(backup.exportedAt), "yyyy-MM-dd_HH'h'mm")}.json`
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')

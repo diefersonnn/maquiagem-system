@@ -2,17 +2,17 @@ import type { Metadata, Viewport } from 'next'
 import { Figtree, Fraunces } from 'next/font/google'
 import './globals.css'
 import { Providers } from './providers'
+import { PLATFORM_NAME, PLATFORM_TAGLINE } from '@/lib/brand'
 
 // Fontes baixadas no build e servidas pelo próprio app (sem @import do Google na abertura)
 const ui = Figtree({ subsets: ['latin'], display: 'swap', variable: '--font-ui' })
 const display = Fraunces({ subsets: ['latin'], display: 'swap', variable: '--font-display', axes: ['opsz'] })
 
 export const metadata: Metadata = {
-  title: 'Blush · Gestão para maquiadora',
-  description: 'Agenda, clientes e caixa da maquiadora',
-  applicationName: 'Blush',
-  manifest: '/manifest.webmanifest',
-  appleWebApp: { capable: true, title: 'Blush', statusBarStyle: 'default' },
+  title: `${PLATFORM_NAME} · ${PLATFORM_TAGLINE}`,
+  description: PLATFORM_TAGLINE,
+  applicationName: PLATFORM_NAME,
+  appleWebApp: { capable: true, title: PLATFORM_NAME, statusBarStyle: 'default' },
   icons: {
     icon: [
       { url: '/icons/icon.svg', type: 'image/svg+xml' },
