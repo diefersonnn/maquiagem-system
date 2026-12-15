@@ -13,6 +13,8 @@ export interface SupportSpace extends TenantInfo {
 
 type Row = { id: string; data: Record<string, unknown> }
 
+const byName = (a: SupportSpace, b: SupportSpace) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
+
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
 /** Junta cada espaço com a conta dona dele, em ordem alfabética. */
@@ -23,7 +25,12 @@ export function supportSpaces(tenants: Row[], users: Row[]): SupportSpace[] {
       const owner = owners.get(t.id)
       return { id: t.id, ...toTenantInfo(t.data), ownerName: text(owner?.nome), ownerEmail: text(owner?.email) }
     })
-    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }))
+    .sort(byName)
+}
+
+/** Espaço recém-aprovado, posto no lugar certo sem ler a lista de novo. */
+export function addSpace(spaces: SupportSpace[], space: SupportSpace): SupportSpace[] {
+  return [...spaces, space].sort(byName)
 }
 
 /** Busca pelo nome do espaço, nome da profissional ou e-mail. */

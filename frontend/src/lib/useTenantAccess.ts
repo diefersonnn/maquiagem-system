@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { setProfileName } from '@/hooks/useAuth'
 import { doc, onSnapshot, type FirestoreError } from 'firebase/firestore'
 import { db } from './firebase'
 import { openTenant } from './paths'
@@ -44,6 +45,7 @@ export function useTenantAccess(uid: string | null): TenantState {
         const access = resolveTenantAccess(snap.data() ?? null, snap.metadata.fromCache)
         if (access.kind === 'unknown') return
         clearTimeout(timer)
+        setProfileName(snap.data()?.nome)
         if (access.kind === 'none') return update({ status: 'none' })
         if (access.kind === 'tenant') return open(access.tenantId, false)
         const choice = savedSupportChoice(uid)

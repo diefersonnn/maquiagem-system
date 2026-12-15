@@ -1,5 +1,6 @@
 // Regras do Firestore: cada profissional só acessa o próprio espaço. O suporte acessa um espaço
-// por até 8 horas depois de registrar a entrada, e a profissional vê esse registro.
+// por até 8 horas depois de registrar a entrada, e a profissional vê esse registro. Quem se
+// cadastra só envia o próprio pedido, e não acessa mais nada até o suporte aprovar.
 //
 // NÃO são publicadas pelo "firebase deploy" (o firebase.json não aponta para este arquivo),
 // para nada no banco mudar sem você ver. Para publicar: Firebase Console › Firestore Database ›
@@ -42,17 +43,67 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
     }
 
-    function nomeValido() {
-      return request.resource.data.name is string
-        && request.resource.data.name.trim().size() > 0
-        && request.resource.data.name.size() <= 60;
+    function textoValido(valor, maximo) {
+      return valor is string && valor.trim().size() > 0 && valor.size() <= maximo;
     }
 
-    // Diz o papel e o espaço da conta. Ninguém grava pelo app: a profissional vem do script de
-    // migração, e a conta de suporte é feita à mão no Console.
+    function tipoValido() {
+      return request.resource.data.type in ['maquiagem', 'estetica'];
+    }
+
+    function pedido(uid) {
+      return get(/databases/$(database)/documents/signupRequests/$(uid)).data;
+    }
+
+    // O suporte está aprovando este pedido nesta mesma gravação
+    function aprovandoAgora(uid) {
+      return ehSuporte()
+        && pedido(uid).status in ['pendente', 'recusado']
+        && getAfter(/databases/$(database)/documents/signupRequests/$(uid)).data.status == 'aprovado';
+    }
+
+    // Pedido de cadastro. A pessoa envia um só, com o e-mail confirmado, e depois só lê.
+    match /signupRequests/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow read: if ehSuporte();
+
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && !exists(/databases/$(database)/documents/users/$(uid))
+        && request.resource.data.keys().hasOnly(['nome', 'email', 'whatsapp', 'negocio', 'type', 'status', 'createdAt'])
+        && textoValido(request.resource.data.nome, 80)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.whatsapp is string
+        && request.resource.data.whatsapp.matches('^[0-9]{10,11}$')
+        && textoValido(request.resource.data.negocio, 60)
+        && tipoValido()
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.createdAt == request.time;
+
+      // Aprovar só vale junto com a conta e o espaço. Recusa pode virar aprovação, e não o contrário.
+      allow update: if ehSuporte()
+        && mudaSo(['status', 'reviewedBy', 'reviewedAt'])
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.reviewedAt == request.time
+        && (
+          (resource.data.status == 'pendente' && request.resource.data.status == 'recusado')
+          || (
+            resource.data.status in ['pendente', 'recusado']
+            && request.resource.data.status == 'aprovado'
+            && existsAfter(/databases/$(database)/documents/users/$(uid))
+            && existsAfter(/databases/$(database)/documents/tenants/$(uid))
+          )
+        );
+    }
+
+    // Diz o papel e o espaço da conta. Pelo app, só nasce na aprovação de um pedido, sempre como
+    // admin do próprio espaço. A conta de suporte é feita à mão no Console.
     match /users/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow read: if ehSuporte();
+      allow create: if aprovandoAgora(uid)
+        && request.resource.data == { 'role': 'admin', 'tenantId': uid, 'nome': pedido(uid).nome, 'email': pedido(uid).email };
     }
 
     match /tenants/{tenantId} {
@@ -60,10 +111,15 @@ service cloud.firestore {
       // Lista de espaços do suporte: aqui só há nome e tipo, os dados ficam nas coleções abaixo
       allow read: if ehSuporte();
 
+      // Espaço novo: nasce vazio, na aprovação do pedido, com o nome e o tipo pedidos
+      allow create: if aprovandoAgora(tenantId)
+        && request.resource.data == { 'name': pedido(tenantId).negocio, 'type': pedido(tenantId).type, 'createdAt': request.time };
+
       // A dona muda só o nome do espaço. O suporte, dentro dele, muda também o tipo.
-      allow update: if ehDona(tenantId) && mudaSo(['name']) && nomeValido();
-      allow update: if suporteDentro(tenantId) && mudaSo(['name', 'type']) && nomeValido()
-        && request.resource.data.type in ['maquiagem', 'estetica'];
+      allow update: if ehDona(tenantId) && mudaSo(['name']) && textoValido(request.resource.data.name, 60);
+      allow update: if suporteDentro(tenantId) && mudaSo(['name', 'type'])
+        && textoValido(request.resource.data.name, 60)
+        && tipoValido();
 
       // Histórico das entradas do suporte: só se cria, com a hora do servidor. Ninguém altera nem apaga.
       match /supportLog/{id} {

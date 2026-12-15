@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterSpaces, readSupportChoice, SUPPORT_HOURS, supportSpaces } from './support'
+import { addSpace, filterSpaces, readSupportChoice, SUPPORT_HOURS, supportSpaces } from './support'
 
 const HOUR = 3_600_000
 
@@ -24,6 +24,11 @@ describe('lista de espaços do suporte', () => {
 
   it('espaço sem nome ou sem dona continua na lista', () => {
     expect(spaces[0]).toEqual({ id: 'c', name: '', type: 'maquiagem', ownerName: '', ownerEmail: '' })
+  })
+
+  it('espaço recém-aprovado entra em ordem alfabética', () => {
+    const added = addSpace(spaces, { id: 'd', name: 'Beleza', type: 'estetica', ownerName: 'Bia', ownerEmail: 'bia@exemplo.com' })
+    expect(added.map(s => s.id)).toEqual(['c', 'a', 'd', 'b'])
   })
 
   it('busca por nome do espaço, da profissional ou e-mail, sem depender de acento', () => {

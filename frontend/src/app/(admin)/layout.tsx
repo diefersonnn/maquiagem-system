@@ -9,6 +9,7 @@ import { errorMessage } from '@/lib/firestore'
 import { forgetSupportChoice } from '@/lib/support'
 import { useTenantAccess } from '@/lib/useTenantAccess'
 import { AgendaActionsProvider } from '@/components/appointments/AgendaActions'
+import SignupStatus from '@/components/signup/SignupStatus'
 import Sidebar from '@/components/layout/Sidebar'
 import BottomNav from '@/components/layout/BottomNav'
 import NoTenant from '@/components/layout/NoTenant'
@@ -28,7 +29,7 @@ function RefDataError() {
 
 /**
  * Área logada: barra lateral no computador, barra inferior com "+" no celular. Só abre para conta
- * com espaço, ou para o suporte depois de escolher um.
+ * com espaço, ou para o suporte depois de escolher um. Quem ainda não tem espaço vê o próprio cadastro.
  */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
@@ -47,6 +48,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   if (access.status === 'choose') return <SupportPicker uid={user.uid} name={access.name} email={user.email} />
+
+  if (access.status === 'none') return <SignupStatus key={user.uid} uid={user.uid} email={user.email} />
 
   if (access.status !== 'ready') return <NoTenant access={access} email={user.email} />
 
