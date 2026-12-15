@@ -69,24 +69,47 @@ O GitHub Actions roda tudo isso em cada PR (`.github/workflows/ci.yml`).
 ## Espaços
 
 Cada profissional tem um espaço próprio, e uma conta nunca vê o espaço de outra.
+A exceção é a conta de suporte (veja "Suporte").
 
 | Caminho no Firestore | O que guarda |
 |---|---|
-| `users/{uid}` | `role` ("admin"), `tenantId`, `nome` e `email`: diz qual é o espaço da conta |
+| `users/{uid}` | `role` ("admin" ou "suporte"), `tenantId` (só para admin), `nome` e `email`: diz qual é o espaço da conta |
 | `tenants/{tenantId}` | `name`, `type` ("maquiagem" ou "estetica") e `createdAt` |
 | `tenants/{tenantId}/<coleção>` | `clients`, `appointments`, `financials`, `inventory`, `services`, `paymentMethods` e `settings` |
+| `tenants/{tenantId}/supportLog/{id}` | cada entrada do suporte: `uid`, `nome` e `at`. Só se cria, nunca muda nem se apaga |
+| `tenants/{tenantId}/supportAccess/{uid}` | a última entrada do suporte: `at` (o acesso vale 8 horas a partir daí) e `logId` |
 
 - O id do espaço é o UID da conta dona, para nunca existirem dois espaços da mesma conta.
 - Ao entrar, o app lê `users/{uid}`. Sem espaço, mostra a tela "Sua conta ainda não tem um espaço".
 - Todo caminho do banco é montado em `src/lib/paths.ts`. Sem espaço aberto, ele dá erro em vez de usar a raiz.
 - Pelo app, a profissional muda só o nome do espaço (Ajustes › Perfil e senha). O resto de `tenants/{tenantId}`
-  e todo o `users` só o script de migração grava.
+  e todo o `users` vêm do script de migração. O suporte, dentro do espaço, muda também o tipo.
 
 ### Tipo do espaço
 
 O tipo muda só textos e sugestões: mensagens prontas, categorias de compra e os exemplos dentro dos campos.
 As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar um tipo novo, inclua o nome em
 `TENANT_TYPES` (`tenant.ts` e `tools/migracao.mjs`) e preencha os textos.
+
+### Suporte
+
+A conta de suporte não tem espaço. Ao entrar, ela vê **Escolher espaço**, com busca por nome ou e-mail.
+
+- Escolher um espaço grava a entrada no `supportLog` dele, e só então o app abre. São as regras do banco que
+  exigem isso: sem o registro, o suporte vê só a lista (nome e tipo do espaço, nome e e-mail da profissional).
+- Cada entrada vale por 8 horas (`SUPPORT_HOURS`, em `src/lib/domain/support.ts` e nas regras).
+- Dentro do espaço, a faixa **Modo suporte** fica no topo, com **Trocar de espaço**. Sair apaga a cópia dos dados do aparelho.
+- A profissional vê os 20 acessos mais recentes em **Ajustes › Acessos do suporte**.
+- O histórico cobre o uso do app. Quem tem acesso ao Firebase Console vê os dados sem deixar registro.
+
+**Criar a conta de suporte**, à mão no Firebase Console (o app nunca promove ninguém a suporte):
+
+1. Authentication › Usuários › Adicionar usuário, com um e-mail que não seja de uma profissional. Copie o UID.
+2. Firestore Database › Dados › coleção `users` › Adicionar documento, com o UID como ID do documento
+   e três campos do tipo string: `role` = `suporte`, `nome` (a profissional vê este nome no histórico) e `email`.
+
+Para retirar o acesso, apague esse documento: a tela do suporte fecha na hora. Para trocar a senha,
+use Authentication › Usuários › menu da conta › Redefinir senha.
 
 ### Nome da plataforma
 
@@ -155,7 +178,7 @@ Alternativa também sem custo: o `firebase.json` já deixa o site pronto para o 
 Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem você ver.
 
 1. **Regras do Firestore**: cole o texto inteiro de `firestore.rules` em Firestore Database › Regras › Publicar,
-   sem trocar nada. Cada conta só acessa o próprio espaço, e a raiz do banco fica fechada.
+   sem trocar nada. Cada conta só acessa o próprio espaço, o suporte só entra com registro, e a raiz do banco fica fechada.
    **Não publique este arquivo no `amaquiagem-system`:** os dados dele estão na raiz, e o site no ar pararia.
    Para ele existe o `firestore-antigo.rules`, usado só no dia da troca.
 2. **Criação de contas desligada**: em Authentication › Configurações › Ações do usuário,
@@ -204,7 +227,8 @@ e fica como cópia de segurança.
    e aparece nos e-mails de senha.
 2. Crie nele a conta da profissional, com o mesmo e-mail, e envie o link para ela escolher a senha
    (Authentication › Usuários › menu da conta › Redefinir senha).
-3. Faça um ensaio com um backup atual: `node migrar.mjs --ensaio --backup ...`.
+3. Crie nele a conta de suporte (veja "Suporte").
+4. Faça um ensaio com um backup atual: `node migrar.mjs --ensaio --backup ...`.
 
 **No dia**, com a profissional avisada para não usar o app
 
@@ -234,7 +258,8 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 ## Como o app economiza leituras (cota grátis: 50 mil por dia)
 
 - Nome e tipo do espaço, clientes, serviços, formas de pagamento e ajustes são lidos uma vez por sessão e reaproveitados em todas as telas.
-- As regras conferem o espaço da conta em `users/{uid}`: cerca de 1 leitura a mais por consulta ou gravação.
+- As regras conferem o espaço da conta em `users/{uid}`: cerca de 1 leitura a mais por consulta ou gravação (2 para o suporte).
+- A escolha de espaço do suporte lê 2 documentos por espaço cada vez que abre.
 - Atendimentos e lançamentos são lidos por período (dia, semana, mês) ou por cliente, nunca a coleção inteira.
 - As telas usam leituras ao vivo (`onSnapshot`) com o cache do aparelho: voltar para uma tela não relê tudo,
   e não há atualização automática a cada minuto.
@@ -259,6 +284,7 @@ maquiagem-system/
 │       │   ├── domain/        # regras puras com testes: datas, dinheiro, receita, horários, textos por tipo
 │       │   ├── paths.ts       # único lugar que monta os caminhos do espaço
 │       │   ├── useTenantAccess.ts  # descobre o espaço da conta
+│       │   ├── support.ts     # modo suporte: entrar, registrar e sair
 │       │   ├── firestore.ts   # leituras e gravações (sem índice composto)
 │       │   ├── live.ts        # leituras ao vivo
 │       │   └── refdata.tsx    # cadastros lidos uma vez por sessão

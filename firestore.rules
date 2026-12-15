@@ -1,4 +1,5 @@
-// Regras do Firestore: cada profissional só acessa o próprio espaço.
+// Regras do Firestore: cada profissional só acessa o próprio espaço. O suporte acessa um espaço
+// por até 8 horas depois de registrar a entrada, e a profissional vê esse registro.
 //
 // NÃO são publicadas pelo "firebase deploy" (o firebase.json não aponta para este arquivo),
 // para nada no banco mudar sem você ver. Para publicar: Firebase Console › Firestore Database ›
@@ -10,7 +11,8 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Cadastro da conta logada. Cada consulta ou gravação paga 1 leitura por esta conferência.
+    // Cadastro da conta logada. Cada consulta ou gravação paga 1 leitura por esta conferência
+    // (para o suporte são 2, por causa do acesso ao espaço).
     function perfil() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
@@ -21,24 +23,71 @@ service cloud.firestore {
         && perfil().tenantId == tenantId;
     }
 
-    // Diz qual é o espaço da conta. Ninguém grava pelo app: só o script de migração.
+    function ehSuporte() {
+      return request.auth != null && perfil().role == 'suporte';
+    }
+
+    // O suporte registrou a entrada neste espaço há menos de 8 horas
+    function suporteDentro(tenantId) {
+      return ehSuporte()
+        && get(/databases/$(database)/documents/tenants/$(tenantId)/supportAccess/$(request.auth.uid)).data.at
+          > request.time - duration.value(8, 'h');
+    }
+
+    function podeEditar(tenantId) {
+      return ehDona(tenantId) || suporteDentro(tenantId);
+    }
+
+    function mudaSo(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
+
+    function nomeValido() {
+      return request.resource.data.name is string
+        && request.resource.data.name.trim().size() > 0
+        && request.resource.data.name.size() <= 60;
+    }
+
+    // Diz o papel e o espaço da conta. Ninguém grava pelo app: a profissional vem do script de
+    // migração, e a conta de suporte é feita à mão no Console.
     match /users/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
+      allow read: if ehSuporte();
     }
 
     match /tenants/{tenantId} {
       allow get: if ehDona(tenantId);
+      // Lista de espaços do suporte: aqui só há nome e tipo, os dados ficam nas coleções abaixo
+      allow read: if ehSuporte();
 
-      // A dona muda só o nome do espaço. O tipo e a data de criação ficam fora do alcance dela.
-      allow update: if ehDona(tenantId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
-        && request.resource.data.name is string
-        && request.resource.data.name.trim().size() > 0
-        && request.resource.data.name.size() <= 60;
+      // A dona muda só o nome do espaço. O suporte, dentro dele, muda também o tipo.
+      allow update: if ehDona(tenantId) && mudaSo(['name']) && nomeValido();
+      allow update: if suporteDentro(tenantId) && mudaSo(['name', 'type']) && nomeValido()
+        && request.resource.data.type in ['maquiagem', 'estetica'];
+
+      // Histórico das entradas do suporte: só se cria, com a hora do servidor. Ninguém altera nem apaga.
+      match /supportLog/{id} {
+        allow read: if podeEditar(tenantId);
+        allow create: if ehSuporte()
+          && request.resource.data.keys().hasOnly(['uid', 'nome', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.nome == perfil().nome
+          && request.resource.data.at == request.time;
+      }
+
+      // Acesso de 8 horas. Só vale se a mesma gravação criar um registro novo no histórico.
+      match /supportAccess/{uid} {
+        allow create, update: if ehSuporte()
+          && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['at', 'logId'])
+          && request.resource.data.at == request.time
+          && !exists(/databases/$(database)/documents/tenants/$(tenantId)/supportLog/$(request.resource.data.logId))
+          && existsAfter(/databases/$(database)/documents/tenants/$(tenantId)/supportLog/$(request.resource.data.logId));
+      }
 
       // Mesma lista de frontend/src/lib/domain/tenant.ts
       match /{colecao}/{id} {
-        allow read, write: if ehDona(tenantId)
+        allow read, write: if podeEditar(tenantId)
           && colecao in ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings'];
       }
     }
