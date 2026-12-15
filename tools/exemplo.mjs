@@ -1,7 +1,16 @@
 /** Backup fictício, com datas em volta de hoje, para testar a migração e encher o banco de testes. */
 import { TEST_PROJECT } from './migracao.mjs'
 
-export function exampleBackup(now = new Date()) {
+const SERVICES = {
+  maquiagem: ['Maquiagem social (exemplo)', 'Noiva (exemplo)'],
+  estetica: ['Limpeza de pele (exemplo)', 'Massagem modeladora (exemplo)'],
+}
+const PURCHASE = {
+  maquiagem: { name: 'Base (exemplo)', category: 'Base' },
+  estetica: { name: 'Creme para massagem (exemplo)', category: 'Cremes e séruns' },
+}
+
+export function exampleBackup(now = new Date(), type = 'maquiagem') {
   const at = (days, hour, minute = 0) => {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour, minute)
     return { __type: 'timestamp', seconds: Math.floor(d.getTime() / 1000), nanoseconds: 0, iso: d.toISOString() }
@@ -20,8 +29,8 @@ export function exampleBackup(now = new Date()) {
     'ex-cliente-4': { firstName: 'Cliente', lastName: 'Antiga', phone: '(00) 90000-0004', createdAt: created, updatedAt: created },
   }
   const services = {
-    'ex-servico-1': { name: 'Maquiagem social (exemplo)', price: 180, active: true, createdAt: created },
-    'ex-servico-2': { name: 'Noiva (exemplo)', price: 650.5, active: true, createdAt: created },
+    'ex-servico-1': { name: SERVICES[type][0], price: 180, active: true, createdAt: created },
+    'ex-servico-2': { name: SERVICES[type][1], price: 650.5, active: true, createdAt: created },
     'ex-servico-3': { name: 'Serviço desativado (exemplo)', price: 90, active: false, createdAt: created },
   }
   const paymentMethods = {
@@ -55,15 +64,15 @@ export function exampleBackup(now = new Date()) {
   book('ex-atendimento-4', -2, 9, 'ex-cliente-4', 'ex-servico-1', 'COMPLETED')
   book('ex-atendimento-5', -1, 15, 'ex-cliente-1', 'ex-servico-1', 'SCHEDULED')
   book('ex-atendimento-6', 0, 19, 'ex-cliente-2', 'ex-servico-1', 'CONFIRMED')
-  book('ex-atendimento-7', 4, 11, 'ex-cliente-3', 'ex-servico-2', 'SCHEDULED', { notes: 'Levar paleta neutra' })
+  book('ex-atendimento-7', 4, 11, 'ex-cliente-3', 'ex-servico-2', 'SCHEDULED', { notes: 'Chega 30 min antes' })
 
   financials['ex-compra-1-saida'] = {
-    type: 'EXPENSE', description: 'Compra: Base (exemplo)', value: 129.9, date: at(-10, 12), category: 'Estoque',
+    type: 'EXPENSE', description: `Compra: ${PURCHASE[type].name}`, value: 129.9, date: at(-10, 12), category: PURCHASE[type].category,
     paymentMethodId: null, inventoryId: 'ex-compra-1', createdAt: at(-10, 12),
   }
   const inventory = {
     'ex-compra-1': {
-      name: 'Base (exemplo)', value: 129.9, purchaseDate: at(-10, 12), category: 'Estoque', notes: null,
+      ...PURCHASE[type], value: 129.9, purchaseDate: at(-10, 12), notes: null,
       financialId: 'ex-compra-1-saida', createdAt: at(-10, 12),
     },
   }

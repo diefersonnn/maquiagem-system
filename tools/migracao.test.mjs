@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { exampleBackup } from './exemplo.mjs'
 import {
   brokenLinks, COLLECTIONS, compare, countDocs, decide, decodeValue, LEGACY_PROJECT, migrate, readBackup, readTarget,
-  refusal, sameValue, summarize, TEST_PROJECT,
+  refusal, sameValue, summarize, TENANT_TYPES, TEST_PROJECT,
 } from './migracao.mjs'
 
 const NOW = new Date(2026, 11, 15, 12)
@@ -33,6 +33,16 @@ describe('readBackup', () => {
     expect(ts.isEqual(new Timestamp(10, 123456000))).toBe(true)
     expect(decodeValue({ __type: 'number', value: 'NaN' })).toBeNaN()
     expect(() => decodeValue({ __type: 'reference', path: 'clients/1' })).toThrow('reference')
+  })
+})
+
+describe('exampleBackup', () => {
+  it.each(TENANT_TYPES)('serve para o tipo %s, sem vínculo quebrado', type => {
+    const { docs } = readBackup(exampleBackup(NOW, type))
+    expect(countDocs(docs)).toBe(22)
+    expect(brokenLinks(docs)).toEqual([])
+    const texts = JSON.stringify([...docs.services.values(), ...docs.inventory.values()])
+    expect(/maquia|noiva/i.test(texts)).toBe(type === 'maquiagem')
   })
 })
 

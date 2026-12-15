@@ -29,6 +29,13 @@ service cloud.firestore {
     match /tenants/{tenantId} {
       allow get: if ehDona(tenantId);
 
+      // A dona muda só o nome do espaço. O tipo e a data de criação ficam fora do alcance dela.
+      allow update: if ehDona(tenantId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.name is string
+        && request.resource.data.name.trim().size() > 0
+        && request.resource.data.name.size() <= 60;
+
       // Mesma lista de frontend/src/lib/domain/tenant.ts
       match /{colecao}/{id} {
         allow read, write: if ehDona(tenantId)

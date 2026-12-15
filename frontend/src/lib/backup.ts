@@ -85,9 +85,9 @@ export async function exportFirestoreBackup(): Promise<BackupFile> {
   }
 }
 
-/** Baixa o backup como arquivo .json (ex.: blush-backup-2026-12-11_14h30.json). */
+/** Baixa o backup como arquivo .json (ex.: backup-2026-12-11_14h30.json). */
 export function downloadBackup(backup: BackupFile): string {
-  const fileName = `blush-backup-${formatDate(new Date(backup.exportedAt), "yyyy-MM-dd_HH'h'mm")}.json`
+  const fileName = `backup-${formatDate(new Date(backup.exportedAt), "yyyy-MM-dd_HH'h'mm")}.json`
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')

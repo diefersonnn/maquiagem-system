@@ -23,7 +23,7 @@ export const CONTACT_TYPES: ContactTypeOption[] = [
   },
   {
     value: 'instagram', label: 'Instagram', placeholder: '@usuario',
-    pattern: '@[a-z0-9._]{1,30}', hint: 'Informe o @ do Instagram, ex.: @maria.make', inputMode: 'text',
+    pattern: '@[a-z0-9._]{1,30}', hint: 'Informe o @ do Instagram, ex.: @maria.silva', inputMode: 'text',
   },
   {
     value: 'facebook', label: 'Facebook', placeholder: 'Nome no Facebook',

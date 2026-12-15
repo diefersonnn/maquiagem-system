@@ -9,7 +9,7 @@ import { login as firebaseLogin, logout as firebaseLogout } from '@/lib/auth'
 export const PROFILE_EVENT = 'blush:profile'
 
 function toUser(fbUser: FirebaseUser | null) {
-  return fbUser ? { name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Maquiadora', email: fbUser.email || '' } : null
+  return fbUser ? { name: fbUser.displayName || fbUser.email?.split('@')[0] || '', email: fbUser.email || '' } : null
 }
 
 export function useAuth() {

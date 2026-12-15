@@ -13,7 +13,7 @@ function content(access: TenantState) {
     return {
       icon: DoorClosed,
       title: 'Sua conta ainda não tem um espaço',
-      text: 'O espaço é onde ficam a agenda, as clientes e o caixa. Fale com o suporte para liberar o seu.',
+      text: 'O espaço é onde ficam a agenda, o cadastro de clientes e o caixa. Fale com o suporte para liberar o seu.',
     }
   }
   return {

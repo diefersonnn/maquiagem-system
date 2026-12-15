@@ -8,7 +8,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
-    // Mesmo fuso da maquiadora, para os testes de data valerem igual em qualquer máquina
+    // Mesmo fuso das profissionais, para os testes de data valerem igual em qualquer máquina
     env: { TZ: 'America/Sao_Paulo' },
   },
 })

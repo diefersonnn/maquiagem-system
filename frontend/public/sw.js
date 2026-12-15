@@ -1,5 +1,5 @@
 /*
- * Service worker do Blush: deixa o app abrir sem internet.
+ * Service worker: deixa o app abrir sem internet.
  * - Páginas: busca na rede primeiro e guarda uma cópia; sem rede, usa a cópia.
  * - Arquivos do build (/_next/static) e ícones: do cache primeiro (o nome já muda a cada versão).
  * - Dados (Firestore) nunca passam por aqui: o próprio Firebase guarda a cópia no aparelho.

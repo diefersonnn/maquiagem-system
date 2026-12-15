@@ -1,5 +1,6 @@
 /**
  * Mensagens prontas e links de WhatsApp, Instagram e Facebook. Funções puras.
+ * Os textos padrão mudam com o tipo do espaço (tenantType.ts).
  * O WhatsApp abre pelo link wa.me com o texto preenchido: sem API e sem custo.
  */
 import { differenceInCalendarDays, format } from 'date-fns'
@@ -16,14 +17,8 @@ export const SETTING_KEYS = {
 
 export const DEFAULT_INTERVAL_MINUTES = 45
 
-export const DEFAULT_TEMPLATES = {
-  reminder: 'Oi, {nome}! Tudo bem? Passando para confirmar seu horário de {servico} {quando}, às {hora}. Posso confirmar?',
-  winBack: 'Oi, {nome}! Faz um tempinho que você não aparece por aqui. Quer agendar sua próxima make? Tenho horários livres nos próximos sábados.',
-  birthday: 'Feliz aniversário, {nome}! Desejo um dia lindo. Se quiser comemorar com uma make, é só me chamar.',
-}
-
 export const TEMPLATE_FIELDS: { key: string; label: string }[] = [
-  { key: '{nome}', label: 'primeiro nome da cliente' },
+  { key: '{nome}', label: 'primeiro nome' },
   { key: '{servico}', label: 'serviço marcado' },
   { key: '{quando}', label: '“hoje”, “amanhã” ou a data' },
   { key: '{hora}', label: 'horário' },

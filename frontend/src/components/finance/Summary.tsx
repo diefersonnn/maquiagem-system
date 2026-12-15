@@ -248,7 +248,7 @@ function downloadCsv(fins: Financial[], fileLabel: string, methodName: (id: stri
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `blush-caixa-${fileLabel}.csv`
+  link.download = `caixa-${fileLabel}.csv`
   document.body.appendChild(link)
   link.click()
   link.remove()
@@ -410,8 +410,8 @@ export default function Summary({
           <div className="grid grid-cols-2 gap-2">
             <StatTile label="Atendimentos feitos" value={String(data.doneCount)} />
             <StatTile label="Ticket médio" value={formatCurrency(data.average)} />
-            <StatTile label="Clientes atendidas" value={String(data.clientsServed)} />
-            <StatTile label="Clientes novas" value={String(data.newClients)} />
+            <StatTile label="Pessoas atendidas" value={String(data.clientsServed)} />
+            <StatTile label="Novos cadastros" value={String(data.newClients)} />
           </div>
           {data.noShows > 0 && (
             <p className="text-[15px] text-muted">{plural(data.noShows, 'falta marcada', 'faltas marcadas')} em {scope}.</p>
