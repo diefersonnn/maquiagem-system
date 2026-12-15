@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
 import { Eye, EyeOff } from 'lucide-react'
 import { auth } from '@/lib/firebase'
+import { PLATFORM_TAGLINE } from '@/lib/brand'
 import { useAuth } from '@/hooks/useAuth'
 import BrandMark from '@/components/ui/BrandMark'
 
@@ -49,7 +50,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         <div className="mb-8">
           <BrandMark />
-          <p className="text-center text-muted mt-2">Agenda, clientes e caixa da maquiadora</p>
+          <p className="text-center text-muted mt-2">{PLATFORM_TAGLINE}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="card p-6 space-y-4" noValidate>

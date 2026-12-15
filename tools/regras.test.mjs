@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing'
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, setDoc, Timestamp, updateDoc, where, writeBatch,
+  collection, deleteDoc, deleteField, doc, getDoc, getDocs, orderBy, query, setDoc, Timestamp, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { TENANT_COLLECTIONS } from '../frontend/src/lib/domain/tenant.ts'
-import { COLLECTIONS } from './migracao.mjs'
+import { TENANT_COLLECTIONS, TENANT_NAME_MAX, TENANT_TYPES as APP_TYPES } from '../frontend/src/lib/domain/tenant.ts'
+import { COLLECTIONS, TENANT_TYPES } from './migracao.mjs'
 
 const rulesFile = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')
 const startEnv = (projectId, rules) =>
@@ -15,6 +15,11 @@ it('a lista de coleções é a mesma no app, na migração e nas regras', () => 
   expect(COLLECTIONS).toEqual([...TENANT_COLLECTIONS])
   const inRules = rulesFile('firestore.rules').match(/colecao in \[([^\]]+)\]/)[1].match(/\w+/g)
   expect(inRules).toEqual([...TENANT_COLLECTIONS])
+})
+
+it('os tipos e o limite do nome são os mesmos no app, na migração e nas regras', () => {
+  expect(TENANT_TYPES).toEqual([...APP_TYPES])
+  expect(rulesFile('firestore.rules')).toContain(`name.size() <= ${TENANT_NAME_MAX}`)
 })
 
 describe('firestore.rules', () => {
@@ -91,10 +96,21 @@ describe('firestore.rules', () => {
     await assertFails(deleteDoc(doc(as('ana'), 'users/ana')))
   })
 
-  it('a dona lê o documento do espaço, mas não altera, cria nem lista espaços', async () => {
+  it('a dona muda só o nome do espaço, com até 60 letras', async () => {
+    const space = doc(as('ana'), 'tenants/esp-ana')
+    await assertSucceeds(updateDoc(space, { name: 'Studio da Ana' }))
+    await assertSucceeds(updateDoc(space, { name: 'a'.repeat(60) }))
+    for (const name of ['', '   ', 'a'.repeat(61), 10, null, deleteField()]) await assertFails(updateDoc(space, { name }))
+    await assertFails(updateDoc(space, { type: 'estetica' }))
+    await assertFails(updateDoc(space, { name: 'Outro', type: 'estetica' }))
+    await assertFails(updateDoc(space, { name: 'Outro', extra: 1 }))
+    await assertFails(updateDoc(doc(as('bia'), 'tenants/esp-ana'), { name: 'Invadido' }))
+    await assertFails(updateDoc(doc(env.unauthenticatedContext().firestore(), 'tenants/esp-ana'), { name: 'Invadido' }))
+  })
+
+  it('a dona lê o documento do espaço, mas não apaga, cria nem lista espaços', async () => {
     const db = as('ana')
     await assertSucceeds(getDoc(doc(db, 'tenants/esp-ana')))
-    await assertFails(updateDoc(doc(db, 'tenants/esp-ana'), { name: 'Outro' }))
     await assertFails(deleteDoc(doc(db, 'tenants/esp-ana')))
     await assertFails(setDoc(doc(db, 'tenants/novo'), { name: 'Novo' }))
     await assertFails(getDocs(collection(db, 'tenants')))

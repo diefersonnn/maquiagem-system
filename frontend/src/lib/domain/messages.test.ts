@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_TEMPLATES, appointmentMessage, facebookSearchLink, fillTemplate, instagramDmLink,
+  appointmentMessage, facebookSearchLink, fillTemplate, instagramDmLink,
   instagramProfileLink, whatsappLink, whatsappNumber, whenLabel,
 } from './messages'
+import { TENANT_TEXTS } from './tenantType'
 
 const now = new Date(2026, 11, 12, 10)
 
@@ -19,7 +20,7 @@ describe('modelos de mensagem', () => {
   })
 
   it('monta o lembrete padrão', () => {
-    const text = appointmentMessage(DEFAULT_TEMPLATES.reminder, {
+    const text = appointmentMessage(TENANT_TEXTS.maquiagem.templates.reminder, {
       firstName: 'Priscila', serviceName: 'Penteado', date: new Date(2026, 11, 13, 9, 0), now,
     })
     expect(text).toBe('Oi, Priscila! Tudo bem? Passando para confirmar seu horário de Penteado amanhã, às 09:00. Posso confirmar?')

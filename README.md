@@ -1,6 +1,7 @@
-# Blush · Gestão para maquiadora
+# Blush
 
-App web (feito para o navegador do celular) para uma maquiadora autônoma: agenda, clientes e caixa.
+App web (feito para o navegador do celular) para profissionais autônomas de beleza: agenda, clientes e caixa.
+Cada profissional tem o próprio espaço, do tipo maquiagem ou estética.
 Roda como **site estático** na Vercel (https://maquiagem-system.vercel.app) e usa o Firestore e o Authentication
 no **plano gratuito (Spark)** do Firebase.
 
@@ -78,7 +79,20 @@ Cada profissional tem um espaço próprio, e uma conta nunca vê o espaço de ou
 - O id do espaço é o UID da conta dona, para nunca existirem dois espaços da mesma conta.
 - Ao entrar, o app lê `users/{uid}`. Sem espaço, mostra a tela "Sua conta ainda não tem um espaço".
 - Todo caminho do banco é montado em `src/lib/paths.ts`. Sem espaço aberto, ele dá erro em vez de usar a raiz.
-- Ninguém grava em `users` nem em `tenants/{tenantId}` pelo app: só o script de migração.
+- Pelo app, a profissional muda só o nome do espaço (Ajustes › Perfil e senha). O resto de `tenants/{tenantId}`
+  e todo o `users` só o script de migração grava.
+
+### Tipo do espaço
+
+O tipo muda só textos e sugestões: mensagens prontas, categorias de compra e os exemplos dentro dos campos.
+As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar um tipo novo, inclua o nome em
+`TENANT_TYPES` (`tenant.ts` e `tools/migracao.mjs`) e preencha os textos.
+
+### Nome da plataforma
+
+Fica numa constante só, em `src/lib/brand.ts`. Login, aba do navegador e app instalado seguem dela.
+Os ícones de `public/icons` são imagens com a letra "B": ao trocar o nome, refaça-os.
+Dentro do app, o que aparece é o nome do espaço.
 
 ## Ambientes
 
@@ -156,24 +170,26 @@ Dentro de `tools/`, depois do `npm ci`:
 
 ```bash
 # Só confere o arquivo: quantidades, totais do Caixa e vínculos quebrados
-node migrar.mjs --backup "C:\caminho\blush-backup.json"
+node migrar.mjs --backup "C:\caminho\backup.json"
 
 # Ensaio: a migração inteira num banco temporário deste computador (pede o Java 21)
-node migrar.mjs --ensaio --backup "C:\caminho\blush-backup.json"
+node migrar.mjs --ensaio --backup "C:\caminho\backup.json"
 
 # Confere também o destino, sem gravar
-node migrar.mjs --backup "C:\caminho\blush-backup.json" --projeto ID_DO_PROJETO --chave "C:\caminho\chave.json" --email conta@exemplo.com
+node migrar.mjs --backup "C:\caminho\backup.json" --projeto ID_DO_PROJETO --chave "C:\caminho\chave.json" --email conta@exemplo.com
 
 # Grava de verdade: o mesmo comando, com o nome da pessoa, o nome do espaço e --gravar
-node migrar.mjs --backup "C:\caminho\blush-backup.json" --projeto ID_DO_PROJETO --chave "C:\caminho\chave.json" --email conta@exemplo.com --nome "Nome da pessoa" --espaco "Nome do negócio" --gravar
+node migrar.mjs --backup "C:\caminho\backup.json" --projeto ID_DO_PROJETO --chave "C:\caminho\chave.json" --email conta@exemplo.com --nome "Nome da pessoa" --espaco "Nome do negócio" --gravar
 ```
 
 - Com `--exemplo` no lugar de `--backup`, ele usa dados fictícios. É assim que se enche o `blush-testes`.
+- `--tipo estetica` cria o espaço com o tipo estética. Sem a opção, o tipo é maquiagem.
 - A **chave** vem de Configurações do projeto › Contas de serviço › Gerar nova chave privada. Ela dá acesso total
   ao banco: guarde fora da pasta do projeto, nunca envie a ninguém e apague quando terminar
   (no computador e no Google Cloud Console › Contas de serviço › Chaves).
 - A conta precisa existir antes, em Authentication › Usuários.
 - Depois de gravar, ele relê e compara cada registro. Só se tudo bater a conta ganha acesso ao espaço.
+- Se a conta ainda não tem nome, ele grava o de `--nome`, que aparece na saudação da tela Hoje.
 - Se a internet cair no meio, rode o mesmo comando: ele cria só o que falta. Com a conta já liberada, não grava mais nada.
 - Ele recusa o `amaquiagem-system` como destino, dados reais no `blush-testes` e dados fictícios em outro projeto.
 
@@ -217,7 +233,7 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 
 ## Como o app economiza leituras (cota grátis: 50 mil por dia)
 
-- Clientes, serviços, formas de pagamento e ajustes são lidos uma vez por sessão e reaproveitados em todas as telas.
+- Nome e tipo do espaço, clientes, serviços, formas de pagamento e ajustes são lidos uma vez por sessão e reaproveitados em todas as telas.
 - As regras conferem o espaço da conta em `users/{uid}`: cerca de 1 leitura a mais por consulta ou gravação.
 - Atendimentos e lançamentos são lidos por período (dia, semana, mês) ou por cliente, nunca a coleção inteira.
 - As telas usam leituras ao vivo (`onSnapshot`) com o cache do aparelho: voltar para uma tela não relê tudo,
@@ -231,7 +247,7 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 maquiagem-system/
 ├── frontend/                  # Next.js 14 (export estático) + TypeScript + Tailwind
 │   ├── env-check.mjs          # trava de ambiente (banco de testes x banco real)
-│   ├── public/                # manifesto, ícones e service worker
+│   ├── public/                # ícones e service worker
 │   └── src/
 │       ├── app/
 │       │   ├── (auth)/login/
@@ -239,7 +255,8 @@ maquiagem-system/
 │       ├── components/        # folhas (sheets), agenda, clientes, caixa, ajustes
 │       ├── hooks/useAuth.ts
 │       ├── lib/
-│       │   ├── domain/        # regras puras com testes: datas, dinheiro, receita, horários, mensagens
+│       │   ├── brand.ts       # nome da plataforma
+│       │   ├── domain/        # regras puras com testes: datas, dinheiro, receita, horários, textos por tipo
 │       │   ├── paths.ts       # único lugar que monta os caminhos do espaço
 │       │   ├── useTenantAccess.ts  # descobre o espaço da conta
 │       │   ├── firestore.ts   # leituras e gravações (sem índice composto)

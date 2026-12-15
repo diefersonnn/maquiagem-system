@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveTenantAccess, tenantPath, tenantStorageKey } from './tenant'
+import { cleanTenantName, resolveTenantAccess, tenantPath, tenantStorageKey, toTenantInfo } from './tenant'
 
 describe('resolveTenantAccess', () => {
   it('abre o espaço da conta, mesmo só com a cópia do aparelho (sem internet)', () => {
@@ -19,6 +19,21 @@ describe('resolveTenantAccess', () => {
     for (const tenantId of [undefined, null, '', '  ', 10, 'esp1/clients/x']) {
       expect(resolveTenantAccess({ role: 'admin', tenantId }, false)).toEqual({ kind: 'none' })
     }
+  })
+})
+
+describe('nome e tipo do espaço', () => {
+  it('lê o documento e trata tipo desconhecido como maquiagem', () => {
+    expect(toTenantInfo({ name: ' Studio ', type: 'estetica' })).toEqual({ name: 'Studio', type: 'estetica' })
+    expect(toTenantInfo({ name: 'Studio', type: 'outro' })).toEqual({ name: 'Studio', type: 'maquiagem' })
+    expect(toTenantInfo(null)).toEqual({ name: '', type: 'maquiagem' })
+  })
+
+  it('limpa o nome digitado e recusa vazio ou longo demais', () => {
+    expect(cleanTenantName('  Studio   da Bia ')).toBe('Studio da Bia')
+    expect(() => cleanTenantName('   ')).toThrow('Informe')
+    expect(cleanTenantName('a'.repeat(60))).toHaveLength(60)
+    expect(() => cleanTenantName('a'.repeat(61))).toThrow('60')
   })
 })
 
