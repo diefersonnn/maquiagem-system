@@ -31,6 +31,11 @@ export function tenantDoc(name: TenantCollection, id: string): DocumentReference
   return doc(db, tenantPath(currentTenant(), name, id))
 }
 
+/** Documento do próprio espaço: nome e tipo. */
+export function tenantRoot(): DocumentReference<DocumentData> {
+  return doc(db, 'tenants', currentTenant())
+}
+
 export function deviceKey(name: string): string {
   return tenantStorageKey(currentTenant(), name)
 }

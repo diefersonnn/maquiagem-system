@@ -9,9 +9,11 @@ import { deletePurchase, savePurchase } from '@/lib/firestore'
 import { useWrite } from '@/lib/useWrite'
 import { parseDateInput, toDateInput } from '@/lib/domain/dates'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
-import { PURCHASE_CATEGORIES, withCurrent } from './categories'
+import { useRefData } from '@/lib/refdata'
+import { withCurrent } from './categories'
 
 function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => void }) {
+  const { texts } = useRefData()
   const { busy, run } = useWrite()
   const [name, setName] = useState(item?.name ?? '')
   const [value, setValue] = useState(item ? moneyInput(item.value) : '')
@@ -66,7 +68,7 @@ function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => 
       <div className="space-y-5 pt-1">
         <div>
           <label className="label" htmlFor="purchase-name">Produto</label>
-          <input id="purchase-name" className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Ex.: paleta de sombras" />
+          <input id="purchase-name" className="input" value={name} onChange={e => setName(e.target.value)} placeholder={`Ex.: ${texts.examples.purchase}`} />
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div>
@@ -84,7 +86,7 @@ function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => 
         <div>
           <span className="label">Categoria</span>
           <div className="flex flex-wrap gap-2">
-            {withCurrent(PURCHASE_CATEGORIES, item?.category).map(c => (
+            {withCurrent(texts.purchaseCategories, item?.category).map(c => (
               <button key={c} type="button" className="chip" aria-pressed={category === c} onClick={() => setCategory(category === c ? null : c)}>{c}</button>
             ))}
           </div>

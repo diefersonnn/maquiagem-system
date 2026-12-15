@@ -79,7 +79,7 @@ function ClientProfile() {
         <div className="card">
           <EmptyState
             icon={UserX}
-            title="Cliente não encontrada"
+            title="Cadastro não encontrado"
             text="O cadastro pode ter sido excluído."
             action={<Link href="/clients" className="btn-primary">Ver clientes</Link>}
           />
@@ -120,7 +120,7 @@ function ClientProfile() {
         <Stat value={String(stats.count)} label={stats.count === 1 ? 'visita' : 'visitas'} />
         <Stat value={formatCurrency(stats.total)} label="no total" />
         <Stat
-          value={daysAway === null ? '–' : daysAway === 0 ? 'Hoje' : String(daysAway)}
+          value={daysAway === null ? '-' : daysAway === 0 ? 'Hoje' : String(daysAway)}
           label={daysAway === null ? 'nenhuma visita' : daysAway === 0 ? 'última visita' : daysAway === 1 ? 'dia sem vir' : 'dias sem vir'}
         />
       </div>
@@ -128,7 +128,7 @@ function ClientProfile() {
       {birthdayToday && (
         <div className="card mt-4 p-4 flex items-center gap-3 bg-soft shadow-none">
           <Cake size={22} className="text-brand shrink-0" />
-          <p className="flex-1 font-semibold">Hoje é aniversário dela</p>
+          <p className="flex-1 font-semibold">Hoje é aniversário!</p>
         </div>
       )}
 

@@ -102,7 +102,7 @@ function WinBack({ query, now }: { query: string; now: Date }) {
         Sem visita há {WIN_BACK_DAYS} dias ou mais e sem horário marcado. Quem sumiu há menos tempo vem primeiro: é mais fácil de voltar.
       </p>
       {list.length === 0 ? (
-        <div className="card"><EmptyState icon={Users} title="Ninguém para chamar agora" text="Todas as clientes vieram há pouco tempo ou já têm horário." /></div>
+        <div className="card"><EmptyState icon={Users} title="Ninguém para chamar agora" text="Todo mundo veio há pouco tempo ou já tem horário." /></div>
       ) : (
         <div className="card divide-y divide-line">
           {list.map(({ client, stats, days }) => (
@@ -157,7 +157,7 @@ function Birthdays({ query, now }: { query: string; now: Date }) {
       </div>
       {list.length === 0 ? (
         <div className="card">
-          <EmptyState icon={Cake} title="Nenhum aniversário neste mês" text="Anote o aniversário na ficha da cliente (Editar › Aniversário)." />
+          <EmptyState icon={Cake} title="Nenhum aniversário neste mês" text="Anote o aniversário na ficha de cada cliente (Editar › Aniversário)." />
         </div>
       ) : (
         <div className="card divide-y divide-line">
@@ -206,7 +206,7 @@ function ClientsPage() {
   const birthdayCount = useMemo(() => birthdaysInMonth(ref.clients, month).length, [ref.clients, month])
 
   const chips: { value: Filter; label: string }[] = [
-    { value: 'todas', label: `Todas · ${ref.clients.length}` },
+    { value: 'todas', label: `Cadastros · ${ref.clients.length}` },
     { value: 'voltar', label: 'Chamar de volta' },
     { value: 'aniversario', label: `Aniversariantes · ${birthdayCount}` },
   ]
@@ -217,7 +217,7 @@ function ClientsPage() {
         title="Clientes"
         actions={
           <button type="button" className="btn-soft px-4" onClick={() => setCreating(true)}>
-            <UserPlus size={20} /> Nova
+            <UserPlus size={20} /> Cadastrar
           </button>
         }
       />
@@ -256,9 +256,9 @@ function ClientsPage() {
         <div className="card">
           <EmptyState
             icon={Users}
-            title="Nenhuma cliente ainda"
+            title="Nenhum cadastro ainda"
             text="Cadastre aqui ou direto no novo agendamento."
-            action={<button type="button" className="btn-primary" onClick={() => setCreating(true)}><UserPlus size={20} /> Nova cliente</button>}
+            action={<button type="button" className="btn-primary" onClick={() => setCreating(true)}><UserPlus size={20} /> Cadastrar cliente</button>}
           />
         </div>
       ) : filter === 'voltar' ? (

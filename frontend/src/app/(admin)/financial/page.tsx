@@ -11,7 +11,6 @@ import { useAgendaActions } from '@/components/appointments/AgendaActions'
 import EntrySheet from '@/components/finance/EntrySheet'
 import PurchaseSheet from '@/components/finance/PurchaseSheet'
 import Summary from '@/components/finance/Summary'
-import { PURCHASE_CATEGORIES } from '@/components/finance/categories'
 import { useFinancialsBetween, useInventory, useOpenAppointments } from '@/lib/live'
 import { useRefData } from '@/lib/refdata'
 import { useDebounced, useNow } from '@/lib/hooks'
@@ -100,6 +99,7 @@ function DayGroups({ items, now, expense, onOpen }: { items: Financial[]; now: D
 
 function Purchases({ month, onOpen, onNew }: { month: Date; onOpen: (item: InventoryItem) => void; onNew: () => void }) {
   const query = useInventory()
+  const { purchaseCategories } = useRefData().texts
   const [scope, setScope] = useState<'mes' | 'todas'>('mes')
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<string | null>(null)
@@ -107,9 +107,9 @@ function Purchases({ month, onOpen, onNew }: { month: Date; onOpen: (item: Inven
 
   const all = query.data
   const categories = useMemo(() => {
-    const extra = (all ?? []).map(i => i.category).filter((c): c is string => !!c && !PURCHASE_CATEGORIES.includes(c))
-    return [...PURCHASE_CATEGORIES, ...Array.from(new Set(extra))]
-  }, [all])
+    const extra = (all ?? []).map(i => i.category).filter((c): c is string => !!c && !purchaseCategories.includes(c))
+    return [...purchaseCategories, ...Array.from(new Set(extra))]
+  }, [all, purchaseCategories])
   const items = useMemo(() => (all ?? [])
     .filter(i => scope === 'todas' || isSameMonth(i.day, month))
     .filter(i => !category || i.category === category)

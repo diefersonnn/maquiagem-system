@@ -91,7 +91,10 @@ export default function TodayPage() {
 
   return (
     <>
-      <PageHeader eyebrow={capitalize(longDay(now))} title={`${greeting(now)}${name ? `, ${name}` : ''}`} />
+      <PageHeader eyebrow={<>
+        <span className="block truncate font-semibold text-brand lg:hidden">{ref.tenant.name}</span>
+        {capitalize(longDay(now))}
+      </>} title={`${greeting(now)}${name ? `, ${name}` : ''}`} />
 
       {/* Números do dia em etiquetas (quebram de linha em vez de sumir da tela) */}
       <div className="flex flex-wrap gap-2">
@@ -134,8 +137,8 @@ export default function TodayPage() {
       ) : (
         <>
           {next && (
-            <section className="card mt-4 p-5" aria-label="Próxima cliente">
-              <p className="eyebrow text-brand">Próxima · {untilLabel(next.date, now)}</p>
+            <section className="card mt-4 p-5" aria-label="Próximo atendimento">
+              <p className="eyebrow text-brand">Próximo · {untilLabel(next.date, now)}</p>
               <button type="button" className="flex items-start gap-4 w-full text-left mt-2" onClick={() => showAppointment(next.id)}>
                 <span className="font-display text-[34px] font-semibold num leading-none pt-0.5">{formatTime(next.date)}</span>
                 <span className="min-w-0 flex-1">

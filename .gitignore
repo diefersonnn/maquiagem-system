@@ -22,6 +22,7 @@ out/
 logs/
 
 # Backups (têm dados de clientes)
+backup-*.json
 blush-backup-*.json
 
 # OS

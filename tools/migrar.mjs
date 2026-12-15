@@ -32,7 +32,7 @@ Para um projeto Firebase de verdade:
 `
 
 const REHEARSAL_PROJECT = 'demo-blush'
-const REHEARSAL_ACCOUNT = { email: 'ensaio@exemplo.com', name: 'Ensaio', tenantName: 'Ensaio', type: 'maquiagem' }
+const REHEARSAL_ACCOUNT = { email: 'ensaio@exemplo.com', name: 'Ensaio', tenantName: 'Ensaio' }
 const LABELS = {
   clients: 'Clientes', appointments: 'Atendimentos', financials: 'Lançamentos do Caixa', inventory: 'Compras',
   services: 'Serviços', paymentMethods: 'Formas de pagamento', settings: 'Ajustes',
@@ -112,7 +112,7 @@ async function connect(options) {
   if (options.ensaio) {
     const app = initializeApp({ projectId: REHEARSAL_PROJECT })
     await getAuth(app).createUser({ email: REHEARSAL_ACCOUNT.email, password: 'ensaio-local' })
-    return { app, account: REHEARSAL_ACCOUNT }
+    return { app, account: { ...REHEARSAL_ACCOUNT, type: options.tipo } }
   }
   const key = readJson(options.chave)
   if (key.project_id !== options.projeto) {
@@ -134,7 +134,7 @@ async function main() {
     throw new Error('Há um emulador configurado neste terminal. Abra outro terminal ou use --ensaio.')
   }
 
-  const backup = readBackup(options.exemplo ? exampleBackup() : readJson(options.backup))
+  const backup = readBackup(options.exemplo ? exampleBackup(new Date(), options.tipo) : readJson(options.backup))
   showBackup(backup)
   const docs = countDocs(backup.docs)
   if (docs > MAX_DOCS) throw new Error(`São ${docs} registros, acima do limite seguro de ${MAX_DOCS} por dia no plano grátis.`)
@@ -145,7 +145,7 @@ async function main() {
   if (refused) throw new Error(refused)
 
   const { app, account } = await connect(options)
-  const { uid } = await getAuth(app).getUserByEmail(account.email).catch(err => {
+  const { uid, displayName } = await getAuth(app).getUserByEmail(account.email).catch(err => {
     throw err.code === 'auth/user-not-found' ? new Error(`Não existe conta com este e-mail no projeto ${project}. Crie antes no Authentication.`) : err
   })
   const db = getFirestore(app)
@@ -164,6 +164,8 @@ async function main() {
   showDiff(result.diff)
   if (result.action === 'blocked') throw new Error(result.reason)
   if (result.action === 'done') return console.log('\nEsta conta já tinha sido liberada. Nada foi gravado.')
+  // É o nome da saudação em Hoje. Sem ele, o app usaria o começo do e-mail
+  if (!displayName) await getAuth(app).updateUser(uid, { displayName: account.name })
   console.log(options.ensaio
     ? '\nEnsaio concluído: tudo bateu com o backup. O banco temporário será apagado.'
     : '\nMigração concluída: tudo bateu com o backup e a conta foi liberada.')

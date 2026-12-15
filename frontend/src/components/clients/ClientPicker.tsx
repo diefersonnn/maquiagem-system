@@ -57,7 +57,7 @@ export default function ClientPicker({ onPick }: { onPick: (id: string) => void 
             </button>
           ))}
           <button type="button" className="chip shrink-0 text-brand" onClick={() => setCreating(true)}>
-            <UserPlus size={18} /> Nova
+            <UserPlus size={18} /> Cadastrar
           </button>
         </div>
       ) : (
@@ -81,7 +81,7 @@ export default function ClientPicker({ onPick }: { onPick: (id: string) => void 
             onClick={() => setCreating(true)}
             className="flex items-center gap-3 w-full min-h-[56px] px-4 text-left text-brand font-semibold hover:bg-ink/[.03]"
           >
-            <UserPlus size={20} /> {results.length ? 'Cadastrar outra cliente' : `Cadastrar “${query.trim()}”`}
+            <UserPlus size={20} /> {results.length ? 'Cadastrar outra pessoa' : `Cadastrar “${query.trim()}”`}
           </button>
         </div>
       )}
