@@ -30,7 +30,7 @@ no **plano gratuito (Spark)** do Firebase.
 Pré-requisito: Node.js 26 (a versão está em `.nvmrc`).
 
 1. Crie `frontend/.env.local` a partir de `frontend/.env.example`, com as credenciais do app Web do
-   **projeto de testes** (Firebase Console › Configurações do projeto › Geral › Seus apps).
+   **projeto de testes**, `blush-testes` (Firebase Console › Configurações do projeto › Geral › Seus apps).
 2. Instale e rode:
 
 ```bash
@@ -59,15 +59,15 @@ São projetos Firebase separados, todos no plano grátis (Spark):
 
 | Onde | Projeto Firebase | Dados |
 |---|---|---|
-| Computador (`npm run dev`) | projeto de testes | fictícios |
-| Vercel, Preview (branches e PRs) | projeto de testes | fictícios |
+| Computador (`npm run dev`) | `blush-testes` | fictícios |
+| Vercel, Preview (branches e PRs) | `blush-testes` | fictícios |
 | Vercel, Production (`main`) | `amaquiagem-system` | reais |
 
 **Trava de ambiente** (`frontend/env-check.mjs`, com testes): o build para se faltar alguma variável,
 se o Preview apontar para o banco real ou se a Production apontar para outro banco.
 Enquanto o Preview não tiver as variáveis do projeto de testes, o build dele falha de propósito.
 
-Nunca copie dados reais para o projeto de testes. Para criar outro projeto de testes:
+Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso precise refazer:
 
 1. Crie o projeto no Firebase Console, no plano Spark e sem Google Analytics.
 2. Firestore: banco `(default)`, modo de produção, região `southamerica-east1`.
@@ -75,8 +75,8 @@ Nunca copie dados reais para o projeto de testes. Para criar outro projeto de te
 4. Publique as regras de `firestore.rules` com o UID dessa conta.
 5. Registre um app Web e copie os seis valores para o `.env.local`.
 
-No `.firebaserc`, o projeto real tem o apelido `producao` e não é o padrão: os comandos `firebase`
-só chegam nele com `--project producao`.
+No `.firebaserc`, o padrão é o `blush-testes`. O projeto real tem o apelido `producao`: os comandos
+`firebase` só chegam nele com `--project producao`.
 
 ## Trabalhar em dois computadores
 
