@@ -1,7 +1,8 @@
 'use client'
 
 /**
- * Dados de apoio usados em todas as telas: clientes, serviços, formas de pagamento e configurações.
+ * Dados de apoio usados em todas as telas: nome e tipo do espaço, clientes, serviços, formas de
+ * pagamento e configurações.
  * Lidos uma vez por sessão (ao vivo), em vez de uma leitura extra por atendimento exibido.
  */
 import { createContext, useContext, useMemo } from 'react'
@@ -10,11 +11,17 @@ import type { Appointment, AppointmentView, AppSettings, Client, PaymentMethod, 
 import {
   queries, settingsFrom, toClient, toPaymentMethod, toService, toSettingEntry,
 } from './firestore'
-import { useLiveQuery } from './live'
+import { useLiveQuery, useTenantInfo } from './live'
+import { toTenantInfo, type TenantInfo } from './domain/tenant'
+import { TENANT_TEXTS, type TenantTexts } from './domain/tenantType'
 import { compareClients, fullName } from './domain/clients'
 import type { SyncAppointment } from './domain/finance'
 
 export interface RefData {
+  /** Nome vazio enquanto carrega */
+  tenant: TenantInfo
+  /** Textos e sugestões do tipo do espaço */
+  texts: TenantTexts
   clients: Client[]
   clientsById: Map<string, Client>
   clientsReady: boolean
@@ -35,6 +42,7 @@ const RefDataContext = createContext<RefData | null>(null)
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
 
 export function RefDataProvider({ children }: { children: React.ReactNode }) {
+  const tenantInfo = useTenantInfo()
   const clients = useLiveQuery('ref:clients', queries.clients, toClient)
   const services = useLiveQuery('ref:services', queries.services, toService)
   const pms = useLiveQuery('ref:paymentMethods', queries.paymentMethods, toPaymentMethod)
@@ -45,7 +53,11 @@ export function RefDataProvider({ children }: { children: React.ReactNode }) {
     const serviceList = [...(services.data ?? [])].sort(byName)
     const pmList = [...(pms.data ?? [])].sort(byName)
     const pmById = new Map(pmList.map(p => [p.id, p]))
+    const tenant = tenantInfo.data ?? toTenantInfo(null)
+    const texts = TENANT_TEXTS[tenant.type]
     return {
+      tenant,
+      texts,
       clients: clientList,
       clientsById: new Map(clientList.map(c => [c.id, c])),
       clientsReady: clients.data !== undefined,
@@ -55,12 +67,12 @@ export function RefDataProvider({ children }: { children: React.ReactNode }) {
       paymentMethods: pmList,
       activePaymentMethods: pmList.filter(p => p.active),
       pmById,
-      settings: settingsFrom(settings.data ?? []),
+      settings: settingsFrom(settings.data ?? [], texts.templates),
       ready: clients.data !== undefined && services.data !== undefined && pms.data !== undefined && settings.data !== undefined,
-      error: clients.error ?? services.error ?? pms.error ?? settings.error,
+      error: tenantInfo.error ?? clients.error ?? services.error ?? pms.error ?? settings.error,
       methodName: (id: string | null) => (id ? pmById.get(id)?.name ?? 'Forma removida' : 'Sem forma definida'),
     }
-  }, [clients.data, clients.error, services.data, services.error, pms.data, pms.error, settings.data, settings.error])
+  }, [tenantInfo.data, tenantInfo.error, clients.data, clients.error, services.data, services.error, pms.data, pms.error, settings.data, settings.error])
 
   return <RefDataContext.Provider value={value}>{children}</RefDataContext.Provider>
 }
@@ -80,7 +92,7 @@ export function toView(apt: Appointment, ref: RefData): AppointmentView {
     client,
     service,
     paymentMethod,
-    clientLabel: client ? fullName(client) : apt.clientName || (ref.clientsReady ? 'Cliente removida' : '…'),
+    clientLabel: client ? fullName(client) : apt.clientName || (ref.clientsReady ? 'Cliente fora do cadastro' : '…'),
     serviceLabel: service?.name ?? apt.serviceName ?? (apt.serviceId ? 'Serviço removido' : 'Avulso'),
   }
 }

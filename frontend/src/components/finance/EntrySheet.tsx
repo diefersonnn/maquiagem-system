@@ -82,7 +82,7 @@ export default function EntrySheet({
       <div className="space-y-5 pt-1">
         <div>
           <label className="label" htmlFor="entry-desc">Descrição</label>
-          <input id="entry-desc" className="input" value={description} onChange={e => setDescription(e.target.value)} placeholder={income ? 'Ex.: venda de batom' : 'Ex.: aluguel da sala'} />
+          <input id="entry-desc" className="input" value={description} onChange={e => setDescription(e.target.value)} placeholder={income ? `Ex.: ${ref.texts.examples.sale}` : 'Ex.: aluguel da sala'} />
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div>

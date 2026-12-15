@@ -14,7 +14,9 @@ import {
   type DocumentData, type DocumentSnapshot, type Query, type QueryDocumentSnapshot, type WriteBatch,
 } from 'firebase/firestore'
 import { db } from './firebase'
-import { tenantCol as col, tenantDoc } from './paths'
+import { tenantCol as col, tenantDoc, tenantRoot } from './paths'
+import { cleanTenantName } from './domain/tenant'
+import type { TenantTexts } from './domain/tenantType'
 import type {
   Appointment, AppointmentStatus, AppSettings, Client, ContactType, Financial, FinancialType,
   InventoryItem, PaymentMethod, Service,
@@ -23,7 +25,7 @@ import { atNoon, effectiveDay } from './domain/dates'
 import { isValidMoney, round2 } from './domain/money'
 import { isAppointmentStatus, isOpen } from './domain/status'
 import { planAppointmentFinancials, type FinancialOp, type LinkedFinancial, type SyncAppointment } from './domain/finance'
-import { DEFAULT_INTERVAL_MINUTES, DEFAULT_TEMPLATES, SETTING_KEYS } from './domain/messages'
+import { DEFAULT_INTERVAL_MINUTES, SETTING_KEYS } from './domain/messages'
 import { findConflict } from './domain/slots'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
@@ -156,14 +158,14 @@ export function toSettingEntry(snap: Snap): { id: string; value: string } | null
 }
 
 /** Configurações com os valores padrão em memória (nada é gravado ao ler). */
-export function settingsFrom(entries: { id: string; value: string }[]): AppSettings {
+export function settingsFrom(entries: { id: string; value: string }[], defaults: TenantTexts['templates']): AppSettings {
   const map = new Map(entries.map(e => [e.id, e.value]))
   const interval = Number.parseInt(map.get(SETTING_KEYS.interval) ?? '', 10)
   return {
     intervalMinutes: Number.isFinite(interval) && interval >= 0 ? interval : DEFAULT_INTERVAL_MINUTES,
-    reminderTemplate: map.get(SETTING_KEYS.reminder)?.trim() || DEFAULT_TEMPLATES.reminder,
-    winBackTemplate: map.get(SETTING_KEYS.winBack)?.trim() || DEFAULT_TEMPLATES.winBack,
-    birthdayTemplate: map.get(SETTING_KEYS.birthday)?.trim() || DEFAULT_TEMPLATES.birthday,
+    reminderTemplate: map.get(SETTING_KEYS.reminder)?.trim() || defaults.reminder,
+    winBackTemplate: map.get(SETTING_KEYS.winBack)?.trim() || defaults.winBack,
+    birthdayTemplate: map.get(SETTING_KEYS.birthday)?.trim() || defaults.birthday,
   }
 }
 
@@ -250,7 +252,7 @@ export interface ClientInput {
 function clientFields(input: ClientInput) {
   const firstName = input.firstName.trim().replace(/\s+/g, ' ')
   const lastName = input.lastName.trim().replace(/\s+/g, ' ')
-  if (!firstName) throw new Error('Informe o nome da cliente')
+  if (!firstName) throw new Error('Informe o nome')
   return {
     firstName,
     lastName,
@@ -272,11 +274,11 @@ export async function createClient(input: ClientInput): Promise<{ id: string; re
   // Celular e @ do Instagram são únicos; nome do Facebook não.
   if (data.contactType === 'whatsapp' && data.phone) {
     const existing = await readQuery(query(col('clients'), where('phone', '==', data.phone), limit(1)))
-    if (!existing.empty) throw new Error('Já existe uma cliente com este número de WhatsApp')
+    if (!existing.empty) throw new Error('Já existe um cadastro com este número de WhatsApp')
   }
   if (data.contactType === 'instagram' && data.instagram) {
     const existing = await readQuery(query(col('clients'), where('instagram', '==', data.instagram), limit(1)))
-    if (!existing.empty) throw new Error('Já existe uma cliente com este Instagram')
+    if (!existing.empty) throw new Error('Já existe um cadastro com este Instagram')
   }
   const ref = doc(col('clients'))
   const result = await commit(setDoc(ref, { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }))
@@ -290,7 +292,7 @@ export function updateClient(id: string, input: ClientInput) {
 /** Só exclui quem não tem atendimento: assim o histórico nunca fica sem dona. */
 export async function deleteClient(id: string) {
   const apts = await readQuery(query(col('appointments'), where('clientId', '==', id), limit(1)))
-  if (!apts.empty) throw new Error('Esta cliente tem atendimentos no histórico e por isso não pode ser excluída.')
+  if (!apts.empty) throw new Error('Este cadastro tem atendimentos no histórico e por isso não pode ser excluído.')
   return commit(deleteDoc(tenantDoc('clients', id)))
 }
 
@@ -335,6 +337,11 @@ export function saveSetting(key: string, value: string) {
   return commit(setDoc(tenantDoc('settings', key), { value, label: SETTING_LABELS[key] ?? null }, { merge: true }))
 }
 
+/** Nome do espaço: o único campo dele que as regras deixam a profissional mudar. */
+export async function saveTenantName(name: string) {
+  return commit(updateDoc(tenantRoot(), { name: cleanTenantName(name) }))
+}
+
 // ─── Atendimentos ────────────────────────────────────────────────────────────
 
 export interface AppointmentInput {
@@ -358,7 +365,7 @@ export class ConflictError extends Error {
 }
 
 export function validateAppointment(input: AppointmentInput) {
-  if (!input.clientId) throw new Error('Escolha a cliente')
+  if (!input.clientId) throw new Error('Escolha quem vai receber o atendimento')
   if (!input.serviceId) throw new Error('Escolha o serviço')
   if (!(input.date instanceof Date) || Number.isNaN(input.date.getTime())) throw new Error('Data ou horário inválido')
   if (!isValidMoney(input.value)) throw new Error('Informe um valor válido (pode ser 0)')

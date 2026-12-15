@@ -12,6 +12,32 @@ export const TENANT_COLLECTIONS = [
 
 export type TenantCollection = typeof TENANT_COLLECTIONS[number]
 
+/** Tipo do espaço: define os textos (ver tenantType.ts). */
+export const TENANT_TYPES = ['maquiagem', 'estetica'] as const
+export type TenantType = typeof TENANT_TYPES[number]
+
+/** Limite também conferido pelas regras do Firestore. */
+export const TENANT_NAME_MAX = 60
+
+export interface TenantInfo {
+  name: string
+  type: TenantType
+}
+
+/** Lê tenants/{tenantId}. Tipo ausente ou desconhecido vale como maquiagem. */
+export function toTenantInfo(data: Record<string, unknown> | null): TenantInfo {
+  const type = TENANT_TYPES.find(t => t === data?.type) ?? 'maquiagem'
+  return { name: typeof data?.name === 'string' ? data.name.trim() : '', type }
+}
+
+/** Nome digitado em Ajustes, sem espaços sobrando. Lança erro se não servir. */
+export function cleanTenantName(raw: string): string {
+  const name = raw.trim().replace(/\s+/g, ' ')
+  if (!name) throw new Error('Informe o nome do espaço')
+  if (name.length > TENANT_NAME_MAX) throw new Error(`Use até ${TENANT_NAME_MAX} letras no nome do espaço`)
+  return name
+}
+
 export type TenantAccess =
   | { kind: 'tenant'; tenantId: string }
   /** O servidor confirmou: a conta não tem espaço. */

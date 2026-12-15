@@ -14,13 +14,14 @@ import BackupPanel from '@/components/settings/BackupPanel'
 import { PaymentMethodSheet, ServiceSheet } from '@/components/settings/CatalogSheets'
 import ProfileForm from '@/components/settings/ProfileForm'
 import TemplateEditor from '@/components/settings/TemplateEditor'
+import TenantNameForm from '@/components/settings/TenantNameForm'
 import { useTheme } from '@/app/providers'
 import { useAuth } from '@/hooks/useAuth'
 import { useRefData } from '@/lib/refdata'
 import { saveSetting } from '@/lib/firestore'
 import { useWrite } from '@/lib/useWrite'
 import { cn, formatCurrency } from '@/lib/utils'
-import { DEFAULT_TEMPLATES, SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
+import { SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
 type SectionId = 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'perfil' | 'backup' | 'aparencia'
 
@@ -29,7 +30,7 @@ const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon }
   { id: 'pagamentos', label: 'Formas de pagamento', hint: 'Pix, cartão, dinheiro…', icon: CreditCard },
   { id: 'agenda', label: 'Agenda', hint: 'Intervalo entre atendimentos', icon: Clock },
   { id: 'mensagens', label: 'Mensagens prontas', hint: 'Lembrete, chamar de volta e aniversário', icon: MessageCircle },
-  { id: 'perfil', label: 'Perfil e senha', hint: 'Seu nome e a senha de acesso', icon: UserRound },
+  { id: 'perfil', label: 'Perfil e senha', hint: 'Nome do espaço, seu nome e a senha', icon: UserRound },
   { id: 'backup', label: 'Backup', hint: 'Baixar uma cópia de todos os dados', icon: DatabaseBackup },
   { id: 'aparencia', label: 'Aparência', hint: 'Modo escuro', icon: Moon },
 ]
@@ -152,25 +153,25 @@ function MessagesSection() {
       </p>
       <TemplateEditor
         title="Lembrete do atendimento"
-        description="Usada em “Lembrar no WhatsApp” e na próxima cliente da tela Hoje."
+        description="Usada em “Lembrar no WhatsApp” e no próximo atendimento da tela Hoje."
         settingKey={SETTING_KEYS.reminder}
         value={ref.settings.reminderTemplate}
-        fallback={DEFAULT_TEMPLATES.reminder}
+        fallback={ref.texts.templates.reminder}
       />
       <TemplateEditor
         title="Chamar de volta"
         description="Para clientes sem visita há 60 dias ou mais."
         settingKey={SETTING_KEYS.winBack}
         value={ref.settings.winBackTemplate}
-        fallback={DEFAULT_TEMPLATES.winBack}
+        fallback={ref.texts.templates.winBack}
         fields={nameOnly}
       />
       <TemplateEditor
         title="Aniversário"
-        description="Para as aniversariantes do dia e do mês."
+        description="Para quem faz aniversário no dia ou no mês."
         settingKey={SETTING_KEYS.birthday}
         value={ref.settings.birthdayTemplate}
-        fallback={DEFAULT_TEMPLATES.birthday}
+        fallback={ref.texts.templates.birthday}
         fields={nameOnly}
       />
     </div>
@@ -198,7 +199,7 @@ function SectionContent({ id }: { id: SectionId }) {
     case 'pagamentos': return <PaymentsSection />
     case 'agenda': return <AgendaSection />
     case 'mensagens': return <MessagesSection />
-    case 'perfil': return <ProfileForm />
+    case 'perfil': return <div className="space-y-4"><TenantNameForm /><ProfileForm /></div>
     case 'backup': return <BackupPanel />
     case 'aparencia': return <AppearanceSection />
   }

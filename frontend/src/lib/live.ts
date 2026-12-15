@@ -8,10 +8,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   onSnapshot,
-  type DocumentData, type DocumentSnapshot, type FirestoreError, type Query, type QueryDocumentSnapshot,
+  type DocumentData, type DocumentReference, type DocumentSnapshot, type FirestoreError, type Query, type QueryDocumentSnapshot,
 } from 'firebase/firestore'
-import { tenantDoc } from './paths'
-import type { TenantCollection } from './domain/tenant'
+import { tenantDoc, tenantRoot } from './paths'
+import { toTenantInfo, type TenantInfo } from './domain/tenant'
 import {
   queries, toAppointment, toFinancial, toInventoryItem,
 } from './firestore'
@@ -69,24 +69,25 @@ export function useLiveQuery<T>(
 }
 
 export function useLiveDoc<T>(
-  name: TenantCollection,
-  id: string | null,
+  key: string | null,
+  build: () => DocumentReference<DocumentData>,
   map: (snap: DocumentSnapshot<DocumentData>) => T | null,
 ): LiveResult<T | null> {
-  const key = id ? `${name}/${id}` : null
   const [state, setState] = useState<State<T | null>>({ key: null, data: undefined, error: null })
+  const buildRef = useRef(build)
   const mapRef = useRef(map)
+  buildRef.current = build
   mapRef.current = map
 
   useEffect(() => {
-    if (!key || !id) return
+    if (!key) return
     const unsub = onSnapshot(
-      tenantDoc(name, id),
+      buildRef.current(),
       snap => setState({ key, data: mapRef.current(snap), error: null }),
       error => setState({ key, data: undefined, error }),
     )
     return unsub
-  }, [key, name, id])
+  }, [key])
 
   const current = state.key === key
   return {
@@ -125,9 +126,14 @@ export function useInventory(enabled = true): LiveResult<InventoryItem[]> {
 }
 
 export function useAppointment(id: string | null): LiveResult<Appointment | null> {
-  return useLiveDoc('appointments', id, toAppointment)
+  return useLiveDoc(id ? `appointments/${id}` : null, () => tenantDoc('appointments', id as string), toAppointment)
 }
 
 export function useInventoryItem(id: string | null): LiveResult<InventoryItem | null> {
-  return useLiveDoc('inventory', id, toInventoryItem)
+  return useLiveDoc(id ? `inventory/${id}` : null, () => tenantDoc('inventory', id as string), toInventoryItem)
+}
+
+/** Nome e tipo do espaço aberto. */
+export function useTenantInfo(): LiveResult<TenantInfo | null> {
+  return useLiveDoc('tenant', tenantRoot, snap => toTenantInfo(snap.data() ?? null))
 }

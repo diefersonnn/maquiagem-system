@@ -4,10 +4,12 @@ import { useState } from 'react'
 import type { PaymentMethod, Service } from '@/types'
 import Sheet from '@/components/ui/Sheet'
 import { saveService, savePaymentMethod, setPaymentMethodActive, setServiceActive } from '@/lib/firestore'
+import { useRefData } from '@/lib/refdata'
 import { useWrite } from '@/lib/useWrite'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
 
 export function ServiceSheet({ service, onClose }: { service?: Service; onClose: () => void }) {
+  const { texts } = useRefData()
   const { busy, run } = useWrite()
   const [name, setName] = useState(service?.name ?? '')
   const [price, setPrice] = useState(service ? moneyInput(service.price) : '')
@@ -51,7 +53,7 @@ export function ServiceSheet({ service, onClose }: { service?: Service; onClose:
       <div className="space-y-5 pt-1">
         <div>
           <label className="label" htmlFor="service-name">Nome</label>
-          <input id="service-name" className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Ex.: Maquiagem social" />
+          <input id="service-name" className="input" value={name} onChange={e => setName(e.target.value)} placeholder={`Ex.: ${texts.examples.service}`} />
         </div>
         <div>
           <label className="label" htmlFor="service-price">Preço</label>

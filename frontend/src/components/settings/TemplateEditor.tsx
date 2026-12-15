@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { saveSetting } from '@/lib/firestore'
+import { useRefData } from '@/lib/refdata'
 import { useWrite } from '@/lib/useWrite'
 import { TEMPLATE_FIELDS, fillTemplate } from '@/lib/domain/messages'
 
-const SAMPLE = { nome: 'Maria', servico: 'Maquiagem social', quando: 'amanhã', hora: '14:00', data: '19/12' }
+const SAMPLE = { nome: 'Maria', quando: 'amanhã', hora: '14:00', data: '19/12' }
 
-/** Edita uma mensagem pronta, com os campos que viram dados da cliente e uma prévia. */
+/** Edita uma mensagem pronta, com os campos que viram dados do atendimento e uma prévia. */
 export default function TemplateEditor({
   title, description, settingKey, value, fallback, fields = TEMPLATE_FIELDS,
 }: {
@@ -20,6 +21,7 @@ export default function TemplateEditor({
   fallback: string
   fields?: { key: string; label: string }[]
 }) {
+  const { texts } = useRefData()
   const { busy, run } = useWrite()
   const [text, setText] = useState(value)
   const [dirty, setDirty] = useState(false)
@@ -78,7 +80,7 @@ export default function TemplateEditor({
       </div>
       <div className="rounded-2xl bg-soft/60 p-3">
         <p className="text-[13px] text-muted mb-1">Prévia</p>
-        <p className="text-[15px] whitespace-pre-line">{fillTemplate(text.trim() || fallback, SAMPLE)}</p>
+        <p className="text-[15px] whitespace-pre-line">{fillTemplate(text.trim() || fallback, { ...SAMPLE, servico: texts.examples.service })}</p>
       </div>
       <div className="flex gap-2">
         <button

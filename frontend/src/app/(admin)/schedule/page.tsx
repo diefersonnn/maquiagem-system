@@ -38,7 +38,7 @@ const HEAT_STYLE = [
   'bg-brand/55 text-ink',
   'bg-brand text-onbrand',
 ]
-const HEAT_LEGEND = ['0', '1–2', '3–5', '6–9', '10+']
+const HEAT_LEGEND = ['0', '1-2', '3-5', '6-9', '10+']
 
 function countByDay(apts: AppointmentView[] | undefined) {
   const map = new Map<string, number>()
@@ -88,7 +88,7 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
       <div className="flex items-center justify-between -mx-2 mb-1">
         <Arrow dir="prev" label="Semana anterior" onClick={() => go(addWeeks(selected, -1))} />
         <span className="text-[15px] font-semibold text-muted">
-          {format(weekStart, 'd MMM', { locale: ptBR })} – {format(weekEnd, 'd MMM', { locale: ptBR })}
+          {format(weekStart, 'd MMM', { locale: ptBR })} - {format(weekEnd, 'd MMM', { locale: ptBR })}
         </span>
         <Arrow dir="next" label="Próxima semana" onClick={() => go(addWeeks(selected, 1))} />
       </div>
