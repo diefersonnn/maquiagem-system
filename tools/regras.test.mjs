@@ -1,0 +1,158 @@
+import { readFileSync } from 'node:fs'
+import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing'
+import {
+  collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, setDoc, Timestamp, updateDoc, where, writeBatch,
+} from 'firebase/firestore'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { TENANT_COLLECTIONS } from '../frontend/src/lib/domain/tenant.ts'
+import { COLLECTIONS } from './migracao.mjs'
+
+const rulesFile = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')
+const startEnv = (projectId, rules) =>
+  initializeTestEnvironment({ projectId, firestore: { rules, host: '127.0.0.1', port: 8085 } })
+
+it('a lista de coleções é a mesma no app, na migração e nas regras', () => {
+  expect(COLLECTIONS).toEqual([...TENANT_COLLECTIONS])
+  const inRules = rulesFile('firestore.rules').match(/colecao in \[([^\]]+)\]/)[1].match(/\w+/g)
+  expect(inRules).toEqual([...TENANT_COLLECTIONS])
+})
+
+describe('firestore.rules', () => {
+  let env
+  const as = uid => env.authenticatedContext(uid).firestore()
+
+  beforeAll(async () => { env = await startEnv('demo-regras', rulesFile('firestore.rules')) })
+  afterAll(() => env.cleanup())
+  beforeEach(async () => {
+    await env.clearFirestore()
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore()
+      await setDoc(doc(db, 'users/ana'), { role: 'admin', tenantId: 'esp-ana' })
+      await setDoc(doc(db, 'users/bia'), { role: 'admin', tenantId: 'esp-bia' })
+      await setDoc(doc(db, 'users/suporte'), { role: 'suporte' })
+      await setDoc(doc(db, 'users/papel-errado'), { role: 'outro', tenantId: 'esp-ana' })
+      await setDoc(doc(db, 'tenants/esp-ana'), { name: 'Ana', type: 'maquiagem' })
+      await setDoc(doc(db, 'tenants/esp-bia'), { name: 'Bia', type: 'estetica' })
+      for (const name of TENANT_COLLECTIONS) {
+        await setDoc(doc(db, `tenants/esp-ana/${name}/1`), { value: 1 })
+        await setDoc(doc(db, `${name}/antigo`), { value: 1 })
+      }
+    })
+  })
+
+  it.each(TENANT_COLLECTIONS)('a dona lê, cria, altera e apaga em %s', async name => {
+    const db = as('ana')
+    await assertSucceeds(getDocs(collection(db, `tenants/esp-ana/${name}`)))
+    await assertSucceeds(setDoc(doc(db, `tenants/esp-ana/${name}/2`), { value: 2 }))
+    await assertSucceeds(updateDoc(doc(db, `tenants/esp-ana/${name}/2`), { value: 3 }))
+    await assertSucceeds(deleteDoc(doc(db, `tenants/esp-ana/${name}/2`)))
+  })
+
+  it('as consultas do app passam', async () => {
+    const apts = collection(as('ana'), 'tenants/esp-ana/appointments')
+    const day = Timestamp.now()
+    await assertSucceeds(getDocs(query(apts, where('date', '>=', day), where('date', '<=', day), orderBy('date'))))
+    await assertSucceeds(getDocs(query(apts, where('status', 'in', ['SCHEDULED', 'CONFIRMED']))))
+    await assertSucceeds(getDocs(query(apts, where('clientId', '==', 'x'))))
+  })
+
+  it.each(['bia', 'suporte', 'papel-errado', 'sem-cadastro'])('%s não acessa o espaço da ana', async uid => {
+    const db = as(uid)
+    await assertFails(getDoc(doc(db, 'tenants/esp-ana')))
+    for (const name of TENANT_COLLECTIONS) {
+      await assertFails(getDocs(collection(db, `tenants/esp-ana/${name}`)))
+      await assertFails(getDoc(doc(db, `tenants/esp-ana/${name}/1`)))
+      await assertFails(setDoc(doc(db, `tenants/esp-ana/${name}/novo`), { value: 1 }))
+      await assertFails(updateDoc(doc(db, `tenants/esp-ana/${name}/1`), { value: 2 }))
+      await assertFails(deleteDoc(doc(db, `tenants/esp-ana/${name}/1`)))
+    }
+  })
+
+  it('sem login, nada abre', async () => {
+    const db = env.unauthenticatedContext().firestore()
+    await assertFails(getDoc(doc(db, 'users/ana')))
+    await assertFails(getDoc(doc(db, 'tenants/esp-ana')))
+    await assertFails(getDocs(collection(db, 'tenants/esp-ana/clients')))
+    await assertFails(setDoc(doc(db, 'tenants/esp-ana/clients/novo'), { value: 1 }))
+  })
+
+  it('a conta lê só o próprio cadastro, exista ou não', async () => {
+    await assertSucceeds(getDoc(doc(as('ana'), 'users/ana')))
+    await assertSucceeds(getDoc(doc(as('sem-cadastro'), 'users/sem-cadastro')))
+    await assertFails(getDoc(doc(as('ana'), 'users/bia')))
+    await assertFails(getDocs(collection(as('ana'), 'users')))
+  })
+
+  it('a conta nunca cria, altera ou apaga o próprio cadastro', async () => {
+    await assertFails(setDoc(doc(as('sem-cadastro'), 'users/sem-cadastro'), { role: 'admin', tenantId: 'esp-ana' }))
+    await assertFails(setDoc(doc(as('sem-cadastro'), 'users/sem-cadastro'), { role: 'suporte' }))
+    await assertFails(updateDoc(doc(as('ana'), 'users/ana'), { tenantId: 'esp-bia' }))
+    await assertFails(updateDoc(doc(as('ana'), 'users/ana'), { role: 'suporte' }))
+    await assertFails(deleteDoc(doc(as('ana'), 'users/ana')))
+  })
+
+  it('a dona lê o documento do espaço, mas não altera, cria nem lista espaços', async () => {
+    const db = as('ana')
+    await assertSucceeds(getDoc(doc(db, 'tenants/esp-ana')))
+    await assertFails(updateDoc(doc(db, 'tenants/esp-ana'), { name: 'Outro' }))
+    await assertFails(deleteDoc(doc(db, 'tenants/esp-ana')))
+    await assertFails(setDoc(doc(db, 'tenants/novo'), { name: 'Novo' }))
+    await assertFails(getDocs(collection(db, 'tenants')))
+  })
+
+  it('as coleções antigas da raiz e as desconhecidas ficam fechadas', async () => {
+    const db = as('ana')
+    for (const name of TENANT_COLLECTIONS) {
+      await assertFails(getDocs(collection(db, name)))
+      await assertFails(setDoc(doc(db, `${name}/novo`), { value: 1 }))
+    }
+    await assertFails(setDoc(doc(db, 'tenants/esp-ana/outra/1'), { value: 1 }))
+    await assertFails(setDoc(doc(db, 'tenants/esp-ana/clients/1/sub/1'), { value: 1 }))
+  })
+
+  it('uma gravação com muitos itens passa, e misturar espaços é recusado por inteiro', async () => {
+    const db = as('ana')
+    const big = writeBatch(db)
+    for (let i = 0; i < 120; i++) big.set(doc(db, `tenants/esp-ana/appointments/lote-${i}`), { i })
+    await assertSucceeds(big.commit())
+
+    const mixed = writeBatch(db)
+    mixed.set(doc(db, 'tenants/esp-ana/clients/misturado'), { i: 1 })
+    mixed.set(doc(db, 'tenants/esp-bia/clients/misturado'), { i: 1 })
+    await assertFails(mixed.commit())
+    expect((await getDoc(doc(db, 'tenants/esp-ana/clients/misturado'))).exists()).toBe(false)
+  })
+})
+
+describe('firestore-antigo.rules', () => {
+  let env
+  beforeAll(async () => {
+    env = await startEnv('demo-antigo', rulesFile('firestore-antigo.rules').replace("== 'UID_DA_DONA'", "== 'dona'"))
+    await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'clients/1'), { firstName: 'x' }))
+  })
+  afterAll(() => env.cleanup())
+
+  it('a dona lê para o backup, mas nem ela grava', async () => {
+    const db = env.authenticatedContext('dona').firestore()
+    await assertSucceeds(getDocs(collection(db, 'clients')))
+    await assertFails(setDoc(doc(db, 'clients/2'), { firstName: 'y' }))
+    await assertFails(updateDoc(doc(db, 'clients/1'), { firstName: 'y' }))
+    await assertFails(deleteDoc(doc(db, 'clients/1')))
+  })
+
+  it('outra conta ou sem login não lê', async () => {
+    await assertFails(getDocs(collection(env.authenticatedContext('outra').firestore(), 'clients')))
+    await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'clients')))
+  })
+})
+
+// A troca de "só leitura" para "volta a gravar" é feita à mão no Console: o texto do comentário precisa funcionar
+it('para voltar atrás, a troca descrita no arquivo libera a gravação da dona', async () => {
+  const rules = rulesFile('firestore-antigo.rules')
+    .replace("== 'UID_DA_DONA'", "== 'dona'")
+    .replace('\n      allow write: if false;', '\n      allow write: if ehDona();')
+  const env = await startEnv('demo-volta', rules)
+  await assertSucceeds(setDoc(doc(env.authenticatedContext('dona').firestore(), 'clients/2'), { firstName: 'y' }))
+  await assertFails(setDoc(doc(env.authenticatedContext('outra').firestore(), 'clients/3'), { firstName: 'y' }))
+  await env.cleanup()
+})
