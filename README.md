@@ -26,6 +26,7 @@ no **plano gratuito (Spark)** do Firebase.
   perfil e senha, backup em arquivo e modo escuro.
 - **Mensagens prontas**: lembrete, chamar de volta e aniversário pelo WhatsApp (link wa.me, sem custo de API).
   No Instagram e no Facebook a mensagem é copiada para colar na conversa.
+- **Cadastro**: qualquer pessoa cria a conta, confirma o e-mail e espera a aprovação do suporte.
 - **Instalável na tela inicial** e abre sem internet (o Firestore guarda uma cópia no aparelho; gravações
   feitas sem internet sobem quando a conexão volta).
 
@@ -74,22 +75,48 @@ A exceção é a conta de suporte (veja "Suporte").
 | Caminho no Firestore | O que guarda |
 |---|---|
 | `users/{uid}` | `role` ("admin" ou "suporte"), `tenantId` (só para admin), `nome` e `email`: diz qual é o espaço da conta |
+| `signupRequests/{uid}` | pedido de cadastro: `nome`, `email`, `whatsapp`, `negocio`, `type`, `status` ("pendente", "aprovado" ou "recusado"), `createdAt`, `reviewedBy` e `reviewedAt` |
 | `tenants/{tenantId}` | `name`, `type` ("maquiagem" ou "estetica") e `createdAt` |
 | `tenants/{tenantId}/<coleção>` | `clients`, `appointments`, `financials`, `inventory`, `services`, `paymentMethods` e `settings` |
 | `tenants/{tenantId}/supportLog/{id}` | cada entrada do suporte: `uid`, `nome` e `at`. Só se cria, nunca muda nem se apaga |
 | `tenants/{tenantId}/supportAccess/{uid}` | a última entrada do suporte: `at` (o acesso vale 8 horas a partir daí) e `logId` |
 
 - O id do espaço é o UID da conta dona, para nunca existirem dois espaços da mesma conta.
-- Ao entrar, o app lê `users/{uid}`. Sem espaço, mostra a tela "Sua conta ainda não tem um espaço".
+- Ao entrar, o app lê `users/{uid}`. Sem espaço, mostra em que pé está o cadastro (veja "Cadastro e aprovação").
 - Todo caminho do banco é montado em `src/lib/paths.ts`. Sem espaço aberto, ele dá erro em vez de usar a raiz.
 - Pelo app, a profissional muda só o nome do espaço (Ajustes › Perfil e senha). O resto de `tenants/{tenantId}`
-  e todo o `users` vêm do script de migração. O suporte, dentro do espaço, muda também o tipo.
+  e todo o `users` vêm da aprovação do cadastro ou do script de migração. O suporte, dentro do espaço, muda também o tipo.
 
 ### Tipo do espaço
 
 O tipo muda só textos e sugestões: mensagens prontas, categorias de compra e os exemplos dentro dos campos.
 As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar um tipo novo, inclua o nome em
 `TENANT_TYPES` (`tenant.ts` e `tools/migracao.mjs`) e preencha os textos.
+
+### Cadastro e aprovação
+
+1. **Criar conta** (link no login): nome, WhatsApp, nome do negócio, tipo, e-mail e senha de pelo menos 8 caracteres.
+2. **Confirmar o e-mail**: o Firebase envia o link. Até lá, o que foi preenchido fica no aparelho, sem a senha.
+   Em outro aparelho, o app pede esses dados de novo.
+3. **Em análise**: com o e-mail confirmado, o app grava o pedido em `signupRequests/{uid}` e mostra o botão para avisar
+   o suporte pelo WhatsApp. A pessoa não acessa mais nada, e não consegue mudar nem refazer o pedido.
+4. **Aprovar ou recusar**: os pedidos aparecem na primeira tela do suporte. A aprovação cria o espaço vazio, grava
+   `users/{uid}` e fecha o pedido de uma vez só: as regras recusam qualquer parte sozinha. Um recusado pode ser aprovado depois.
+
+- O app não envia e-mail de aprovação (exigiria um servidor). Depois de decidir, um botão abre o WhatsApp da pessoa com a mensagem pronta.
+- `NEXT_PUBLIC_SUPPORT_WHATSAPP` é o número que recebe os avisos, com DDD e só números. Ele fica visível para quem
+  abre o site. Sem ele, os botões não aparecem.
+- Limites do plano grátis: 1.000 e-mails de confirmação e 150 de senha por dia, e 100 contas novas por hora em cada
+  endereço de internet ([documentação](https://firebase.google.com/docs/auth/limits)).
+
+**Para funcionar, no Firebase Console › Authentication › Configurações:**
+
+- **Domínios autorizados**: inclua o endereço do site (`localhost` no projeto de testes). Sem isso, os e-mails
+  vão sem o botão que volta para o app.
+- **Ações do usuário**: ligue a criação de contas. Deixe a exclusão de contas desligada.
+
+Com a criação desligada, a tela avisa que o cadastro está fechado. É assim que se fecha o cadastro a qualquer momento.
+O nome que aparece nos e-mails é o **nome público** do projeto (Configurações do projeto › Geral).
 
 ### Suporte
 
@@ -135,9 +162,9 @@ Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso pre
 
 1. Crie o projeto no Firebase Console, no plano Spark e sem Google Analytics.
 2. Firestore: banco `(default)`, modo de produção, região `southamerica-east1`.
-3. Authentication: ative só E-mail/senha, crie uma conta fictícia e desligue a criação de contas.
+3. Authentication: ative só E-mail/senha e crie uma conta fictícia. Para testar o cadastro, veja "Cadastro e aprovação".
 4. Publique as regras de `firestore.rules` (cole o texto como está).
-5. Registre um app Web e copie os seis valores para o `.env.local`.
+5. Registre um app Web e copie os seis valores para o `.env.local`. Se quiser, preencha também `NEXT_PUBLIC_SUPPORT_WHATSAPP`.
 6. Crie o espaço da conta fictícia com o script de migração e a opção `--exemplo` (veja "Migração").
 
 No `.firebaserc`, o padrão é o `blush-testes`. O projeto real tem o apelido `producao`: os comandos
@@ -168,6 +195,7 @@ e publica em https://maquiagem-system.vercel.app (leva 1 a 2 minutos).
 - Para voltar uma versão: painel da Vercel › Deployments › versão anterior › Instant Rollback.
 - As credenciais do app Web do Firebase ficam nas variáveis de ambiente do projeto na Vercel
   (os mesmos seis `NEXT_PUBLIC_FIREBASE_*` de `frontend/.env.example`), separadas por Preview e Production.
+  A `NEXT_PUBLIC_SUPPORT_WHATSAPP` é opcional.
 
 O site é só arquivos estáticos (sem servidor nem Cloud Functions), então o Firebase continua no plano Spark.
 Alternativa também sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
@@ -178,11 +206,12 @@ Alternativa também sem custo: o `firebase.json` já deixa o site pronto para o 
 Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem você ver.
 
 1. **Regras do Firestore**: cole o texto inteiro de `firestore.rules` em Firestore Database › Regras › Publicar,
-   sem trocar nada. Cada conta só acessa o próprio espaço, o suporte só entra com registro, e a raiz do banco fica fechada.
+   sem trocar nada. Cada conta só acessa o próprio espaço, o suporte só entra com registro,
+   quem se cadastra só envia o próprio pedido, e a raiz do banco fica fechada.
    **Não publique este arquivo no `amaquiagem-system`:** os dados dele estão na raiz, e o site no ar pararia.
    Para ele existe o `firestore-antigo.rules`, usado só no dia da troca.
-2. **Criação de contas desligada**: em Authentication › Configurações › Ações do usuário,
-   desmarque a criação de contas. Novas pessoas são cadastradas por você em Authentication › Usuários.
+2. **Criação de contas**: em Authentication › Configurações › Ações do usuário. Fica desligada no `amaquiagem-system`,
+   sempre. No projeto novo, só é ligada depois que as regras e o site novos estiverem no ar e conferidos.
 
 ## Migração
 
@@ -228,7 +257,9 @@ e fica como cópia de segurança.
 2. Crie nele a conta da profissional, com o mesmo e-mail, e envie o link para ela escolher a senha
    (Authentication › Usuários › menu da conta › Redefinir senha).
 3. Crie nele a conta de suporte (veja "Suporte").
-4. Faça um ensaio com um backup atual: `node migrar.mjs --ensaio --backup ...`.
+4. Autorize nele o domínio do site e escolha o nome público, mas deixe a criação de contas desligada
+   (veja "Cadastro e aprovação").
+5. Faça um ensaio com um backup atual: `node migrar.mjs --ensaio --backup ...`.
 
 **No dia**, com a profissional avisada para não usar o app
 
@@ -237,8 +268,9 @@ e fica como cópia de segurança.
 3. Ela (ou você, na conta dela) baixa o backup em Ajustes › Backup.
 4. Rode o script no projeto novo: primeiro sem `--gravar`, depois com `--gravar`.
 5. Em `frontend/env-check.mjs`, troque `PRODUCTION_PROJECT` pelo id do projeto novo.
-6. Na Vercel, troque as seis variáveis de **Production** pelas do projeto novo e faça o merge da `plataforma` na `main`.
+6. Na Vercel, troque as seis variáveis de **Production** pelas do projeto novo, crie a `NEXT_PUBLIC_SUPPORT_WHATSAPP` e faça o merge da `plataforma` na `main`.
 7. Ela entra com a senha nova. Confira as quantidades e os totais do Caixa com os que o script mostrou.
+8. Só depois de tudo conferido, ligue a criação de contas no projeto novo.
 
 As regras novas entram antes do site porque o banco novo precisa nascer fechado.
 
@@ -259,7 +291,7 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 
 - Nome e tipo do espaço, clientes, serviços, formas de pagamento e ajustes são lidos uma vez por sessão e reaproveitados em todas as telas.
 - As regras conferem o espaço da conta em `users/{uid}`: cerca de 1 leitura a mais por consulta ou gravação (2 para o suporte).
-- A escolha de espaço do suporte lê 2 documentos por espaço cada vez que abre.
+- A primeira tela do suporte lê 2 documentos por espaço e os cadastros pendentes (até 50) cada vez que abre.
 - Atendimentos e lançamentos são lidos por período (dia, semana, mês) ou por cliente, nunca a coleção inteira.
 - As telas usam leituras ao vivo (`onSnapshot`) com o cache do aparelho: voltar para uma tela não relê tudo,
   e não há atualização automática a cada minuto.
@@ -275,9 +307,9 @@ maquiagem-system/
 │   ├── public/                # ícones e service worker
 │   └── src/
 │       ├── app/
-│       │   ├── (auth)/login/
+│       │   ├── (auth)/        # login e cadastro
 │       │   └── (admin)/       # dashboard (Hoje), schedule, close-day, clients, cliente, financial, settings
-│       ├── components/        # folhas (sheets), agenda, clientes, caixa, ajustes
+│       ├── components/        # folhas (sheets), agenda, clientes, caixa, ajustes, cadastro (signup)
 │       ├── hooks/useAuth.ts
 │       ├── lib/
 │       │   ├── brand.ts       # nome da plataforma
@@ -285,6 +317,7 @@ maquiagem-system/
 │       │   ├── paths.ts       # único lugar que monta os caminhos do espaço
 │       │   ├── useTenantAccess.ts  # descobre o espaço da conta
 │       │   ├── support.ts     # modo suporte: entrar, registrar e sair
+│       │   ├── signup.ts      # cadastro: criar a conta, enviar o pedido, aprovar e recusar
 │       │   ├── firestore.ts   # leituras e gravações (sem índice composto)
 │       │   ├── live.ts        # leituras ao vivo
 │       │   └── refdata.tsx    # cadastros lidos uma vez por sessão

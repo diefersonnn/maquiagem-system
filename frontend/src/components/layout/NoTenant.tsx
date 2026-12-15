@@ -1,12 +1,9 @@
 'use client'
 
-import { useState } from 'react'
 import { CloudOff, DoorClosed } from 'lucide-react'
-import BrandMark from '@/components/ui/BrandMark'
-import { EmptyState } from '@/components/ui/bits'
-import { logout } from '@/lib/auth'
 import { errorMessage } from '@/lib/firestore'
 import type { TenantState } from '@/lib/useTenantAccess'
+import AccountGate from './AccountGate'
 
 function content(access: TenantState) {
   if (access.status === 'none') {
@@ -27,29 +24,9 @@ function content(access: TenantState) {
 
 /** Conta sem espaço, ou que não conseguiu confirmar qual é o seu. */
 export default function NoTenant({ access, email }: { access: TenantState; email: string | null }) {
-  const [leaving, setLeaving] = useState(false)
-  const { icon, title, text } = content(access)
-
   return (
-    <main className="min-h-dvh flex flex-col items-center justify-center px-5 py-10">
-      <div className="w-full max-w-sm">
-        <BrandMark />
-        <div className="card mt-8 pb-6" role="alert">
-          <EmptyState icon={icon} title={title} text={text} className="pb-5" />
-          <div className="px-6 space-y-2">
-            <button type="button" className="btn-primary w-full" onClick={() => window.location.reload()}>Tentar de novo</button>
-            <button
-              type="button"
-              className="btn-ghost w-full"
-              disabled={leaving}
-              onClick={async () => { setLeaving(true); await logout() }}
-            >
-              {leaving ? 'Saindo…' : 'Sair da conta'}
-            </button>
-          </div>
-        </div>
-        {email && <p className="text-center text-[14px] text-muted mt-4 break-all">Conta: {email}</p>}
-      </div>
-    </main>
+    <AccountGate {...content(access)} email={email}>
+      <button type="button" className="btn-primary w-full" onClick={() => window.location.reload()}>Tentar de novo</button>
+    </AccountGate>
   )
 }
