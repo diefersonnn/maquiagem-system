@@ -6,9 +6,11 @@ import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
 import { RefDataProvider, useRefData } from '@/lib/refdata'
 import { errorMessage } from '@/lib/firestore'
+import { useTenantAccess } from '@/lib/useTenantAccess'
 import { AgendaActionsProvider } from '@/components/appointments/AgendaActions'
 import Sidebar from '@/components/layout/Sidebar'
 import BottomNav from '@/components/layout/BottomNav'
+import NoTenant from '@/components/layout/NoTenant'
 import { Loading } from '@/components/ui/bits'
 
 function RefDataError() {
@@ -21,19 +23,22 @@ function RefDataError() {
   )
 }
 
-/** Área logada: barra lateral no computador, barra inferior com "+" no celular. */
+/** Área logada, só para conta com espaço: barra lateral no computador, barra inferior com "+" no celular. */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
-  const [checked, setChecked] = useState(false)
+  const [user, setUser] = useState<{ uid: string; email: string | null } | null>(null)
+  const access = useTenantAccess(user?.uid ?? null)
 
-  useEffect(() => onAuthStateChanged(auth, user => {
-    if (!user) router.replace('/login')
-    else setChecked(true)
+  useEffect(() => onAuthStateChanged(auth, u => {
+    setUser(u && { uid: u.uid, email: u.email })
+    if (!u) router.replace('/login')
   }), [router])
 
-  if (!checked) {
+  if (!user || access.status === 'loading') {
     return <div className="min-h-dvh flex items-center justify-center"><Loading label="Abrindo…" /></div>
   }
+
+  if (access.status !== 'ready') return <NoTenant access={access} email={user.email} />
 
   return (
     <RefDataProvider>
