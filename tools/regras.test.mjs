@@ -6,6 +6,7 @@ import {
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TENANT_COLLECTIONS, TENANT_NAME_MAX, TENANT_TYPES as APP_TYPES } from '../frontend/src/lib/domain/tenant.ts'
+import { SIGNUP_NAME_MAX } from '../frontend/src/lib/domain/signup.ts'
 import { SUPPORT_HOURS } from '../frontend/src/lib/domain/support.ts'
 import { COLLECTIONS, TENANT_TYPES } from './migracao.mjs'
 
@@ -19,11 +20,14 @@ it('a lista de coleções é a mesma no app, na migração e nas regras', () => 
   expect(inRules).toEqual([...TENANT_COLLECTIONS])
 })
 
-it('os tipos e o limite do nome são os mesmos no app, na migração e nas regras', () => {
+it('os tipos e os limites de texto são os mesmos no app, na migração e nas regras', () => {
   const rules = rulesFile('firestore.rules')
   expect(TENANT_TYPES).toEqual([...APP_TYPES])
   expect(rules.match(/data\.type in \[([^\]]+)\]/)[1].match(/\w+/g)).toEqual([...APP_TYPES])
-  expect(rules).toContain(`name.size() <= ${TENANT_NAME_MAX}`)
+  const limits = field => [...rules.matchAll(new RegExp(`textoValido\\(request\\.resource\\.data\\.${field}, (\\d+)\\)`, 'g'))].map(m => Number(m[1]))
+  expect(limits('name')).toEqual([TENANT_NAME_MAX, TENANT_NAME_MAX])
+  expect(limits('negocio')).toEqual([TENANT_NAME_MAX])
+  expect(limits('nome')).toEqual([SIGNUP_NAME_MAX])
 })
 
 it('a validade do acesso do suporte é a mesma no app e nas regras', () => {
@@ -268,6 +272,130 @@ describe('firestore.rules', () => {
       await assertFails(updateDoc(doc(db, 'users/suporte'), { nome: 'Outro' }))
       await assertFails(setDoc(doc(db, 'users/nova'), { role: 'suporte' }))
       await assertFails(deleteDoc(doc(db, 'users/ana')))
+    })
+  })
+
+  describe('cadastro', () => {
+    const person = (uid, email_verified = true) => env.authenticatedContext(uid, { email: `${uid}@exemplo.com`, email_verified }).firestore()
+    const request = (uid, change = {}) => ({
+      nome: 'Pessoa Nova', email: `${uid}@exemplo.com`, whatsapp: '00900000000', negocio: 'Studio Novo', type: 'estetica',
+      status: 'pendente', createdAt: serverTimestamp(), ...change,
+    })
+    const send = (uid, change, verified) => setDoc(doc(person(uid, verified), `signupRequests/${uid}`), request(uid, change))
+    const refuse = (by, uid) => updateDoc(doc(as(by), `signupRequests/${uid}`), { status: 'recusado', reviewedBy: by, reviewedAt: serverTimestamp() })
+    /** A mesma gravação do app (frontend/src/lib/signup.ts): espaço, conta e pedido juntos. */
+    const approve = (by, uid, { tenant = {}, user = {}, change = {} } = {}) => {
+      const db = as(by)
+      return runTransaction(db, async tx => {
+        if (tenant) tx.set(doc(db, `tenants/${uid}`), { name: 'Studio Novo', type: 'estetica', createdAt: serverTimestamp(), ...tenant })
+        if (user) tx.set(doc(db, `users/${uid}`), { role: 'admin', tenantId: uid, nome: 'Pessoa Nova', email: `${uid}@exemplo.com`, ...user })
+        if (change) tx.update(doc(db, `signupRequests/${uid}`), { status: 'aprovado', reviewedBy: by, reviewedAt: serverTimestamp(), ...change })
+      })
+    }
+
+    it('só envia com o e-mail confirmado', async () => {
+      await assertFails(send('nova', {}, false))
+      await assertSucceeds(send('nova'))
+    })
+
+    it('recusa campo inválido, a mais ou a menos', async () => {
+      const invalid = [
+        { status: 'aprovado' }, { status: 'recusado' }, { type: 'outro' }, { email: 'outra@exemplo.com' }, { email: null },
+        { nome: '' }, { nome: '   ' }, { nome: 1 }, { nome: 'a'.repeat(SIGNUP_NAME_MAX + 1) },
+        { negocio: '' }, { negocio: 'a'.repeat(TENANT_NAME_MAX + 1) },
+        { whatsapp: '' }, { whatsapp: '(00) 90000-0000' }, { whatsapp: '1'.repeat(9) }, { whatsapp: '1'.repeat(12) }, { whatsapp: 11900000000 },
+        { createdAt: Timestamp.fromMillis(0) }, { role: 'suporte' }, { reviewedBy: 'nova' },
+      ]
+      for (const change of invalid) await assertFails(send('nova', change))
+      for (const field of Object.keys(request('nova'))) {
+        const { [field]: _, ...rest } = request('nova')
+        await assertFails(setDoc(doc(person('nova'), 'signupRequests/nova'), rest))
+      }
+    })
+
+    it('ninguém pede por outra pessoa, e quem já tem conta não pede', async () => {
+      await assertFails(setDoc(doc(person('nova'), 'signupRequests/outra'), request('nova')))
+      await assertFails(send('ana'))
+      await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), 'signupRequests/nova'), request('nova')))
+    })
+
+    it('depois de enviar, só lê o próprio pedido', async () => {
+      const own = doc(person('nova'), 'signupRequests/nova')
+      await assertSucceeds(getDoc(own))
+      await send('nova')
+      await assertSucceeds(getDoc(own))
+      await assertFails(updateDoc(own, { status: 'aprovado' }))
+      await assertFails(updateDoc(own, { negocio: 'Outro' }))
+      await assertFails(setDoc(own, request('nova', { negocio: 'Outro' })))
+      await assertFails(deleteDoc(own))
+      await assertFails(getDoc(doc(person('outra'), 'signupRequests/nova')))
+      await assertFails(getDocs(collection(person('nova'), 'signupRequests')))
+      await assertFails(getDoc(doc(as('ana'), 'signupRequests/nova')))
+    })
+
+    it('em análise ou recusada, não acessa nada', async () => {
+      await send('nova')
+      const closed = async () => {
+        const db = person('nova')
+        for (const path of ['tenants/nova', 'tenants/esp-ana', 'tenants/nova/clients/1', 'tenants/esp-ana/clients/1', 'users/ana']) {
+          await assertFails(getDoc(doc(db, path)))
+        }
+        await assertFails(getDocs(collection(db, 'tenants')))
+        await assertFails(setDoc(doc(db, 'tenants/nova'), { name: 'Studio Novo', type: 'estetica', createdAt: serverTimestamp() }))
+        await assertFails(setDoc(doc(db, 'tenants/nova/clients/1'), { value: 1 }))
+        await assertFails(setDoc(doc(db, 'users/nova'), { role: 'admin', tenantId: 'nova', nome: 'Pessoa Nova', email: 'nova@exemplo.com' }))
+      }
+      await closed()
+      await refuse('suporte', 'nova')
+      await closed()
+    })
+
+    it('o suporte vê a fila e aprova: nasce um espaço vazio, só dela', async () => {
+      await send('nova')
+      const queue = query(collection(as('suporte'), 'signupRequests'), where('status', '==', 'pendente'), limit(50))
+      expect((await assertSucceeds(getDocs(queue))).size).toBe(1)
+      await assertSucceeds(approve('suporte', 'nova'))
+      const db = person('nova')
+      expect((await assertSucceeds(getDocs(collection(db, 'tenants/nova/clients')))).size).toBe(0)
+      await assertSucceeds(setDoc(doc(db, 'tenants/nova/clients/1'), { value: 1 }))
+      await assertFails(getDocs(collection(db, 'tenants/esp-ana/clients')))
+    })
+
+    it('só o suporte aprova ou recusa', async () => {
+      await send('nova')
+      for (const uid of ['nova', 'ana', 'sem-cadastro']) {
+        await assertFails(approve(uid, 'nova'))
+        await assertFails(refuse(uid, 'nova'))
+      }
+    })
+
+    it('aprovação pela metade ou sem pedido é recusada', async () => {
+      await assertFails(approve('suporte', 'nova', { change: null }))
+      await send('nova')
+      for (const part of [{ tenant: null }, { user: null }, { change: null }, { tenant: null, user: null }, { user: null, change: null }, { tenant: null, change: null }]) {
+        await assertFails(approve('suporte', 'nova', part))
+      }
+      expect((await getDoc(doc(as('suporte'), 'tenants/nova'))).exists()).toBe(false)
+    })
+
+    it('a aprovação não promove a suporte, não dá outro espaço e não muda o pedido', async () => {
+      await send('nova')
+      const changes = [
+        { user: { role: 'suporte' } }, { user: { tenantId: 'esp-ana' } }, { user: { nome: 'Outra' } }, { user: { email: 'outra@exemplo.com' } }, { user: { extra: 1 } },
+        { tenant: { name: 'Outro' } }, { tenant: { type: 'maquiagem' } }, { tenant: { extra: 1 } }, { tenant: { createdAt: Timestamp.fromMillis(0) } },
+        { change: { reviewedBy: 'ana' } }, { change: { reviewedAt: Timestamp.fromMillis(0) } }, { change: { nome: 'Outra' } },
+      ]
+      for (const change of changes) await assertFails(approve('suporte', 'nova', change))
+    })
+
+    it('recusa pode virar aprovação, mas aprovação não se repete nem se desfaz', async () => {
+      await send('nova')
+      await assertSucceeds(refuse('suporte', 'nova'))
+      await assertFails(refuse('suporte', 'nova'))
+      await assertSucceeds(approve('suporte', 'nova'))
+      await assertFails(approve('suporte', 'nova'))
+      await assertFails(refuse('suporte', 'nova'))
+      await assertFails(deleteDoc(doc(as('suporte'), 'signupRequests/nova')))
     })
   })
 })
