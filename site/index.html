@@ -49,6 +49,7 @@ nav a:not(.b):not(.logo):hover{text-decoration:underline}
 .say{align-self:center;padding-block:32px 72px}
 .say p{font-size:clamp(18px,1.7vw,21px);margin:24px 0 32px;max-width:32em}
 .say small{display:block;font-size:16px;margin-top:18px}
+.say small a{display:inline-block;padding-block:10px}
 
 /* Caderno e celular */
 .pic{position:relative;min-height:600px}
@@ -85,6 +86,18 @@ nav a:not(.b):not(.logo):hover{text-decoration:underline}
 .lap img{border-radius:10px}
 .also{columns:4;gap:32px;list-style:none;margin:64px 0 0;padding:30px 0 0;border-top:1px solid rgb(255 255 255/.28);font-weight:500}
 .also li{break-inside:avoid;padding:7px 0}
+
+/* Preço */
+.price{background:var(--soft);padding-block:clamp(64px,8vw,108px)}
+.price .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:44px;border-block:2px solid var(--ink)}
+.price .g>div{padding:30px 0}
+.price .g>div+div{border-left:2px solid var(--ink);padding-left:clamp(28px,5vw,64px)}
+.price h3{font:700 18px/1.3 Figtree,system-ui,sans-serif;letter-spacing:0}
+.price .v{font:600 clamp(46px,6vw,80px)/1.05 Fraunces,Georgia,serif;letter-spacing:-.03em;margin:6px 0 10px;white-space:nowrap}
+.price .g p:last-child{color:#4b3540}
+.price .end-line{margin:28px 0 0;max-width:44em}
+.price .b{margin-top:32px;background:var(--mag);color:#fff}
+.price .b:hover{background:var(--wine)}
 
 /* Começar */
 .go{padding-block:clamp(64px,8vw,108px)}
@@ -125,6 +138,7 @@ footer .who{order:2;width:100%;text-align:left;font-size:15px}
   .use article{align-items:stretch}.use article:not(:last-child) .phone{border-radius:44px 44px 0 0;box-shadow:none}
   .use article:not(:last-child){border-bottom:2px solid var(--ink)}
   .desk .g,.go .g{grid-template-columns:minmax(0,1fr);gap:44px}
+  .price .g{grid-template-columns:minmax(0,1fr)}.price .g>div+div{border-left:0;border-top:2px solid var(--ink);padding-left:0}
   footer .f{order:1;width:100%}.lap{width:150%}.also{columns:2;margin-top:52px}
   footer{justify-content:center}footer .logo{margin-right:0;width:100%;justify-content:center}footer .who{text-align:center}
 }
@@ -137,6 +151,7 @@ footer .who{order:2;width:100%;text-align:left;font-size:15px}
   <nav class="w" aria-label="Principal">
     <a class="logo" href="#"><i aria-hidden="true">{{LETRA}}</i>{{NOME}}</a>
     <a class="x" href="#funcoes">Funções</a>
+    <a class="x" href="#preco">Preço</a>
     <a class="x" href="#comecar">Como começar</a>
     <a class="x" href="#duvidas">Dúvidas</a>
     <a class="b s" href="{{APP}}">Entrar</a>
@@ -145,8 +160,10 @@ footer .who{order:2;width:100%;text-align:left;font-size:15px}
     <div class="say">
       <h1>Agenda, clientes e caixa em um só lugar</h1>
       <p>Para quem trabalha com maquiagem e estética. Você marca o horário, lembra a pessoa pelo WhatsApp e vê quanto sobrou no fim do mês.</p>
-      <a class="b" href="{{DIRECT}}">Chamar no direct</a>
-      <small>No Android, no iPhone e no computador.</small>
+      <!--aberto--><a class="b" href="{{APP}}/cadastro">Testar grátis por {{DIAS_TESTE}} dias</a>
+      <small>No Android, no iPhone e no computador. <a href="{{DIRECT}}">Tirar uma dúvida no direct</a></small><!--/aberto-->
+      <!--fechado--><a class="b" href="{{DIRECT}}">Chamar no direct</a>
+      <small>No Android, no iPhone e no computador.</small><!--/fechado-->
     </div>
     <div class="pic">
       <div class="sheet hand" aria-hidden="true"><b>Terça, 12</b><b>10:30 Bruna - pele</b><b>13h Rafael</b><b><s>15h Júlia</s></b><b>15h Helena ou 17h?</b><b>Camila: sábado?</b><b>quem já pagou??</b></div>
@@ -187,8 +204,20 @@ footer .who{order:2;width:100%;text-align:left;font-size:15px}
       <div class="lap"><img src="telas/computador.webp" width="1680" height="1050" loading="lazy" alt="Agenda da semana aberta no computador"></div>
     </div>
     <ul class="also" aria-label="Outras funções">
-      <li>Sinal já pago no agendamento</li><li>Fechar o dia</li><li>Aniversariantes do mês</li><li>Mensagens que você edita</li><li>Compras de material</li><li>Planilha para a contabilidade</li><li>Modo escuro</li><li>Backup em arquivo</li>
+      <li>Página com os seus serviços</li><li>Sinal já pago no agendamento</li><li>Fechar o dia</li><li>Aniversariantes do mês</li><li>Mensagens que você edita</li><li>Compras de material</li><li>Planilha para a contabilidade</li><li>Modo escuro</li><li>Backup em arquivo</li>
     </ul>
+  </div>
+</section>
+
+<section class="price" id="preco">
+  <div class="w">
+    <h2>{{DIAS_TESTE}} dias grátis. Depois, você escolhe o plano</h2>
+    <div class="g">
+      <div><h3>Mensal</h3><p class="v">{{MENSAL}}</p><p>por mês. Cancele quando quiser, no próprio app.</p></div>
+      <div><h3>Anual</h3><p class="v">{{ANUAL}}</p><p>por ano, em uma cobrança só. Dá {{ANUAL_POR_MES}} por mês.</p></div>
+    </div>
+    <p class="end-line">Os dois planos têm todas as funções. Você paga com Pix ou cartão de crédito, e o teste não pede cartão. Se desistir em até 7 dias depois do primeiro pagamento, devolvemos tudo: veja os <a href="/termos">termos de uso</a>.</p>
+    <!--aberto--><a class="b" href="{{APP}}/cadastro">Começar o teste grátis</a><!--/aberto-->
   </div>
 </section>
 
@@ -197,8 +226,10 @@ footer .who{order:2;width:100%;text-align:left;font-size:15px}
     <div>
       <h2>Como começar</h2>
       <ol>
-        <li><div><b>Chame no direct</b>Conte com o que você trabalha e onde fica sua agenda hoje.</div></li>
-        <li><div><b>Receba o seu acesso</b>Você entra com o seu e-mail, e quem cria a senha é você.</div></li>
+        <!--aberto--><li><div><b>Crie a sua conta</b>Informe os seus dados e confirme o e-mail pelo link que você recebe.</div></li>
+        <li><div><b>Espere a aprovação</b>Conferimos cada cadastro. Quando o seu for aprovado, o espaço abre, e os {{DIAS_TESTE}} dias começam a contar.</div></li><!--/aberto-->
+        <!--fechado--><li><div><b>Chame no direct</b>Conte com o que você trabalha e onde fica sua agenda hoje.</div></li>
+        <li><div><b>Receba o seu acesso</b>Você entra com o seu e-mail, e quem cria a senha é você.</div></li><!--/fechado-->
         <li><div><b>Marque o primeiro horário</b>Cadastre seus serviços com o preço e comece pela agenda da semana.</div></li>
       </ol>
     </div>
@@ -217,9 +248,9 @@ footer .who{order:2;width:100%;text-align:left;font-size:15px}
     <div class="q">
       <details open><summary>Preciso baixar?</summary><p>Não. Ele abre no navegador do Android, do iPhone ou do computador, e pode ficar na tela inicial, como um app.</p></details>
       <details><summary>Ele envia as mensagens sozinho?</summary><p>Não. O texto abre pronto no WhatsApp, com o nome, o serviço e o horário, e você toca em enviar. No Instagram e no Facebook, o texto é copiado para você colar na conversa.</p></details>
-      <details><summary>A pessoa consegue marcar o próprio horário?</summary><p>Não. Quem marca é você, depois de combinar com a pessoa.</p></details>
+      <details><summary>A pessoa consegue marcar o próprio horário?</summary><p>Não. Quem marca é você, depois de combinar com a pessoa. Mas você pode publicar uma página com os seus serviços, e o pedido de horário chega pronto no seu WhatsApp.</p></details>
       <details><summary>Serve para cabelo, unhas ou outra área?</summary><p>Hoje, o {{NOME}} é feito para maquiagem e estética. Se você trabalha com outra área, chame no direct e conte como é a sua rotina.</p></details>
-      <details><summary>Quanto custa?</summary><p>Chame no direct para saber o valor e ver se o {{NOME}} serve para a sua rotina.</p></details>
+      <details><summary>Quanto custa?</summary><p>{{MENSAL}} por mês ou {{ANUAL}} por ano, depois de {{DIAS_TESTE}} dias grátis. Se tiver dúvida se o {{NOME}} serve para a sua rotina, chame no direct.</p></details>
     </div>
   </div>
 </section>
@@ -228,7 +259,7 @@ footer .who{order:2;width:100%;text-align:left;font-size:15px}
 <div class="end">
   <div class="w">
     <h2>Onde fica a sua agenda hoje?</h2>
-    <a class="b" href="{{DIRECT}}">Contar no direct</a>
+    <!--aberto--><a class="b" href="{{APP}}/cadastro">Testar grátis por {{DIAS_TESTE}} dias</a><!--/aberto--><!--fechado--><a class="b" href="{{DIRECT}}">Contar no direct</a><!--/fechado-->
     <footer>
       <a class="logo" href="#"><i aria-hidden="true">{{LETRA}}</i>{{NOME}}</a>
       <span class="f">Telas com dados fictícios</span>
