@@ -19,12 +19,22 @@ export const TRIAL_DAYS = 14
 
 const DAY = 86_400_000
 
-export const READ_ONLY_MESSAGE = 'A assinatura venceu, e o acesso está só para consulta.'
+export const READ_ONLY_MESSAGE = 'O acesso venceu, e está só para consulta.'
+
+/** O que users/{uid} guarda sobre a assinatura. */
+export interface Subscription {
+  /** Vencimento, ou null se o acesso não vence */
+  paidUntil: Date | null
+  /** Preço mensal combinado com o suporte, ou null para o preço normal */
+  monthlyPrice: number | null
+  /** O cartão está salvo no Asaas, e a próxima cobrança sai sozinha */
+  autoRenew: boolean
+}
 
 /** Em dia, perto de vencer, vencido (ainda grava) ou só para consulta. */
 export type AccessState = 'active' | 'ending' | 'late' | 'readOnly'
 
-/** "Pago até 10/01" vale até o último instante do dia 10. */
+/** "Acesso até 10/01" vale até o último instante do dia 10. */
 export function endOfPaidDay(day: Date): Date {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 59, 999)
 }
@@ -49,27 +59,27 @@ export interface AccessNotice {
   text: string
 }
 
-/** Aviso para quem usa o espaço, ou null se está tudo em dia. */
-export function accessNotice(paidUntil: Date | null, now: Date): AccessNotice | null {
+/** Aviso para quem usa o espaço, ou null se está tudo em dia ou se o cartão vai renovar. Serve também para o teste grátis. */
+export function accessNotice({ paidUntil, autoRenew }: Pick<Subscription, 'paidUntil' | 'autoRenew'>, now: Date): AccessNotice | null {
   const state = accessState(paidUntil, now)
-  if (!paidUntil || state === 'active') return null
+  if (!paidUntil || state === 'active' || (state === 'ending' && autoRenew)) return null
   if (state === 'ending') {
     const days = daysLeft(paidUntil, now)
     const when = days <= 0 ? 'hoje' : days === 1 ? 'amanhã' : `em ${days} dias`
-    return { state, title: `A assinatura vence ${when}`, text: `O acesso está pago até ${dateText(paidUntil)}.` }
+    return { state, title: `O acesso vence ${when}`, text: `Para continuar gravando, pague a assinatura até ${dateText(paidUntil)}.` }
   }
   if (state === 'late') {
     const lastDay = new Date(paidUntil.getTime() + GRACE_DAYS * DAY)
     return {
       state,
-      title: 'A assinatura venceu',
-      text: `O vencimento foi em ${dateText(paidUntil)}. Sem o pagamento até ${dateText(lastDay)}, o acesso fica só para consulta.`,
+      title: 'O acesso venceu',
+      text: `O vencimento foi em ${dateText(paidUntil)}. Sem o pagamento até ${dateText(lastDay)}, ele fica só para consulta.`,
     }
   }
   return {
     state,
     title: 'Acesso só para consulta',
-    text: `A assinatura venceu em ${dateText(paidUntil)}. Seus dados continuam guardados: dá para ver tudo e baixar o backup, mas não para gravar.`,
+    text: `O acesso venceu em ${dateText(paidUntil)}. Seus dados continuam guardados: dá para ver tudo e baixar o backup, mas não para gravar.`,
   }
 }
 
@@ -93,6 +103,15 @@ export function planPrice(plan: PlanId, monthlyPrice: number | null): number | n
   if (monthlyPrice === null) return PLANS[plan].price
   return plan === 'mensal' ? monthlyPrice : null
 }
+
+/** CPF ou CNPJ sem pontos, ou null se faltar algo. O CNPJ pode ter letras. Os dígitos quem confere é o Asaas. */
+export function cleanDocument(raw: unknown): string | null {
+  const document = typeof raw === 'string' ? raw.replace(/[^0-9a-z]/gi, '').toUpperCase() : ''
+  return /^\d{11}$/.test(document) || /^[0-9A-Z]{12}\d{2}$/.test(document) ? document : null
+}
+
+/** "2027-01-10" → "10/01/2027" */
+export const dayText = (day: string) => day.split('-').reverse().join('/')
 
 /** Dia no Brasil, "2027-01-10", em qualquer fuso (o servidor roda em UTC). */
 export function brazilDay(date: Date): string {
@@ -136,5 +155,5 @@ export function accessLabel(paidUntil: Date | null, now: Date): string {
   if (!paidUntil) return 'Sem vencimento'
   const state = accessState(paidUntil, now)
   if (state === 'readOnly') return `Só consulta: venceu em ${dateText(paidUntil)}`
-  return `${state === 'late' ? 'Venceu em' : 'Pago até'} ${dateText(paidUntil)}`
+  return `${state === 'late' ? 'Venceu em' : 'Acesso até'} ${dateText(paidUntil)}`
 }

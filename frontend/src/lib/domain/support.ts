@@ -1,4 +1,5 @@
 /** Modo suporte: regras puras, sem acesso ao banco. */
+import { isValidMoney } from './money'
 import { normalizeText } from './text'
 import { toTenantInfo, type TenantInfo } from './tenant'
 
@@ -13,6 +14,8 @@ export interface SupportSpace extends TenantInfo {
   ownerEmail: string
   /** Vencimento da assinatura (ver subscription.ts) */
   paidUntil: Date | null
+  /** Preço mensal combinado, ou null para o preço normal */
+  monthlyPrice: number | null
 }
 
 type Row = { id: string; data: Record<string, unknown> }
@@ -34,6 +37,7 @@ export function supportSpaces(tenants: Row[], users: Row[]): SupportSpace[] {
         ownerName: text(owner?.data.nome),
         ownerEmail: text(owner?.data.email),
         paidUntil: owner?.data.pagoAte instanceof Date ? owner.data.pagoAte : null,
+        monthlyPrice: isValidMoney(owner?.data.precoMensal) && owner.data.precoMensal > 0 ? owner.data.precoMensal : null,
       }
     })
     .sort(byName)
