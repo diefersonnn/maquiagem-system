@@ -232,7 +232,8 @@ não gastam a cota de leituras do Firebase, e o que é público fica separado do
 - O que pode ser publicado está em `domain/publicPage.ts`, e o visual, em `domain/publicPageHtml.ts`.
 
 **Na Cloudflare:** projeto `blush-pagina`, diretório raiz `pagina`, sem comando de build, publicação com `npx wrangler deploy`.
-A primeira publicação cria o banco `blush-paginas`, e o servidor cria a tabela. Em Configurações › Variáveis e segredos,
+Antes, inclua a permissão **Conta › D1 › Editar** no token que a Cloudflare usa para publicar (Meu perfil › Tokens de API):
+ele não vem com ela. A primeira publicação cria o banco `blush-paginas`, e o servidor cria a tabela. Em Configurações › Variáveis e segredos,
 todas do tipo texto:
 
 | Nome | Valor |
