@@ -12,6 +12,7 @@ out/
 # Env (só o exemplo vai para o Git)
 .env*
 !.env.example
+.dev.vars*
 
 # Chaves do Firebase (Admin SDK)
 *serviceAccount*.json

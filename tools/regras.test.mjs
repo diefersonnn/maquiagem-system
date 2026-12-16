@@ -7,7 +7,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TENANT_COLLECTIONS, TENANT_NAME_MAX, TENANT_TYPES as APP_TYPES } from '../frontend/src/lib/domain/tenant.ts'
 import { SIGNUP_NAME_MAX } from '../frontend/src/lib/domain/signup.ts'
-import { accessState, GRACE_DAYS } from '../frontend/src/lib/domain/subscription.ts'
+import { accessState, GRACE_DAYS, TRIAL_DAYS, trialEnd } from '../frontend/src/lib/domain/subscription.ts'
 import { SUPPORT_HOURS } from '../frontend/src/lib/domain/support.ts'
 import { COLLECTIONS, TENANT_TYPES } from './migracao.mjs'
 
@@ -348,6 +348,7 @@ describe('firestore.rules', () => {
       for (const pagoAte of ['2027-01-10', 1, null, true]) await assertFails(updateDoc(account, { pagoAte }))
       await assertFails(updateDoc(account, { pagoAte: later, tenantId: 'esp-bia' }))
       await assertFails(updateDoc(account, { pagoAte: later, role: 'suporte' }))
+      await assertFails(updateDoc(account, { pagoAte: later, renovaSozinha: true }))
       await assertFails(updateDoc(doc(as('suporte'), 'users/suporte'), { pagoAte: later }))
       await assertFails(updateDoc(doc(as('suporte'), 'users/sem-cadastro'), { pagoAte: later }))
 
@@ -358,6 +359,59 @@ describe('firestore.rules', () => {
       await due(-30 * DAY)
       await assertSucceeds(updateDoc(account, { pagoAte: deleteField() }))
       await assertSucceeds(write())
+    })
+
+    it('só o suporte define o preço combinado', async () => {
+      await assertFails(updateDoc(doc(as('ana'), 'users/ana'), { precoMensal: 1 }))
+      const account = doc(as('suporte'), 'users/ana')
+      for (const precoMensal of [0, -1, '39,90', null]) await assertFails(updateDoc(account, { precoMensal }))
+      await assertSucceeds(updateDoc(account, { precoMensal: 39.9 }))
+      await assertSucceeds(updateDoc(account, { precoMensal: deleteField() }))
+    })
+  })
+
+  describe('servidor de cobrança', () => {
+    const DAY = 86_400_000
+    const inDays = days => Timestamp.fromMillis(Date.now() + days * DAY)
+    const account = uid => doc(as('cobranca'), `users/${uid}`)
+    beforeEach(() => env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'users/cobranca'), { role: 'cobranca' })
+      await updateDoc(doc(ctx.firestore(), 'users/ana'), { pagoAte: inDays(1) })
+    }))
+
+    it('lê o cadastro de uma conta e aumenta o vencimento', async () => {
+      await assertSucceeds(getDoc(account('ana')))
+      await assertSucceeds(updateDoc(account('ana'), { pagoAte: inDays(30), renovaSozinha: true }))
+      await assertSucceeds(updateDoc(account('ana'), { pagoAte: inDays(790), renovaSozinha: false }))
+      await assertSucceeds(updateDoc(account('ana'), { renovaSozinha: true }))
+    })
+
+    it('não diminui, não tira, não exagera e não muda mais nada', async () => {
+      for (const pagoAte of [inDays(0), inDays(810), '2027-01-10', null, deleteField()]) {
+        await assertFails(updateDoc(account('ana'), { pagoAte, renovaSozinha: false }))
+      }
+      await assertFails(updateDoc(account('ana'), { pagoAte: inDays(30), renovaSozinha: 'sim' }))
+      for (const change of [{ role: 'suporte' }, { tenantId: 'esp-bia' }, { precoMensal: 1 }, { nome: 'Outra' }]) {
+        await assertFails(updateDoc(account('ana'), { pagoAte: inDays(30), renovaSozinha: false, ...change }))
+      }
+      await assertFails(deleteDoc(account('ana')))
+      await assertFails(setDoc(account('nova'), { role: 'admin', tenantId: 'nova', pagoAte: inDays(14) }))
+    })
+
+    it('conta sem vencimento, do suporte ou dela mesma fica como está', async () => {
+      for (const uid of ['bia', 'suporte', 'cobranca']) {
+        await assertFails(updateDoc(account(uid), { pagoAte: inDays(30), renovaSozinha: false }))
+      }
+    })
+
+    it('não vê dados de nenhum espaço, nem lista contas, espaços ou cadastros', async () => {
+      const db = as('cobranca')
+      for (const name of ['users', 'tenants', 'signupRequests', 'tenants/esp-ana/supportLog']) await assertFails(getDocs(collection(db, name)))
+      await assertFails(getDoc(doc(db, 'tenants/esp-ana')))
+      for (const name of TENANT_COLLECTIONS) {
+        await assertFails(getDocs(collection(db, `tenants/esp-ana/${name}`)))
+        await assertFails(setDoc(doc(db, `tenants/esp-ana/${name}/1`), { value: 2 }))
+      }
     })
   })
 
@@ -374,7 +428,7 @@ describe('firestore.rules', () => {
       const db = as(by)
       return runTransaction(db, async tx => {
         if (tenant) tx.set(doc(db, `tenants/${uid}`), { name: 'Studio Novo', type: 'estetica', createdAt: serverTimestamp(), ...tenant })
-        if (user) tx.set(doc(db, `users/${uid}`), { role: 'admin', tenantId: uid, nome: 'Pessoa Nova', email: `${uid}@exemplo.com`, ...user })
+        if (user) tx.set(doc(db, `users/${uid}`), { role: 'admin', tenantId: uid, nome: 'Pessoa Nova', email: `${uid}@exemplo.com`, pagoAte: trialEnd(new Date()), ...user })
         if (change) tx.update(doc(db, `signupRequests/${uid}`), { status: 'aprovado', reviewedBy: by, reviewedAt: serverTimestamp(), ...change })
       })
     }
@@ -468,10 +522,21 @@ describe('firestore.rules', () => {
       await send('nova')
       const changes = [
         { user: { role: 'suporte' } }, { user: { tenantId: 'esp-ana' } }, { user: { nome: 'Outra' } }, { user: { email: 'outra@exemplo.com' } }, { user: { extra: 1 } },
+        ...[new Date(), new Date(Date.now() + (TRIAL_DAYS + 3) * 86_400_000), null, 'sempre'].map(pagoAte => ({ user: { pagoAte } })),
         { tenant: { name: 'Outro' } }, { tenant: { type: 'maquiagem' } }, { tenant: { extra: 1 } }, { tenant: { createdAt: Timestamp.fromMillis(0) } },
         { change: { reviewedBy: 'ana' } }, { change: { reviewedAt: Timestamp.fromMillis(0) } }, { change: { nome: 'Outra' } },
       ]
       for (const change of changes) await assertFails(approve('suporte', 'nova', change))
+    })
+
+    it('a aprovação precisa dar o teste grátis, e nunca um acesso sem vencimento', async () => {
+      await send('nova')
+      const db = as('suporte')
+      await assertFails(runTransaction(db, async tx => {
+        tx.set(doc(db, 'tenants/nova'), { name: 'Studio Novo', type: 'estetica', createdAt: serverTimestamp() })
+        tx.set(doc(db, 'users/nova'), { role: 'admin', tenantId: 'nova', nome: 'Pessoa Nova', email: 'nova@exemplo.com' })
+        tx.update(doc(db, 'signupRequests/nova'), { status: 'aprovado', reviewedBy: 'suporte', reviewedAt: serverTimestamp() })
+      }))
     })
 
     it('recusa pode virar aprovação, mas aprovação não se repete nem se desfaz', async () => {

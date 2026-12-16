@@ -31,7 +31,8 @@ function reviewMessage(request: SignupRequest, done: Decision | null) {
 function ReviewSheet({ request, reviewerUid, onReviewed, onClose }: {
   request: SignupRequest
   reviewerUid: string
-  onReviewed: (decision: Decision) => void
+  /** paidUntil: fim do teste grátis, só na aprovação */
+  onReviewed: (decision: Decision, paidUntil: Date | null) => void
   onClose: () => void
 }) {
   const [busy, setBusy] = useState<Decision | null>(null)
@@ -42,9 +43,10 @@ function ReviewSheet({ request, reviewerUid, onReviewed, onClose }: {
     setError('')
     setBusy(decision)
     try {
-      await (decision === 'aprovado' ? approveSignup : refuseSignup)(request, reviewerUid)
+      const paidUntil = decision === 'aprovado' ? await approveSignup(request, reviewerUid) : null
+      if (decision === 'recusado') await refuseSignup(request, reviewerUid)
       setDone(decision)
-      onReviewed(decision)
+      onReviewed(decision, paidUntil)
     } catch (err) {
       setError(reviewError(err))
     } finally {
@@ -102,7 +104,7 @@ function ReviewSheet({ request, reviewerUid, onReviewed, onClose }: {
 }
 
 /** Cadastros esperando o suporte. Os recusados só são lidos quando pedidos. */
-export default function SignupQueue({ reviewerUid, onApproved }: { reviewerUid: string; onApproved: (request: SignupRequest) => void }) {
+export default function SignupQueue({ reviewerUid, onApproved }: { reviewerUid: string; onApproved: (request: SignupRequest, paidUntil: Date | null) => void }) {
   const [queue, setQueue] = useState<'pendente' | 'recusado'>('pendente')
   const [attempt, setAttempt] = useState(0)
   const [list, setList] = useState<SignupRequest[] | null>(null)
@@ -122,9 +124,9 @@ export default function SignupQueue({ reviewerUid, onApproved }: { reviewerUid: 
 
   const refused = queue === 'recusado'
 
-  const onReviewed = useCallback((request: SignupRequest, decision: Decision) => {
+  const onReviewed = useCallback((request: SignupRequest, decision: Decision, paidUntil: Date | null) => {
     setList(rows => rows && rows.filter(r => r.id !== request.id))
-    if (decision === 'aprovado') onApproved(request)
+    if (decision === 'aprovado') onApproved(request, paidUntil)
   }, [onApproved])
 
   return (
@@ -167,7 +169,7 @@ export default function SignupQueue({ reviewerUid, onApproved }: { reviewerUid: 
           request={open}
           reviewerUid={reviewerUid}
           onClose={() => setOpen(null)}
-          onReviewed={decision => onReviewed(open, decision)}
+          onReviewed={(decision, paidUntil) => onReviewed(open, decision, paidUntil)}
         />
       )}
     </section>

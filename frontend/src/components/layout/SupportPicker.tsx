@@ -48,7 +48,7 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
       <div className="mt-8">
         <SignupQueue
           reviewerUid={uid}
-          onApproved={r => setSpaces(list => list && addSpace(list, { id: r.id, name: r.negocio, type: r.type, ownerUid: r.id, ownerName: r.nome, ownerEmail: r.email, paidUntil: null }))}
+          onApproved={(r, paidUntil) => setSpaces(list => list && addSpace(list, { id: r.id, name: r.negocio, type: r.type, ownerUid: r.id, ownerName: r.nome, ownerEmail: r.email, paidUntil }))}
         />
       </div>
       <h1 className="font-display font-semibold text-[26px] leading-tight mt-8">Escolher espaço</h1>
