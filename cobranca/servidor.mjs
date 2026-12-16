@@ -105,6 +105,7 @@ async function route(env, request) {
   if (path === 'POST /asaas') return paymentNotice(env, request)
   if (!/^(GET|POST|DELETE) \/assinatura$/.test(path)) throw new UserError(404, 'Endereço não encontrado.')
   const account = await callerAccount(env, request.headers.get('Authorization'))
+  if (account.role !== 'admin' || !account.paidUntil) throw new UserError(403, 'Esta conta não precisa de assinatura.')
   if (request.method === 'GET') return { assinatura: await currentSubscription(env, account.uid) }
   if (request.method === 'DELETE') return cancel(env, account)
   return subscribe(env, account, await request.json().catch(() => null))

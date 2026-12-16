@@ -33,8 +33,9 @@ UIDs, e-mails ou telefones de pessoas reais, nem o número do suporte.
 
 ## Código
 
-- Plano grátis do Firebase (Spark): sem Cloud Functions. A lógica fica no app e nas regras. A única exceção é o
-  servidor de cobrança (`cobranca/`, na Cloudflare). A chave do Asaas fica só nele, nunca no app nem no repositório.
+- Plano grátis do Firebase (Spark): sem Cloud Functions. A lógica fica no app e nas regras. As exceções são
+  dois servidores pequenos na Cloudflare: cobrança (`cobranca/`) e páginas públicas (`pagina/`). A chave do Asaas fica só
+  no de cobrança, nunca no app nem no repositório. Dados de clientes nunca vão para o de páginas.
 - A cota de leituras é do projeto inteiro: leia por período ou por cliente, nunca a coleção toda.
 - Todo caminho do banco sai de `frontend/src/lib/paths.ts`.
 - Contas e decisões são funções puras em `frontend/src/lib/domain`, com testes.
@@ -56,7 +57,10 @@ npm run previa && npm test
 cd cobranca          # servidor de cobrança
 npm test
 
-cd tools             # regras do Firestore, migração e cobrança, no emulador (Java 21)
+cd pagina            # servidor das páginas públicas
+npm test
+
+cd tools             # regras do Firestore, migração e servidores, no emulador (Java 21)
 npm test
 ```
 

@@ -1,0 +1,140 @@
+// O servidor das páginas com o banco imitado. O login e as regras de verdade estão em tools/pagina.test.mjs
+import assert from 'node:assert/strict'
+import { afterEach, beforeEach, test } from 'node:test'
+import { localDb } from './banco-local.mjs'
+import servidor from './servidor.mjs'
+
+const realFetch = globalThis.fetch, realError = console.error
+const DAY = 86_400_000
+/** users/{uid}, como o Firestore responde. O token de mentira é o próprio UID. */
+let users, env
+beforeEach(() => {
+  env = { FIREBASE_PROJECT_ID: 'projeto-de-teste', APP_ORIGIN: 'https://app.exemplo.com.br', DB: localDb() }
+  users = { ana: admin('ana'), bia: admin('bia') }
+  globalThis.fetch = async url => {
+    const uid = url.match(/\/documents\/users\/(\w+)$/)?.[1]
+    assert.ok(uid, `não devia chamar ${url}`)
+    return users[uid] ? Response.json({ fields: users[uid] }) : new Response('{}', { status: 404 })
+  }
+})
+afterEach(() => { globalThis.fetch = realFetch; console.error = realError })
+
+const admin = (uid, pagoAte) => ({
+  role: { stringValue: 'admin' }, tenantId: { stringValue: `esp-${uid}` }, ...(pagoAte && { pagoAte: { timestampValue: new Date(pagoAte).toISOString() } }),
+})
+const page = { slug: 'ana', name: 'Ana Exemplo', city: '', about: '', phone: '00900000000', instagram: '', services: [{ id: 's', name: 'Noiva', price: 300 }] }
+const PHOTO = `/9j/${'AAAA'.repeat(10)}`
+
+const visit = (url, init) => servidor.fetch(new Request(url.startsWith('/') ? `https://teste.workers.dev${url}` : url, init), env)
+const api = async (uid, method = 'GET', body) => {
+  const response = await visit('/api/pagina', { method, headers: { Authorization: `Bearer x.${btoa(JSON.stringify({ user_id: uid }))}.x` }, body: body && JSON.stringify(body) })
+  return { status: response.status, ...await response.json() }
+}
+
+test('publica, visita e tira do ar', async () => {
+  assert.deepEqual(await api('ana'), { status: 200, pagina: null, molde: 'https://teste.workers.dev/{}' })
+  assert.equal((await visit('/ana')).status, 404)
+  const saved = await api('ana', 'PUT', { ...page, photo: PHOTO })
+  assert.equal(saved.status, 200)
+  assert.deepEqual({ ...saved.pagina, updatedAt: 0 }, { ...page, online: true, updatedAt: 0, photo: PHOTO })
+
+  const response = await visit('/ana'), html = await response.text()
+  assert.equal(response.status, 200)
+  assert.match(html, /Ana Exemplo/)
+  assert.match(html, /<img src="https:\/\/teste\.workers\.dev\/ana\/foto\?v=\d+"/)
+  const photo = await visit('/ana/foto')
+  assert.equal(photo.headers.get('Content-Type'), 'image/jpeg')
+  assert.equal(Buffer.from(await photo.arrayBuffer()).toString('base64'), PHOTO)
+
+  assert.equal((await api('ana', 'DELETE')).pagina.online, false)
+  for (const path of ['/ana', '/ana/foto']) assert.equal((await visit(path)).status, 404)
+})
+
+test('sem foto no pedido, mantém a atual; com null, tira', async () => {
+  await api('ana', 'PUT', { ...page, photo: PHOTO })
+  assert.equal((await api('ana', 'PUT', { ...page, name: 'Outro nome' })).pagina.photo, PHOTO)
+  assert.equal((await api('ana', 'PUT', { ...page, photo: null })).pagina.photo, null)
+  assert.doesNotMatch(await (await visit('/ana')).text(), /<img/)
+})
+
+test('um endereço é de um espaço só, e fica reservado mesmo fora do ar', async () => {
+  await api('ana', 'PUT', page)
+  await api('ana', 'DELETE')
+  assert.deepEqual(await api('bia', 'PUT', page), { status: 409, erro: 'Esse endereço já está em uso. Escolha outro.' })
+  await api('bia', 'PUT', { ...page, slug: 'bia' })
+  assert.equal((await api('bia', 'PUT', page)).status, 409)
+  assert.equal((await api('bia')).pagina.slug, 'bia')
+  // Quem muda de endereço libera o antigo
+  await api('ana', 'PUT', { ...page, slug: 'ana-exemplo' })
+  assert.equal((await visit('/ana')).status, 404)
+  assert.equal((await api('bia', 'PUT', page)).status, 200)
+})
+
+test('com o domínio, cada página tem o seu endereço', async () => {
+  env.PAGES_DOMAIN = 'exemplo.com.br'
+  await api('ana', 'PUT', { ...page, photo: PHOTO })
+  const response = await visit('https://ana.exemplo.com.br/'), html = await response.text()
+  assert.equal(response.status, 200)
+  assert.match(html, /<link rel="canonical" href="https:\/\/ana\.exemplo\.com\.br\/">/)
+  assert.match(html, /src="https:\/\/ana\.exemplo\.com\.br\/foto\?v=/)
+  assert.equal(response.headers.get('X-Robots-Tag'), null)
+  assert.equal((await visit('https://ana.exemplo.com.br/foto')).status, 200)
+  assert.equal((await api('ana')).molde, 'https://{}.exemplo.com.br')
+  // O endereço do app só responde no nome do servidor
+  assert.equal((await visit('https://ana.exemplo.com.br/api/pagina')).status, 404)
+  assert.equal((await visit('https://pagina.exemplo.com.br/api/pagina')).status, 401)
+  assert.equal((await visit('https://www.exemplo.com.br/x')).headers.get('Location'), 'https://exemplo.com.br/')
+  for (const url of ['https://bia.exemplo.com.br/', 'https://suporte.exemplo.com.br/', 'https://a.ana.exemplo.com.br/', 'https://ana.exemplo.com.br/outra']) {
+    assert.equal((await visit(url)).status, 404, url)
+  }
+})
+
+test('a página não executa nada e fica fora das buscas no endereço de teste', async () => {
+  await api('ana', 'PUT', page)
+  const { headers } = await visit('/ana')
+  assert.match(headers.get('Content-Security-Policy'), /default-src 'none'/)
+  assert.doesNotMatch(headers.get('Content-Security-Policy'), /script-src/)
+  assert.equal(headers.get('X-Robots-Tag'), 'noindex')
+  assert.equal(headers.get('Access-Control-Allow-Origin'), null)
+})
+
+test('preenchimento errado explica o motivo e não grava', async () => {
+  for (const change of [{ slug: 'app' }, { slug: '../ana' }, { name: '' }, { phone: '1' }, { photo: 'x' }, { photo: '/9j/<svg>' }]) {
+    const { status, erro } = await api('ana', 'PUT', { ...page, ...change })
+    assert.equal(status, 400, JSON.stringify(change))
+    assert.ok(erro)
+  }
+  assert.equal((await visit('/api/pagina', { method: 'PUT', headers: { Authorization: `Bearer x.${btoa('{"user_id":"ana"}')}.x` }, body: 'isto não é JSON' })).status, 400)
+  assert.equal((await api('ana')).pagina, null)
+})
+
+test('acesso vencido: a página continua no ar, não muda, e dá para tirar', async () => {
+  users.ana = admin('ana', Date.now() + DAY)
+  await api('ana', 'PUT', page)
+  users.ana = admin('ana', Date.now() - 6 * DAY)
+  assert.equal((await api('ana', 'PUT', page)).status, 403)
+  assert.equal((await visit('/ana')).status, 200)
+  assert.equal((await api('ana', 'DELETE')).pagina.online, false)
+})
+
+test('sem login, sem espaço ou de outra função, não muda nada', async () => {
+  users.cobranca = { role: { stringValue: 'cobranca' } }
+  assert.equal((await visit('/api/pagina')).status, 401)
+  assert.equal((await api('ninguem', 'PUT', page)).status, 403)
+  assert.equal((await api('cobranca', 'PUT', page)).status, 403)
+  assert.equal((await api('ana', 'POST', page)).status, 405)
+  assert.equal((await visit('/ana', { method: 'POST' })).status, 405)
+})
+
+test('só o app chama pelo navegador, e um erro interno não conta o motivo', async () => {
+  const options = await visit('/api/pagina', { method: 'OPTIONS', headers: { Origin: 'https://outro.exemplo.com' } })
+  assert.deepEqual([options.status, options.headers.get('Access-Control-Allow-Origin')], [204, env.APP_ORIGIN])
+  const errors = []
+  console.error = message => errors.push(message)
+  assert.equal((await visit('/ana', {}).then(() => { env.APP_ORIGIN = ''; return visit('/api/pagina') })).status, 500)
+  env.DB = { prepare: () => { throw new Error('banco fora do ar') } }
+  const response = await visit('/ana')
+  assert.equal(response.status, 500)
+  assert.equal(await response.text(), 'A página não respondeu. Tente de novo daqui a pouco.')
+  assert.equal(errors.length, 2)
+})

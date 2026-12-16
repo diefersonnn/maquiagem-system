@@ -1,0 +1,139 @@
+/**
+ * O HTML da página pública: sem JavaScript, para abrir rápido em qualquer celular.
+ * O servidor das páginas (pasta pagina/) monta com ele o que vai ao ar, e o app, a prévia.
+ * Só tipos podem ser importados aqui.
+ */
+import type { PublicPage } from './publicPage'
+
+export interface PageContext {
+  /** Nome da plataforma, no rodapé */
+  platform: string
+  /** Página da plataforma, ou vazio para o rodapé ficar sem link */
+  platformUrl: string
+  /** Endereço completo desta página, sem barra no fim, ou vazio na prévia */
+  url: string
+  /** Endereço da foto, ou vazio */
+  photo: string
+  /** De onde vêm as fontes: vazio é o próprio endereço */
+  assets: string
+}
+
+const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+/** Tudo o que a profissional escreve passa por aqui: vira texto, nunca código. */
+export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => ENTITIES[c])
+
+const money = (value: number) =>
+  value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: Number.isInteger(value) ? 0 : 2 })
+
+const whatsapp = (phone: string, message: string) => `https://wa.me/55${phone}?text=${encodeURIComponent(message)}`
+
+const css = (assets: string) => `
+@font-face{font-family:Fraunces;src:url(${assets}/fontes/fraunces.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Figtree;src:url(${assets}/fontes/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{color-scheme:light;--mag:#be185d;--soft:#fbdfe9;--paper:#fffafb;--wine:#3a0a20;--muted:#6b5560;--line:#d9a9bb}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--paper);color:var(--wine);font:17px/1.5 Figtree,system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2{font-family:Fraunces,Georgia,serif;font-weight:600;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(36px,10.5vw,60px);line-height:1.02}
+h2{font-size:28px;line-height:1.1}
+p{margin:0}a{color:inherit}
+:focus-visible{outline:3px solid var(--mag);outline-offset:3px;border-radius:6px}
+main{flex:1;width:min(1080px,100%);margin-inline:auto;padding-bottom:56px}
+.pic{height:min(92vw,420px);padding:28px 24px 0;background:linear-gradient(var(--soft) 62%,transparent 0)}
+.pic>*{display:block;width:auto;max-width:100%;height:100%;aspect-ratio:4/5;margin-inline:auto;border-radius:999px 999px 20px 20px;object-fit:cover;object-position:50% 25%;background:#fff;box-shadow:0 0 0 7px #fff,0 0 0 8px var(--line)}
+.pic.letter{height:240px}
+.pic>span{display:grid;place-items:center;font:600 84px/1 Fraunces,Georgia,serif;color:var(--mag)}
+.who{padding:34px 24px 0}
+.city{color:var(--mag);font-weight:700;margin-bottom:8px}
+.about{margin-top:16px;font-size:18px;white-space:pre-line}
+.go{display:grid;gap:10px;margin-top:26px}
+.b{display:flex;align-items:center;justify-content:center;text-align:center;min-height:56px;padding:8px 24px;border-radius:28px;font-weight:700;text-decoration:none;box-shadow:inset 0 0 0 2px var(--mag);color:var(--mag)}
+.b:hover{background:var(--soft)}
+.b.main{background:var(--mag);color:#fff}.b.main:hover{background:#9d124b}
+.list{padding:48px 24px 0}
+.list p{color:var(--muted);margin-top:6px}
+ul{list-style:none;margin:18px 0 0;padding:0}
+.row{display:flex;align-items:baseline;gap:8px;min-height:52px;padding:12px 0;text-decoration:none;font-weight:600}
+.row i{flex:1;min-width:20px;border-bottom:2px dotted var(--line)}
+.row b{flex:none;font-weight:700;color:var(--mag);white-space:nowrap}
+a.row:hover span{text-decoration:underline}
+footer{padding:22px 24px;text-align:center;font-size:15px;color:var(--muted);border-top:1px solid var(--soft)}
+footer a{display:inline-block;padding-block:8px}
+.none{display:grid;place-content:center;gap:14px;padding:56px 24px;text-align:center}
+@media(min-width:820px){
+main.page{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:72px;padding:64px 32px}
+.pic,.pic.letter{grid-row:1/3;height:auto;padding:0 0 8px;background:none}
+.pic>*{width:calc(100% - 16px);height:auto;margin-top:8px}
+.pic>span{width:70%;font-size:150px}
+.who{padding:20px 0 0}.list{padding:52px 0 0}
+.go{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+}`
+
+const document = (head: string, body: string, context: Pick<PageContext, 'assets'>) => `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fbdfe9">
+<link rel="icon" href="${context.assets}/icon.svg" type="image/svg+xml">
+${head}
+<style>${css(context.assets)}</style>
+</head>
+<body>
+${body}
+</body>
+</html>
+`
+
+export function renderPage(page: PublicPage, context: PageContext): string {
+  const name = escapeHtml(page.name), city = escapeHtml(page.city), photo = escapeHtml(context.photo)
+  const title = `${name}${city && ` - ${city}`}`
+  const summary = escapeHtml(page.about.replace(/\s+/g, ' ')) || 'Serviços e contato para agendar.'
+  const share = context.url && `
+<link rel="canonical" href="${context.url}/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${summary}">
+<meta property="og:url" content="${context.url}/">${photo && `\n<meta property="og:image" content="${photo}">`}`
+  const link = (href: string, className: string, text: string) =>
+    `<a class="${className}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`
+
+  const services = page.services.map(s => {
+    const content = `<span>${escapeHtml(s.name)}</span>${s.price === null ? '' : `<i></i><b>${money(s.price)}</b>`}`
+    return `<li>${page.phone
+      ? link(whatsapp(page.phone, `Oi! Vi a sua página e quero agendar: ${s.name}.`), 'row', content)
+      : `<div class="row">${content}</div>`}</li>`
+  })
+  const platform = escapeHtml(context.platform)
+
+  return document(`<title>${title}</title>
+<meta name="description" content="${summary}">${share}`, `<main class="page">
+<div class="${photo ? 'pic' : 'pic letter'}">${photo ? `<img src="${photo}" alt="Foto de ${name}">` : `<span aria-hidden="true">${escapeHtml([...page.name][0].toLocaleUpperCase('pt-BR'))}</span>`}</div>
+<div class="who">
+${city && `<p class="city">${city}</p>\n`}<h1>${name}</h1>
+${page.about && `<p class="about">${escapeHtml(page.about)}</p>\n`}<div class="go">
+${[
+    page.phone && link(whatsapp(page.phone, 'Oi! Vi a sua página e quero agendar um horário.'), 'b main', 'Agendar pelo WhatsApp'),
+    page.instagram && link(`https://www.instagram.com/${page.instagram}`, page.phone ? 'b' : 'b main', page.phone ? 'Ver o Instagram' : 'Agendar pelo Instagram'),
+  ].filter(Boolean).join('\n')}
+</div>
+</div>
+${services.length === 0 ? '' : `<section class="list">
+<h2>Serviços</h2>
+${page.phone ? '<p>Toque em um serviço para pedir o horário.</p>\n' : ''}<ul>
+${services.join('\n')}
+</ul>
+</section>
+`}</main>
+<footer>Página feita com ${context.platformUrl ? `<a href="${context.platformUrl}">${platform}</a>` : platform}</footer>`, context)
+}
+
+/** Endereço sem página, ou página fora do ar. */
+export function renderMissing(assets: string): string {
+  return document('<title>Página não encontrada</title>\n<meta name="robots" content="noindex">', `<main class="none">
+<h1>Página não encontrada</h1>
+<p>Confira o endereço. A página pode ter mudado ou estar fora do ar.</p>
+</main>`, { assets })
+}
