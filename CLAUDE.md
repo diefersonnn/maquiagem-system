@@ -22,9 +22,10 @@ UIDs, e-mails ou telefones de pessoas reais, nem o número do suporte.
 
 - Uma mudança por vez, cada uma na própria branch e no próprio PR.
 - Antes de programar algo maior, apresente o plano (arquivos, modelo de dados, regras) e espere a aprovação.
-- Nunca faça merge na `main` (ela publica o site), nunca publique regras do Firestore e nunca mude a Vercel.
+- Nunca faça merge na `main` (ela publica o site), nunca publique regras do Firestore
+  e nunca mude a Vercel nem a Cloudflare.
   Quem faz isso é o responsável pelo projeto.
-- Passos manuais no Firebase, na Vercel ou no GitHub vão num bloco único e destacado, pronto para copiar e
+- Passos manuais no Firebase, na Vercel, na Cloudflare ou no GitHub vão num bloco único e destacado, pronto para copiar e
   enviar ao Claude no navegador, com as autorizações necessárias. Quando precisar de senha ou e-mail,
   o bloco manda parar e pedir para a pessoa digitar.
 - No fim, mostre o que mudou, o resultado dos testes e o que ainda depende de passo manual.
@@ -56,6 +57,7 @@ No PowerShell do Windows, rode um comando por vez: o `&&` só existe no PowerShe
 
 ## Pendências conhecidas
 
+- A hospedagem está de mudança da Vercel para a Cloudflare (veja "Publicar" no `README.md`).
 - O Preview da Vercel falha de propósito até ter variáveis próprias, do `blush-testes`.
 - Antes de abrir o cadastro: termos de uso, política de privacidade e um jeito de suspender o acesso pelo app.
 - A saudação em Hoje mostra só a primeira palavra do nome.

@@ -1,0 +1,11 @@
+{
+  // Publicação do app na Cloudflare (Workers, só arquivos estáticos: de graça e sem servidor).
+  // Quem publica é a Cloudflare, a cada merge na main. Nunca rode "wrangler deploy" do computador:
+  // o build daqui aponta para o banco de testes.
+  "name": "blush-app",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "404-page"
+  }
+}

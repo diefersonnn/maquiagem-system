@@ -6,6 +6,7 @@ node_modules/
 dist/
 .next/
 out/
+.wrangler/
 *.tsbuildinfo
 
 # Env (só o exemplo vai para o Git)
