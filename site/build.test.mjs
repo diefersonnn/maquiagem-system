@@ -43,6 +43,20 @@ test('preenche todos os campos e recusa um desconhecido', () => {
   assert.throws(() => fill('{{OUTRO}}', pageValues(ok)))
 })
 
+test('com o cadastro fechado, nada leva a ele; aberto, os botões levam', () => {
+  const closed = pages({ ...ok, SIGNUP_OPEN: false })['index.html'], open = pages({ ...ok, SIGNUP_OPEN: true })['index.html']
+  assert.doesNotMatch(closed, /cadastro"|Testar grátis|Crie a sua conta/)
+  assert.match(closed, /Chamar no direct/)
+  assert.equal(open.match(/https:\/\/app\.exemplo\.com\.br\/cadastro"/g).length, 3)
+  assert.doesNotMatch(open, /Chamar no direct|Receba o seu acesso/)
+  for (const html of [closed, open]) assert.doesNotMatch(html, /<!--/)
+})
+
+test('o preço é o mesmo do app', () => {
+  const { MENSAL, ANUAL, ANUAL_POR_MES } = pageValues(ok)
+  assert.deepEqual([MENSAL, ANUAL, ANUAL_POR_MES], ['R$&nbsp;49,90', 'R$&nbsp;478,80', 'R$&nbsp;39,90'])
+})
+
 test('os dados do responsável entram como texto, e o CNPJ ganha o nome certo', () => {
   const { RESPONSAVEL, DOCUMENTO } = pageValues({ ...ok, OWNER: { ...OWNER, RESPONSAVEL_NOME: '<b>A & B</b>', RESPONSAVEL_DOCUMENTO: '00.000.000/0001-91' } })
   assert.equal(RESPONSAVEL, '&lt;b&gt;A &amp; B&lt;/b&gt;')
