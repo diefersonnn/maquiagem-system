@@ -62,8 +62,21 @@ jobs:
           node-version-file: .nvmrc
       - run: npm test
 
+  pagina:
+    name: Servidor das páginas
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pagina
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm test
+
   regras:
-    name: Regras do Firestore, migração e cobrança (emulador)
+    name: Regras do Firestore, migração e servidores (emulador)
     runs-on: ubuntu-latest
     defaults:
       run:

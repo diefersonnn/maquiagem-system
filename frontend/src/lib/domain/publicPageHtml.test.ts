@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest'
+import { cleanPage } from './publicPage'
+import { renderMissing, renderPage, type PageContext } from './publicPageHtml'
+
+const page = cleanPage({
+  slug: 'ana', name: 'Ana Exemplo', city: 'São Paulo', about: 'Maquiagem para festas.', phone: '00900000000', instagram: 'ana.exemplo',
+  services: [{ id: 's1', name: 'Maquiagem social', price: 150 }, { id: 's2', name: 'Noiva', price: null }, { id: 's3', name: 'Curso', price: 89.9 }],
+})
+const context: PageContext = { platform: 'Blush', platformUrl: 'https://exemplo.com.br', url: 'https://ana.exemplo.com.br', photo: 'https://ana.exemplo.com.br/foto?v=1', assets: '' }
+const text = (html: string) => html.replace(/<style>[\s\S]*?<\/style>|<[^>]+>/g, '').replace(/ /g, ' ')
+
+describe('página pública', () => {
+  it('mostra os dados, e preço só onde existe', () => {
+    const html = renderPage(page, context)
+    expect(text(html)).toMatch(/São Paulo\s+Ana Exemplo\s+Maquiagem para festas\./)
+    expect(text(html)).toMatch(/Maquiagem socialR\$ 150\s+Noiva\s+CursoR\$ 89,90/)
+    expect(html).toContain('<title>Ana Exemplo - São Paulo</title>')
+    expect(html).toContain('<meta property="og:image" content="https://ana.exemplo.com.br/foto?v=1">')
+  })
+
+  it('cada serviço abre o WhatsApp com a mensagem pronta', () => {
+    const links = [...renderPage(page, context).matchAll(/href="(https:\/\/wa\.me[^"]+)"/g)].map(m => decodeURIComponent(m[1]))
+    expect(links[0]).toBe('https://wa.me/5500900000000?text=Oi! Vi a sua página e quero agendar um horário.')
+    expect(links[1]).toBe('https://wa.me/5500900000000?text=Oi! Vi a sua página e quero agendar: Maquiagem social.')
+  })
+
+  it('funciona com o mínimo: só nome e Instagram', () => {
+    const html = renderPage(cleanPage({ slug: 'ana', name: 'ana', instagram: 'ana' }), { ...context, url: '', photo: '', platformUrl: '' })
+    expect(html).not.toMatch(/wa\.me|og:|canonical|<img|Serviços<|undefined|null/)
+    expect(text(html)).toContain('Agendar pelo Instagram')
+    expect(html).toContain('<span aria-hidden="true">A</span>')
+  })
+
+  it('o que a pessoa escreve nunca vira código', () => {
+    const evil = `"><script>alert(1)</script>'&`
+    const html = renderPage(cleanPage({ ...page, name: evil, city: evil, about: evil, services: [{ id: 's', name: evil, price: 1 }] }), { ...context, photo: evil })
+    expect(html).not.toContain(evil)
+    expect(html).not.toContain('<script')
+    expect(text(html)).toContain('&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&#39;&amp;')
+  })
+
+  it('endereço sem página não aparece nas buscas', () => {
+    expect(renderMissing('')).toContain('noindex')
+  })
+})
