@@ -111,6 +111,7 @@ details p{padding:0 48px 24px 0;max-width:44em;color:#4b3540}
 .end h2{max-width:13em;margin:0 auto 32px}
 footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px;margin-top:clamp(64px,8vw,96px);padding-block:26px;border-top:1px solid rgb(255 255 255/.35);font-size:16px}
 footer a:not(.logo){padding-block:10px}
+footer .who{order:2;width:100%;text-align:left;font-size:15px}
 
 @media(max-width:860px){
   body{font-size:17px}
@@ -125,7 +126,7 @@ footer a:not(.logo){padding-block:10px}
   .use article:not(:last-child){border-bottom:2px solid var(--ink)}
   .desk .g,.go .g{grid-template-columns:minmax(0,1fr);gap:44px}
   footer .f{order:1;width:100%}.lap{width:150%}.also{columns:2;margin-top:52px}
-  footer{justify-content:center}footer .logo{margin-right:0;width:100%;justify-content:center}
+  footer{justify-content:center}footer .logo{margin-right:0;width:100%;justify-content:center}footer .who{text-align:center}
 }
 @media(min-width:861px){.use .g{align-items:stretch}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -232,7 +233,10 @@ footer a:not(.logo){padding-block:10px}
       <a class="logo" href="#"><i aria-hidden="true">{{LETRA}}</i>{{NOME}}</a>
       <span class="f">Telas com dados fictícios</span>
       <a href="{{INSTAGRAM}}">Instagram</a>
+      <a href="/termos">Termos de uso</a>
+      <a href="/privacidade">Privacidade</a>
       <a href="{{APP}}">Entrar</a>
+      <p class="f who">{{RESPONSAVEL}}, {{DOCUMENTO}}. {{ENDERECO}}. <a href="mailto:{{EMAIL}}">{{EMAIL}}</a></p>
     </footer>
   </div>
 </div>
