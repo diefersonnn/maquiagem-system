@@ -69,7 +69,7 @@ No PowerShell do Windows, rode um comando por vez: o `&&` só existe no PowerShe
 
 ## Pendências conhecidas
 
-- A hospedagem está de mudança da Vercel para a Cloudflare (veja "Publicar" no `README.md`).
-- O Preview da Vercel falha de propósito até ter variáveis próprias, do `blush-testes`.
+- O endereço antigo, na Vercel, fica no ar congelado até as profissionais mudarem para o novo (veja "Endereço antigo" no `README.md`).
+  Até lá, nenhuma mudança nas regras ou no formato dos dados pode quebrar a versão antiga.
 - Antes de abrir o cadastro: preencher as variáveis `RESPONSAVEL_*` do `blush-site` (veja "Página de apresentação" no `README.md`).
 - A saudação em Hoje mostra só a primeira palavra do nome.

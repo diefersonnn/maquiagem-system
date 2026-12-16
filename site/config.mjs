@@ -1,13 +1,13 @@
 /** O que muda sem mexer no texto da página. Nada aqui é segredo: tudo fica visível no site. */
 
 /** Usuário do Instagram, sem @. Os botões "Chamar no direct" abrem a conversa com ele. */
-export const INSTAGRAM = ''
+export const INSTAGRAM = 'blush_ofc'
 
-/** Endereço do app, para o botão "Entrar". Com o domínio, passa a ser https://app.<domínio> */
-export const APP_URL = 'https://blush-system.vercel.app'
+/** Endereço do app, para o botão "Entrar", sem barra no fim. */
+export const APP_URL = 'https://app.meubrush.com.br'
 
 /** Endereço desta página, sem barra no fim. Sem ele, a imagem não aparece ao compartilhar o link. */
-export const SITE_URL = ''
+export const SITE_URL = 'https://meubrush.com.br'
 
 /**
  * Quem oferece o app. A lei do comércio eletrônico (Decreto 7.962/2013) manda mostrar estes dados no site.
