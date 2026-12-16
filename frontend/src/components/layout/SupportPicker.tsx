@@ -11,9 +11,13 @@ import { enterTenant, loadSupportSpaces } from '@/lib/support'
 import { addSpace, filterSpaces, SUPPORT_HOURS, type SupportSpace } from '@/lib/domain/support'
 import { accessLabel } from '@/lib/domain/subscription'
 import { TENANT_TEXTS } from '@/lib/domain/tenantType'
-import PaidUntilSheet from './PaidUntilSheet'
+import { formatCurrency } from '@/lib/utils'
+import SubscriptionSheet from './SubscriptionSheet'
 
-/** Primeira tela da conta de suporte: analisar cadastros, cuidar dos vencimentos e escolher qual espaço abrir. */
+const situation = (s: SupportSpace) =>
+  `${accessLabel(s.paidUntil, new Date())}${s.monthlyPrice ? ` · ${formatCurrency(s.monthlyPrice)} por mês` : ''}`
+
+/** Primeira tela da conta de suporte: analisar cadastros, cuidar das assinaturas e escolher qual espaço abrir. */
 export default function SupportPicker({ uid, name, email }: { uid: string; name: string; email: string | null }) {
   const [spaces, setSpaces] = useState<SupportSpace[] | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -48,7 +52,7 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
       <div className="mt-8">
         <SignupQueue
           reviewerUid={uid}
-          onApproved={(r, paidUntil) => setSpaces(list => list && addSpace(list, { id: r.id, name: r.negocio, type: r.type, ownerUid: r.id, ownerName: r.nome, ownerEmail: r.email, paidUntil }))}
+          onApproved={(r, paidUntil) => setSpaces(list => list && addSpace(list, { id: r.id, name: r.negocio, type: r.type, ownerUid: r.id, ownerName: r.nome, ownerEmail: r.email, paidUntil, monthlyPrice: null }))}
         />
       </div>
       <h1 className="font-display font-semibold text-[26px] leading-tight mt-8">Escolher espaço</h1>
@@ -100,10 +104,10 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
                     type="button"
                     disabled={entering !== null}
                     onClick={() => setPaying(s)}
-                    aria-label={`Mudar o vencimento de ${s.name || 'espaço sem nome'}. ${accessLabel(s.paidUntil, new Date())}`}
+                    aria-label={`Mudar a assinatura de ${s.name || 'espaço sem nome'}. ${situation(s)}`}
                     className="flex items-center gap-2 w-full min-h-12 pl-[72px] pr-4 pb-1 text-left text-[14px] font-semibold text-brand hover:bg-ink/[.03] active:bg-ink/[.06] disabled:opacity-60"
                   >
-                    <CalendarClock size={16} className="shrink-0" aria-hidden /> {accessLabel(s.paidUntil, new Date())}
+                    <CalendarClock size={16} className="shrink-0" aria-hidden /> {situation(s)}
                   </button>
                 )}
               </div>
@@ -113,10 +117,10 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
       )}
 
       {paying && (
-        <PaidUntilSheet
+        <SubscriptionSheet
           space={paying}
           onClose={() => setPaying(null)}
-          onSaved={paidUntil => setSpaces(list => list && list.map(s => (s.id === paying.id ? { ...s, paidUntil } : s)))}
+          onSaved={change => setSpaces(list => list && list.map(s => (s.id === paying.id ? { ...s, ...change } : s)))}
         />
       )}
 

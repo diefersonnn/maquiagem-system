@@ -11,6 +11,7 @@ import { approveSignup, loadSignupRequests, refuseSignup, SIGNUP_QUEUE_SIZE } fr
 import { cn, formatDateTime } from '@/lib/utils'
 import { whatsappLink } from '@/lib/domain/messages'
 import type { SignupRequest } from '@/lib/domain/signup'
+import { TRIAL_DAYS } from '@/lib/domain/subscription'
 import { TENANT_TEXTS } from '@/lib/domain/tenantType'
 import { firstWord } from '@/lib/domain/text'
 
@@ -23,7 +24,7 @@ function reviewError(err: unknown) {
 
 function reviewMessage(request: SignupRequest, done: Decision | null) {
   const hello = `Oi, ${firstWord(request.nome)}!`
-  if (done === 'aprovado') return `${hello} Seu cadastro no ${PLATFORM_NAME} foi aprovado. É só entrar com o seu e-mail: ${window.location.origin}`
+  if (done === 'aprovado') return `${hello} Seu cadastro no ${PLATFORM_NAME} foi aprovado, e os primeiros ${TRIAL_DAYS} dias são grátis. É só entrar com o seu e-mail: ${window.location.origin}`
   if (done === 'recusado') return `${hello} Vi o seu cadastro no ${PLATFORM_NAME} e, por enquanto, não foi aprovado. Posso explicar por aqui.`
   return `${hello} Recebi o seu cadastro no ${PLATFORM_NAME}.`
 }

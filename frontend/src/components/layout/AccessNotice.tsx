@@ -1,15 +1,18 @@
 'use client'
 
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { CalendarClock, Lock } from 'lucide-react'
+import { hasBilling } from '@/lib/billing'
 import { PLATFORM_NAME } from '@/lib/brand'
 import { useNow } from '@/lib/hooks'
-import { accessNotice } from '@/lib/domain/subscription'
+import { accessNotice, type Subscription } from '@/lib/domain/subscription'
 import SupportWhatsApp from './SupportWhatsApp'
 
-/** Aviso no alto de todas as telas quando a assinatura está perto de vencer ou venceu. */
-export default function AccessNotice({ paidUntil, email }: { paidUntil: Date | null; email: string | null }) {
-  const notice = accessNotice(paidUntil, useNow())
+/** Aviso no alto de todas as telas quando o acesso está perto de vencer ou venceu. */
+export default function AccessNotice({ subscription, email }: { subscription: Subscription; email: string | null }) {
+  const paying = useSearchParams().get('tab') === 'assinatura'
+  const notice = accessNotice(subscription, useNow())
   if (!notice) return null
   const Icon = notice.state === 'readOnly' ? Lock : CalendarClock
 
@@ -20,11 +23,13 @@ export default function AccessNotice({ paidUntil, email }: { paidUntil: Date | n
         <p className="font-semibold">{notice.title}</p>
         <p className="text-[15px]">{notice.text}</p>
         <div className="flex flex-wrap gap-2 mt-2 empty:hidden">
-          <SupportWhatsApp
-            className="btn-soft"
-            label="Falar com o suporte"
-            message={`Oi! Quero renovar a minha assinatura do ${PLATFORM_NAME}.${email ? ` Minha conta: ${email}` : ''}`}
-          />
+          {hasBilling ? !paying && <Link href="/settings?tab=assinatura" className="btn-soft">Pagar assinatura</Link> : (
+            <SupportWhatsApp
+              className="btn-soft"
+              label="Falar com o suporte"
+              message={`Oi! Quero renovar a minha assinatura do ${PLATFORM_NAME}.${email ? ` Minha conta: ${email}` : ''}`}
+            />
+          )}
           {notice.state === 'readOnly' && <Link href="/settings?tab=backup" className="btn-soft">Baixar backup</Link>}
         </div>
       </div>
