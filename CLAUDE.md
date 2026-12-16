@@ -39,7 +39,7 @@ UIDs, e-mails ou telefones de pessoas reais, nem o número do suporte.
 - Contas e decisões são funções puras em `frontend/src/lib/domain`, com testes.
 - Código simples, sem dependência nova sem necessidade. O app é usado no celular: confira em 360 px de largura.
 - Textos em português, neutros quanto ao gênero de quem usa e das clientes. Use hífen (-), nunca travessão.
-- O nome da plataforma fica só em `frontend/src/lib/brand.ts`.
+- O nome da plataforma fica só em `frontend/src/lib/brand.ts`. A página de apresentação (`site/`) também lê de lá.
 
 ## Comandos
 
@@ -48,6 +48,9 @@ node preparar.mjs    # prepara um computador novo e confere um já preparado
 
 cd frontend          # antes de cada PR, rode os quatro
 npm run typecheck && npm run lint && npm test && npm run build
+
+cd site              # página de apresentação
+npm run previa && npm test
 
 cd tools             # regras do Firestore e migração, no emulador (Java 21)
 npm test

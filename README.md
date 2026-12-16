@@ -241,6 +241,28 @@ O banco e as contas continuam no Firebase: nenhum dado é movido.
 4. Cada profissional entra no endereço novo, refaz o ícone na tela inicial e apaga o antigo.
 5. Só depois, desligue a Vercel. Para voltar atrás antes disso, basta usar o endereço antigo: o banco é o mesmo.
 
+### Página de apresentação
+
+A pasta `site/` tem a página que apresenta o app. É separada dele: um HTML só, sem biblioteca e sem Firebase.
+
+| Endereço | Projeto na Cloudflare | Pasta |
+|---|---|---|
+| `<domínio>` | `blush-site` | `site` |
+| `app.<domínio>` | `blush-app` | `frontend` |
+
+- `site/config.mjs`: usuário do Instagram, endereço do app e endereço da página. O build para se faltar algum.
+- `site/index.html`: textos e visual. O nome da plataforma vem do `brand.ts`.
+- `site/public/telas`: telas do app com dados fictícios. Nunca use telas do site no ar.
+- `site/public/compartilhar.png`: a imagem que aparece quando alguém envia o link. Refaça se mudar o topo da página.
+
+```bash
+cd site
+npm run previa   # gera site/out mesmo com o config.mjs incompleto, para ver no computador
+npm test
+```
+
+Na Cloudflare, a configuração é a mesma do app, com o diretório raiz `site` e só a variável `NODE_VERSION` = `26`.
+
 Nunca publique do computador com `wrangler deploy`: o build daqui aponta para o banco de testes.
 
 Outra alternativa sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
