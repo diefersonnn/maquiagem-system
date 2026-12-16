@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITULO}} - {{NOME}}</title>
+<meta name="theme-color" content="#be185d">
+<link rel="canonical" href="{{SITE}}/{{PAGINA}}">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+@font-face{font-family:Fraunces;src:url(/fontes/fraunces.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Figtree;src:url(/fontes/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{color-scheme:light;--mag:#be185d;--soft:#fbdfe9;--cream:#fffdf6;--ink:#21141a;--muted:#6b5560;--gold:#ffd166}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--cream);color:var(--ink);font:18px/1.6 Figtree,system-ui,sans-serif;overflow-wrap:break-word;counter-reset:n}
+h1,h2{font-family:Fraunces,Georgia,serif;font-weight:600;letter-spacing:-.02em;line-height:1.12;text-wrap:balance;margin:0}
+h1{font-size:clamp(36px,7vw,60px)}
+h2{font-size:26px}
+p,ul{margin:14px 0 0}ul{padding-left:22px}li{margin-top:8px}li::marker{color:var(--mag)}
+a{color:var(--mag)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:8px}
+.w{width:min(720px,100% - 40px);margin-inline:auto}
+.top,footer{background:var(--mag);color:#fff}
+.top a,footer a{color:inherit}
+.top .w{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-block:18px}
+.top a:not(.logo){display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+.logo{display:flex;align-items:center;gap:12px;text-decoration:none;font:600 28px/1 Fraunces,Georgia,serif;letter-spacing:-.02em}
+.logo i{width:40px;height:40px;border-radius:30%;background:#fff;color:var(--mag);display:grid;place-items:center;font-style:normal;font-size:24px}
+main{padding-block:clamp(40px,7vw,72px)}
+.date{color:var(--muted);font-size:16px}
+.box{background:var(--soft);border-radius:24px;padding:clamp(22px,4vw,32px);margin-top:32px}
+.box h2{font-size:22px}
+section{margin-top:44px}
+section h2::before{counter-increment:n;content:counter(n) ". ";color:var(--mag)}
+footer{font-size:16px}
+footer .w{padding-block:28px}
+footer nav{display:flex;flex-wrap:wrap;gap:0 28px}
+footer nav a{display:inline-flex;align-items:center;min-height:44px}
+footer p{margin-top:10px}
+@media print{.top,footer nav{display:none}footer{background:none;color:inherit}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="w">
+    <a class="logo" href="/"><i aria-hidden="true">{{LETRA}}</i>{{NOME}}</a>
+    <a href="{{APP}}">Entrar</a>
+  </div>
+</header>
+<main class="w">
+  <h1>{{TITULO}}</h1>
+  <p class="date">Versão de {{VERSAO}}</p>
+{{TEXTO}}
+</main>
+<footer>
+  <div class="w">
+    <nav aria-label="Rodapé">
+      <a href="/">Início</a>
+      <a href="/termos">Termos de uso</a>
+      <a href="/privacidade">Privacidade</a>
+    </nav>
+    <p>{{RESPONSAVEL}}, {{DOCUMENTO}}<br>{{ENDERECO}}<br><a href="mailto:{{EMAIL}}">{{EMAIL}}</a></p>
+  </div>
+</footer>
+</body>
+</html>
