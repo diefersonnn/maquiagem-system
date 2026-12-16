@@ -1,0 +1,8 @@
+{
+  // Publicação da página de apresentação na Cloudflare, separada do app (veja frontend/wrangler.jsonc).
+  "name": "blush-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./out"
+  }
+}
