@@ -16,10 +16,12 @@ import { toTenantInfo, type TenantInfo } from './domain/tenant'
 import { TENANT_TEXTS, type TenantTexts } from './domain/tenantType'
 import { compareClients, fullName } from './domain/clients'
 import type { SyncAppointment } from './domain/finance'
+import type { Subscription } from './domain/subscription'
 
 export interface RefData {
   /** Quem está usando é o suporte, e não a profissional */
   support: boolean
+  subscription: Subscription
   /** Nome vazio enquanto carrega */
   tenant: TenantInfo
   /** Textos e sugestões do tipo do espaço */
@@ -43,7 +45,7 @@ const RefDataContext = createContext<RefData | null>(null)
 
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
 
-export function RefDataProvider({ support, children }: { support: boolean; children: React.ReactNode }) {
+export function RefDataProvider({ support, subscription, children }: { support: boolean; subscription: Subscription; children: React.ReactNode }) {
   const tenantInfo = useTenantInfo()
   const clients = useLiveQuery('ref:clients', queries.clients, toClient)
   const services = useLiveQuery('ref:services', queries.services, toService)
@@ -59,6 +61,7 @@ export function RefDataProvider({ support, children }: { support: boolean; child
     const texts = TENANT_TEXTS[tenant.type]
     return {
       support,
+      subscription,
       tenant,
       texts,
       clients: clientList,
@@ -75,7 +78,7 @@ export function RefDataProvider({ support, children }: { support: boolean; child
       error: tenantInfo.error ?? clients.error ?? services.error ?? pms.error ?? settings.error,
       methodName: (id: string | null) => (id ? pmById.get(id)?.name ?? 'Forma removida' : 'Sem forma definida'),
     }
-  }, [support, tenantInfo.data, tenantInfo.error, clients.data, clients.error, services.data, services.error, pms.data, pms.error, settings.data, settings.error])
+  }, [support, subscription, tenantInfo.data, tenantInfo.error, clients.data, clients.error, services.data, services.error, pms.data, pms.error, settings.data, settings.error])
 
   return <RefDataContext.Provider value={value}>{children}</RefDataContext.Provider>
 }

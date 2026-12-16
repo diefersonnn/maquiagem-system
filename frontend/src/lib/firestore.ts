@@ -27,7 +27,7 @@ import { isAppointmentStatus, isOpen } from './domain/status'
 import { planAppointmentFinancials, type FinancialOp, type LinkedFinancial, type SyncAppointment } from './domain/finance'
 import { DEFAULT_INTERVAL_MINUTES, SETTING_KEYS } from './domain/messages'
 import { findConflict } from './domain/slots'
-import { accessState, READ_ONLY_MESSAGE } from './domain/subscription'
+import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
 
@@ -54,6 +54,11 @@ const optional = (v: unknown): string | undefined => (typeof v === 'string' && v
 const idOrNull = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 /** NaN (gravado por versões antigas com o valor vazio) vira 0. */
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+
+/** Parte de users/{uid} que fala da assinatura. */
+export function toSubscription(d: DocumentData): Subscription {
+  return { paidUntil: toDate(d.pagoAte), monthlyPrice: num(d.precoMensal) || null, autoRenew: d.renovaSozinha === true }
+}
 
 export function toClient(snap: Snap): Client | null {
   const d = dataOf(snap)
