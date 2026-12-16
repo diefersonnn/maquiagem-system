@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildProblems, devWarnings, LEGACY_PROJECT, PRODUCTION_PROJECT, REQUIRED_VARS } from '../../env-check.mjs'
+import { buildProblems, deployTarget, devWarnings, LEGACY_PROJECT, PRODUCTION_PROJECT, REQUIRED_VARS } from '../../env-check.mjs'
 
 const envFor = (project: string, extra: Record<string, string> = {}): Record<string, string | undefined> => ({
   ...Object.fromEntries(REQUIRED_VARS.map(name => [name, 'valor'])),
@@ -7,22 +7,47 @@ const envFor = (project: string, extra: Record<string, string> = {}): Record<str
   ...extra,
 })
 
-describe('buildProblems', () => {
+// O que cada hospedagem informa no build
+const HOSTS = {
+  Vercel: { production: { VERCEL_ENV: 'production' }, preview: { VERCEL_ENV: 'preview' } },
+  Cloudflare: {
+    production: { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main' },
+    preview: { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'uma-branch' },
+  },
+}
+
+describe('deployTarget', () => {
+  it('na Cloudflare, só a main é Production', () => {
+    expect(deployTarget(HOSTS.Cloudflare.production)?.target).toBe('production')
+    expect(deployTarget(HOSTS.Cloudflare.preview)?.target).toBe('preview')
+    expect(deployTarget({ WORKERS_CI: '1' })?.target).toBe('preview') // sem o nome da branch, o lado seguro
+  })
+
+  it('fora da hospedagem (CI e computador), não há destino', () => {
+    expect(deployTarget({})).toBeNull()
+    expect(buildProblems(envFor('ci-placeholder'))).toEqual([])
+  })
+})
+
+describe.each(Object.entries(HOSTS))('buildProblems na %s', (host, { production, preview }) => {
   it('aceita cada ambiente no seu projeto', () => {
-    expect(buildProblems(envFor(PRODUCTION_PROJECT, { VERCEL_ENV: 'production' }))).toEqual([])
-    expect(buildProblems(envFor('projeto-de-testes', { VERCEL_ENV: 'preview' }))).toEqual([])
-    expect(buildProblems(envFor('ci-placeholder'))).toEqual([]) // fora da Vercel (CI e computador)
+    expect(buildProblems(envFor(PRODUCTION_PROJECT, production))).toEqual([])
+    expect(buildProblems(envFor('projeto-de-testes', preview))).toEqual([])
   })
 
   it('barra o Preview nos bancos com dados reais e a Production em outro banco', () => {
     for (const project of [PRODUCTION_PROJECT, LEGACY_PROJECT]) {
-      expect(buildProblems(envFor(project, { VERCEL_ENV: 'preview' }))[0]).toContain('banco real')
+      const [problem] = buildProblems(envFor(project, preview))
+      expect(problem).toContain('banco real')
+      expect(problem).toContain(host)
     }
     for (const project of ['projeto-de-testes', LEGACY_PROJECT]) {
-      expect(buildProblems(envFor(project, { VERCEL_ENV: 'production' }))[0]).toContain(project)
+      expect(buildProblems(envFor(project, production))[0]).toContain(project)
     }
   })
+})
 
+describe('buildProblems', () => {
   it('barra variável ausente, vazia ou ainda com o texto do exemplo', () => {
     for (const value of [undefined, ' ', 'COLE_AQUI']) {
       const env = { ...envFor(PRODUCTION_PROJECT), NEXT_PUBLIC_FIREBASE_API_KEY: value }

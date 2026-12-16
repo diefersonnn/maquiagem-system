@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronRight, DoorClosed, Search } from 'lucide-react'
+import { CalendarClock, ChevronRight, DoorClosed, Search } from 'lucide-react'
 import SignupQueue from '@/components/signup/SignupQueue'
 import BrandMark from '@/components/ui/BrandMark'
 import { Avatar, EmptyState, ErrorState, Loading } from '@/components/ui/bits'
@@ -9,15 +9,22 @@ import { logout } from '@/lib/auth'
 import { errorMessage } from '@/lib/firestore'
 import { enterTenant, loadSupportSpaces } from '@/lib/support'
 import { addSpace, filterSpaces, SUPPORT_HOURS, type SupportSpace } from '@/lib/domain/support'
+import { accessLabel } from '@/lib/domain/subscription'
 import { TENANT_TEXTS } from '@/lib/domain/tenantType'
+import { formatCurrency } from '@/lib/utils'
+import SubscriptionSheet from './SubscriptionSheet'
 
-/** Primeira tela da conta de suporte: analisar cadastros e escolher qual espaço abrir. */
+const situation = (s: SupportSpace) =>
+  `${accessLabel(s.paidUntil, new Date())}${s.monthlyPrice ? ` · ${formatCurrency(s.monthlyPrice)} por mês` : ''}`
+
+/** Primeira tela da conta de suporte: analisar cadastros, cuidar das assinaturas e escolher qual espaço abrir. */
 export default function SupportPicker({ uid, name, email }: { uid: string; name: string; email: string | null }) {
   const [spaces, setSpaces] = useState<SupportSpace[] | null>(null)
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [entering, setEntering] = useState<string | null>(null)
   const [enterError, setEnterError] = useState('')
+  const [paying, setPaying] = useState<SupportSpace | null>(null)
   const [leaving, setLeaving] = useState(false)
 
   const load = useCallback(() => {
@@ -45,7 +52,7 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
       <div className="mt-8">
         <SignupQueue
           reviewerUid={uid}
-          onApproved={r => setSpaces(list => list && addSpace(list, { id: r.id, name: r.negocio, type: r.type, ownerName: r.nome, ownerEmail: r.email }))}
+          onApproved={(r, paidUntil) => setSpaces(list => list && addSpace(list, { id: r.id, name: r.negocio, type: r.type, ownerUid: r.id, ownerName: r.nome, ownerEmail: r.email, paidUntil, monthlyPrice: null }))}
         />
       </div>
       <h1 className="font-display font-semibold text-[26px] leading-tight mt-8">Escolher espaço</h1>
@@ -75,26 +82,46 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
             {found.length === 0 ? (
               <EmptyState icon={DoorClosed} title="Nenhum espaço encontrado" text={search ? 'Confira o nome ou o e-mail.' : undefined} />
             ) : found.map(s => (
-              <button
-                key={s.id}
-                type="button"
-                disabled={entering !== null}
-                onClick={() => enter(s.id)}
-                className="flex items-center gap-3 w-full min-h-[72px] px-4 py-2.5 text-left hover:bg-ink/[.03] active:bg-ink/[.06] disabled:opacity-60"
-              >
-                <Avatar name={s.name} />
-                <span className="flex-1 min-w-0">
-                  <span className="block font-semibold truncate">{s.name || 'Espaço sem nome'}</span>
-                  <span className="block text-[14px] text-muted truncate">
-                    {entering === s.id ? 'Registrando a entrada…' : [TENANT_TEXTS[s.type].label, s.ownerName].filter(Boolean).join(' · ')}
+              <div key={s.id}>
+                <button
+                  type="button"
+                  disabled={entering !== null}
+                  onClick={() => enter(s.id)}
+                  className="flex items-center gap-3 w-full min-h-[72px] px-4 py-2.5 text-left hover:bg-ink/[.03] active:bg-ink/[.06] disabled:opacity-60"
+                >
+                  <Avatar name={s.name} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-semibold truncate">{s.name || 'Espaço sem nome'}</span>
+                    <span className="block text-[14px] text-muted truncate">
+                      {entering === s.id ? 'Registrando a entrada…' : [TENANT_TEXTS[s.type].label, s.ownerName].filter(Boolean).join(' · ')}
+                    </span>
+                    <span className="block text-[14px] text-muted truncate">{s.ownerEmail}</span>
                   </span>
-                  <span className="block text-[14px] text-muted truncate">{s.ownerEmail}</span>
-                </span>
-                <ChevronRight size={18} className="text-muted shrink-0" aria-hidden />
-              </button>
+                  <ChevronRight size={18} className="text-muted shrink-0" aria-hidden />
+                </button>
+                {s.ownerUid && (
+                  <button
+                    type="button"
+                    disabled={entering !== null}
+                    onClick={() => setPaying(s)}
+                    aria-label={`Mudar a assinatura de ${s.name || 'espaço sem nome'}. ${situation(s)}`}
+                    className="flex items-center gap-2 w-full min-h-12 pl-[72px] pr-4 pb-1 text-left text-[14px] font-semibold text-brand hover:bg-ink/[.03] active:bg-ink/[.06] disabled:opacity-60"
+                  >
+                    <CalendarClock size={16} className="shrink-0" aria-hidden /> {situation(s)}
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         </>
+      )}
+
+      {paying && (
+        <SubscriptionSheet
+          space={paying}
+          onClose={() => setPaying(null)}
+          onSaved={change => setSpaces(list => list && list.map(s => (s.id === paying.id ? { ...s, ...change } : s)))}
+        />
       )}
 
       <button

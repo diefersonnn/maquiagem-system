@@ -1,0 +1,17 @@
+{
+  // Páginas públicas das profissionais, na Cloudflare (plano grátis). Quem publica é a Cloudflare:
+  // nunca rode "wrangler deploy" do computador.
+  "name": "blush-pagina",
+  "main": "servidor.mjs",
+  "compatibility_date": "2026-12-01",
+  // Tudo o que não é de outro projeto: as páginas, o "www" e o endereço do servidor (pagina.<domínio>)
+  "routes": [{ "pattern": "*.meubrush.com.br/*", "zone_name": "meubrush.com.br" }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // As variáveis são preenchidas no painel da Cloudflare. Sem isto, cada publicação as apagaria
+  "keep_vars": true,
+  // Só as fontes e o ícone da aba. O resto passa pelo servidor.mjs
+  "assets": { "directory": "./public" },
+  // A primeira publicação cria o banco, e as seguintes usam o mesmo. A tabela quem cria é o banco.mjs
+  "d1_databases": [{ "binding": "DB", "database_name": "blush-paginas" }]
+}

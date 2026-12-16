@@ -9,7 +9,7 @@ export const PRODUCTION_PROJECT = 'blush-producao'
 /** Banco de antes dos espaços, guardado como cópia de segurança. Também tem dados reais. */
 export const LEGACY_PROJECT = 'amaquiagem-system'
 
-const REAL_PROJECTS = [PRODUCTION_PROJECT, LEGACY_PROJECT]
+export const REAL_PROJECTS = [PRODUCTION_PROJECT, LEGACY_PROJECT]
 
 export const REQUIRED_VARS = [
   'NEXT_PUBLIC_FIREBASE_API_KEY',
@@ -21,6 +21,22 @@ export const REQUIRED_VARS = [
 ]
 
 /**
+ * Para onde vai o build, ou null fora da hospedagem (CI e computador).
+ * Na Cloudflare, só a main é Production: qualquer outra branch conta como Preview.
+ * @param {Record<string, string | undefined>} env
+ * @returns {{ host: string, target: 'production' | 'preview' } | null}
+ */
+export function deployTarget(env) {
+  if (env.VERCEL_ENV === 'production' || env.VERCEL_ENV === 'preview') {
+    return { host: 'da Vercel', target: env.VERCEL_ENV }
+  }
+  if (env.WORKERS_CI === '1') {
+    return { host: 'da Cloudflare', target: env.WORKERS_CI_BRANCH === 'main' ? 'production' : 'preview' }
+  }
+  return null
+}
+
+/**
  * Problemas que impedem o build.
  * @param {Record<string, string | undefined>} env
  * @returns {string[]}
@@ -30,11 +46,12 @@ export function buildProblems(env) {
   if (missing.length > 0) return [`Faltam variáveis do Firebase: ${missing.join(', ')}`]
 
   const project = env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
-  if (env.VERCEL_ENV === 'preview' && REAL_PROJECTS.includes(project)) {
-    return [`O Preview da Vercel está apontando para o banco real (${project}). Use o projeto de testes.`]
+  const deploy = deployTarget(env)
+  if (deploy?.target === 'preview' && REAL_PROJECTS.includes(project)) {
+    return [`O Preview ${deploy.host} está apontando para o banco real (${project}). Use o projeto de testes.`]
   }
-  if (env.VERCEL_ENV === 'production' && project !== PRODUCTION_PROJECT) {
-    return [`A Production da Vercel está apontando para ${project}, e o banco do site é ${PRODUCTION_PROJECT}.`]
+  if (deploy?.target === 'production' && project !== PRODUCTION_PROJECT) {
+    return [`A Production ${deploy.host} está apontando para ${project}, e o banco do site é ${PRODUCTION_PROJECT}.`]
   }
   return []
 }
@@ -46,7 +63,7 @@ export function buildProblems(env) {
  */
 export function devWarnings(env) {
   const warnings = []
-  if (buildProblems({ ...env, VERCEL_ENV: undefined }).length > 0) {
+  if (buildProblems({ ...env, VERCEL_ENV: undefined, WORKERS_CI: undefined }).length > 0) {
     warnings.push('Configure o frontend/.env.local a partir do .env.example.')
   }
   const project = env.NEXT_PUBLIC_FIREBASE_PROJECT_ID

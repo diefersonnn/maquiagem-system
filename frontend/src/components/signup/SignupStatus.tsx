@@ -1,32 +1,22 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ClipboardList, Clock, MailCheck, MessageCircle, Search, UserRoundX } from 'lucide-react'
+import { ClipboardList, Clock, MailCheck, Search, UserRoundX } from 'lucide-react'
 import AccountGate from '@/components/layout/AccountGate'
 import NoTenant from '@/components/layout/NoTenant'
+import SupportWhatsApp from '@/components/layout/SupportWhatsApp'
 import { authErrorMessage, checkEmailVerified, sendVerification } from '@/lib/auth'
 import { PLATFORM_NAME } from '@/lib/brand'
 import { maskPhone } from '@/lib/contact'
 import { auth } from '@/lib/firebase'
 import { errorMessage } from '@/lib/firestore'
-import { whatsappLink } from '@/lib/domain/messages'
 import { cleanSignup, type SignupData, type SignupRequest } from '@/lib/domain/signup'
-import { savedSignupDraft, sendSignupRequest, SUPPORT_WHATSAPP, useSignupRequest } from '@/lib/signup'
+import { savedSignupDraft, sendSignupRequest, useSignupRequest } from '@/lib/signup'
 import SignupFields, { type SignupForm } from './SignupFields'
+import TermsCheck from './TermsCheck'
 
 const ERROR_TEXT = 'text-[15px] text-red-600 dark:text-red-400'
 const RESEND_AFTER_MS = 60_000
-
-/** Abre a conversa com o suporte. Sem o número configurado, não aparece. */
-function SupportWhatsApp({ label, message }: { label: string; message: string }) {
-  const link = whatsappLink(SUPPORT_WHATSAPP, message)
-  if (!link) return null
-  return (
-    <a href={link} target="_blank" rel="noopener noreferrer" className="btn-primary w-full">
-      <MessageCircle size={20} /> {label}
-    </a>
-  )
-}
 
 function VerifyEmail({ email, onVerified }: { email: string | null; onVerified: () => void }) {
   const [checking, setChecking] = useState(false)
@@ -96,8 +86,8 @@ function VerifyEmail({ email, onVerified }: { email: string | null; onVerified: 
 function RequestForm({ uid, email }: { uid: string; email: string | null }) {
   const [draft] = useState(() => savedSignupDraft(uid))
   const [form, setForm] = useState<SignupForm>(() => draft
-    ? { ...draft, whatsapp: maskPhone(draft.whatsapp) }
-    : { nome: auth.currentUser?.displayName ?? '', whatsapp: '', negocio: '', type: null })
+    ? { ...draft, whatsapp: maskPhone(draft.whatsapp), aceite: true }
+    : { nome: auth.currentUser?.displayName ?? '', whatsapp: '', negocio: '', type: null, aceite: false })
   const [sending, setSending] = useState(draft !== null)
   const [error, setError] = useState('')
   const started = useRef(false)
@@ -138,6 +128,7 @@ function RequestForm({ uid, email }: { uid: string; email: string | null }) {
     <AccountGate icon={ClipboardList} title="Complete seu cadastro" text="E-mail confirmado. Confira os dados e envie para análise." email={email}>
       <form className="space-y-4 pb-2" noValidate onSubmit={handleSubmit}>
         <SignupFields form={form} onChange={setForm} />
+        <TermsCheck checked={form.aceite} onChange={aceite => { setForm({ ...form, aceite }); setError('') }} />
         {error && <p role="alert" className={ERROR_TEXT}>{error}</p>}
         <button type="submit" className="btn-primary w-full">Enviar para análise</button>
       </form>

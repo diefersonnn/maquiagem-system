@@ -1,0 +1,5 @@
+# As fontes também são usadas na prévia, dentro do app
+/fontes/*
+  Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
+  X-Content-Type-Options: nosniff

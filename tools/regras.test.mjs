@@ -7,7 +7,9 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TENANT_COLLECTIONS, TENANT_NAME_MAX, TENANT_TYPES as APP_TYPES } from '../frontend/src/lib/domain/tenant.ts'
 import { SIGNUP_NAME_MAX } from '../frontend/src/lib/domain/signup.ts'
+import { accessState, GRACE_DAYS, TRIAL_DAYS, trialEnd } from '../frontend/src/lib/domain/subscription.ts'
 import { SUPPORT_HOURS } from '../frontend/src/lib/domain/support.ts'
+import { TERMS_VERSION } from '../frontend/src/lib/domain/terms.ts'
 import { COLLECTIONS, TENANT_TYPES } from './migracao.mjs'
 
 const rulesFile = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')
@@ -32,6 +34,10 @@ it('os tipos e os limites de texto são os mesmos no app, na migração e nas re
 
 it('a validade do acesso do suporte é a mesma no app e nas regras', () => {
   expect(rulesFile('firestore.rules')).toContain(`duration.value(${SUPPORT_HOURS}, 'h')`)
+})
+
+it('a tolerância da assinatura é a mesma no app e nas regras', () => {
+  expect(rulesFile('firestore.rules')).toContain(`duration.value(${GRACE_DAYS}, 'd')`)
 })
 
 describe('firestore.rules', () => {
@@ -275,10 +281,145 @@ describe('firestore.rules', () => {
     })
   })
 
+  describe('assinatura', () => {
+    const MINUTE = 60_000
+    const DAY = 86_400_000
+    /** Vencimento da ana, em milissegundos a partir de agora. */
+    const due = async ms => {
+      const paidUntil = new Date(Date.now() + ms)
+      await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), 'users/ana'), { pagoAte: Timestamp.fromDate(paidUntil) }))
+      return paidUntil
+    }
+    const writes = db => [
+      () => setDoc(doc(db, 'tenants/esp-ana/clients/novo'), { value: 1 }),
+      () => updateDoc(doc(db, 'tenants/esp-ana/clients/1'), { value: 2 }),
+      () => deleteDoc(doc(db, 'tenants/esp-ana/clients/1')),
+      () => updateDoc(doc(db, 'tenants/esp-ana'), { name: 'Outro nome' }),
+    ]
+
+    it.each([
+      ['em dia', 30 * DAY],
+      ['vencida, dentro da tolerância', MINUTE - GRACE_DAYS * DAY],
+    ])('%s: grava normalmente, inclusive muitos itens de uma vez', async (_, ms) => {
+      await due(ms)
+      const db = as('ana')
+      for (const write of writes(db)) await assertSucceeds(write())
+      const big = writeBatch(db)
+      for (let i = 0; i < 120; i++) big.set(doc(db, `tenants/esp-ana/appointments/lote-${i}`), { i })
+      await assertSucceeds(big.commit())
+    })
+
+    it('vencida há mais de 5 dias: lê tudo e não grava nada', async () => {
+      await due(-GRACE_DAYS * DAY - MINUTE)
+      const db = as('ana')
+      for (const name of TENANT_COLLECTIONS) {
+        await assertSucceeds(getDocs(collection(db, `tenants/esp-ana/${name}`)))
+        await assertFails(setDoc(doc(db, `tenants/esp-ana/${name}/novo`), { value: 1 }))
+      }
+      await assertSucceeds(getDoc(doc(db, 'tenants/esp-ana')))
+      await assertSucceeds(getDocs(collection(db, 'tenants/esp-ana/supportLog')))
+      for (const write of writes(db)) await assertFails(write())
+      await assertFails(getDocs(collection(db, 'tenants/esp-bia/clients')))
+    })
+
+    it('o app e as regras concordam nos dois lados do limite', async () => {
+      for (const ms of [MINUTE, -MINUTE]) {
+        const paidUntil = await due(ms - GRACE_DAYS * DAY)
+        const write = updateDoc(doc(as('ana'), 'tenants/esp-ana/clients/1'), { value: 2 })
+        await (accessState(paidUntil, new Date()) === 'readOnly' ? assertFails(write) : assertSucceeds(write))
+        expect(accessState(paidUntil, new Date())).toBe(ms > 0 ? 'late' : 'readOnly')
+      }
+    })
+
+    it('o vencimento de uma conta não afeta outra, e o suporte ainda grava no espaço vencido', async () => {
+      await due(-30 * DAY)
+      await assertSucceeds(updateDoc(doc(as('bia'), 'tenants/esp-bia/clients/1'), { value: 2 }))
+      await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'tenants/esp-ana/supportAccess/suporte'), { at: Timestamp.now(), logId: 'x' }))
+      await assertSucceeds(updateDoc(doc(as('suporte'), 'tenants/esp-ana/clients/1'), { value: 2 }))
+    })
+
+    it('só o suporte muda o vencimento, e só com uma data ou tirando o campo', async () => {
+      const later = Timestamp.fromMillis(Date.now() + 30 * DAY)
+      await due(-30 * DAY)
+      for (const uid of ['ana', 'bia', 'papel-errado', 'sem-cadastro']) {
+        await assertFails(updateDoc(doc(as(uid), 'users/ana'), { pagoAte: later }))
+        await assertFails(updateDoc(doc(as(uid), 'users/ana'), { pagoAte: deleteField() }))
+      }
+      const account = doc(as('suporte'), 'users/ana')
+      for (const pagoAte of ['2027-01-10', 1, null, true]) await assertFails(updateDoc(account, { pagoAte }))
+      await assertFails(updateDoc(account, { pagoAte: later, tenantId: 'esp-bia' }))
+      await assertFails(updateDoc(account, { pagoAte: later, role: 'suporte' }))
+      await assertFails(updateDoc(account, { pagoAte: later, renovaSozinha: true }))
+      await assertFails(updateDoc(doc(as('suporte'), 'users/suporte'), { pagoAte: later }))
+      await assertFails(updateDoc(doc(as('suporte'), 'users/sem-cadastro'), { pagoAte: later }))
+
+      const write = () => updateDoc(doc(as('ana'), 'tenants/esp-ana/clients/1'), { value: 2 })
+      await assertFails(write())
+      await assertSucceeds(updateDoc(account, { pagoAte: later }))
+      await assertSucceeds(write())
+      await due(-30 * DAY)
+      await assertSucceeds(updateDoc(account, { pagoAte: deleteField() }))
+      await assertSucceeds(write())
+    })
+
+    it('só o suporte define o preço combinado', async () => {
+      await assertFails(updateDoc(doc(as('ana'), 'users/ana'), { precoMensal: 1 }))
+      const account = doc(as('suporte'), 'users/ana')
+      for (const precoMensal of [0, -1, '39,90', null]) await assertFails(updateDoc(account, { precoMensal }))
+      await assertSucceeds(updateDoc(account, { precoMensal: 39.9 }))
+      await assertSucceeds(updateDoc(account, { precoMensal: deleteField() }))
+    })
+  })
+
+  describe('servidor de cobrança', () => {
+    const DAY = 86_400_000
+    const inDays = days => Timestamp.fromMillis(Date.now() + days * DAY)
+    const account = uid => doc(as('cobranca'), `users/${uid}`)
+    beforeEach(() => env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), 'users/cobranca'), { role: 'cobranca' })
+      await updateDoc(doc(ctx.firestore(), 'users/ana'), { pagoAte: inDays(1) })
+    }))
+
+    it('lê o cadastro de uma conta e aumenta o vencimento', async () => {
+      await assertSucceeds(getDoc(account('ana')))
+      await assertSucceeds(updateDoc(account('ana'), { pagoAte: inDays(30), renovaSozinha: true }))
+      await assertSucceeds(updateDoc(account('ana'), { pagoAte: inDays(790), renovaSozinha: false }))
+      await assertSucceeds(updateDoc(account('ana'), { renovaSozinha: true }))
+    })
+
+    it('não diminui, não tira, não exagera e não muda mais nada', async () => {
+      for (const pagoAte of [inDays(0), inDays(810), '2027-01-10', null, deleteField()]) {
+        await assertFails(updateDoc(account('ana'), { pagoAte, renovaSozinha: false }))
+      }
+      await assertFails(updateDoc(account('ana'), { pagoAte: inDays(30), renovaSozinha: 'sim' }))
+      for (const change of [{ role: 'suporte' }, { tenantId: 'esp-bia' }, { precoMensal: 1 }, { nome: 'Outra' }]) {
+        await assertFails(updateDoc(account('ana'), { pagoAte: inDays(30), renovaSozinha: false, ...change }))
+      }
+      await assertFails(deleteDoc(account('ana')))
+      await assertFails(setDoc(account('nova'), { role: 'admin', tenantId: 'nova', pagoAte: inDays(14) }))
+    })
+
+    it('conta sem vencimento, do suporte ou dela mesma fica como está', async () => {
+      for (const uid of ['bia', 'suporte', 'cobranca']) {
+        await assertFails(updateDoc(account(uid), { pagoAte: inDays(30), renovaSozinha: false }))
+      }
+    })
+
+    it('não vê dados de nenhum espaço, nem lista contas, espaços ou cadastros', async () => {
+      const db = as('cobranca')
+      for (const name of ['users', 'tenants', 'signupRequests', 'tenants/esp-ana/supportLog']) await assertFails(getDocs(collection(db, name)))
+      await assertFails(getDoc(doc(db, 'tenants/esp-ana')))
+      for (const name of TENANT_COLLECTIONS) {
+        await assertFails(getDocs(collection(db, `tenants/esp-ana/${name}`)))
+        await assertFails(setDoc(doc(db, `tenants/esp-ana/${name}/1`), { value: 2 }))
+      }
+    })
+  })
+
   describe('cadastro', () => {
     const person = (uid, email_verified = true) => env.authenticatedContext(uid, { email: `${uid}@exemplo.com`, email_verified }).firestore()
     const request = (uid, change = {}) => ({
-      nome: 'Pessoa Nova', email: `${uid}@exemplo.com`, whatsapp: '00900000000', negocio: 'Studio Novo', type: 'estetica',
+      nome: 'Pessoa Nova', email: `${uid}@exemplo.com`, whatsapp: '00900000000', negocio: 'Studio Novo', type: 'estetica', termos: TERMS_VERSION,
       status: 'pendente', createdAt: serverTimestamp(), ...change,
     })
     const send = (uid, change, verified) => setDoc(doc(person(uid, verified), `signupRequests/${uid}`), request(uid, change))
@@ -288,7 +429,7 @@ describe('firestore.rules', () => {
       const db = as(by)
       return runTransaction(db, async tx => {
         if (tenant) tx.set(doc(db, `tenants/${uid}`), { name: 'Studio Novo', type: 'estetica', createdAt: serverTimestamp(), ...tenant })
-        if (user) tx.set(doc(db, `users/${uid}`), { role: 'admin', tenantId: uid, nome: 'Pessoa Nova', email: `${uid}@exemplo.com`, ...user })
+        if (user) tx.set(doc(db, `users/${uid}`), { role: 'admin', tenantId: uid, nome: 'Pessoa Nova', email: `${uid}@exemplo.com`, pagoAte: trialEnd(new Date()), ...user })
         if (change) tx.update(doc(db, `signupRequests/${uid}`), { status: 'aprovado', reviewedBy: by, reviewedAt: serverTimestamp(), ...change })
       })
     }
@@ -304,6 +445,7 @@ describe('firestore.rules', () => {
         { nome: '' }, { nome: '   ' }, { nome: 1 }, { nome: 'a'.repeat(SIGNUP_NAME_MAX + 1) },
         { negocio: '' }, { negocio: 'a'.repeat(TENANT_NAME_MAX + 1) },
         { whatsapp: '' }, { whatsapp: '(00) 90000-0000' }, { whatsapp: '1'.repeat(9) }, { whatsapp: '1'.repeat(12) }, { whatsapp: 11900000000 },
+        { termos: '' }, { termos: true }, { termos: 'sim' }, { termos: `${TERMS_VERSION} ` },
         { createdAt: Timestamp.fromMillis(0) }, { role: 'suporte' }, { reviewedBy: 'nova' },
       ]
       for (const change of invalid) await assertFails(send('nova', change))
@@ -382,10 +524,21 @@ describe('firestore.rules', () => {
       await send('nova')
       const changes = [
         { user: { role: 'suporte' } }, { user: { tenantId: 'esp-ana' } }, { user: { nome: 'Outra' } }, { user: { email: 'outra@exemplo.com' } }, { user: { extra: 1 } },
+        ...[new Date(), new Date(Date.now() + (TRIAL_DAYS + 3) * 86_400_000), null, 'sempre'].map(pagoAte => ({ user: { pagoAte } })),
         { tenant: { name: 'Outro' } }, { tenant: { type: 'maquiagem' } }, { tenant: { extra: 1 } }, { tenant: { createdAt: Timestamp.fromMillis(0) } },
         { change: { reviewedBy: 'ana' } }, { change: { reviewedAt: Timestamp.fromMillis(0) } }, { change: { nome: 'Outra' } },
       ]
       for (const change of changes) await assertFails(approve('suporte', 'nova', change))
+    })
+
+    it('a aprovação precisa dar o teste grátis, e nunca um acesso sem vencimento', async () => {
+      await send('nova')
+      const db = as('suporte')
+      await assertFails(runTransaction(db, async tx => {
+        tx.set(doc(db, 'tenants/nova'), { name: 'Studio Novo', type: 'estetica', createdAt: serverTimestamp() })
+        tx.set(doc(db, 'users/nova'), { role: 'admin', tenantId: 'nova', nome: 'Pessoa Nova', email: 'nova@exemplo.com' })
+        tx.update(doc(db, 'signupRequests/nova'), { status: 'aprovado', reviewedBy: 'suporte', reviewedAt: serverTimestamp() })
+      }))
     })
 
     it('recusa pode virar aprovação, mas aprovação não se repete nem se desfaz', async () => {

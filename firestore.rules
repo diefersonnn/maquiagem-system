@@ -1,6 +1,7 @@
 // Regras do Firestore: cada profissional só acessa o próprio espaço. O suporte acessa um espaço
-// por até 8 horas depois de registrar a entrada, e a profissional vê esse registro. Quem se
-// cadastra só envia o próprio pedido, e não acessa mais nada até o suporte aprovar.
+// por até 8 horas depois de registrar a entrada, e a profissional vê esse registro. Com a
+// assinatura vencida, a conta só lê. Quem se cadastra só envia o próprio pedido, e não acessa
+// mais nada até o suporte aprovar.
 //
 // NÃO são publicadas pelo "firebase deploy" (o firebase.json não aponta para este arquivo),
 // para nada no banco mudar sem você ver. Para publicar: Firebase Console › Firestore Database ›
@@ -35,8 +36,22 @@ service cloud.firestore {
           > request.time - duration.value(8, 'h');
     }
 
-    function podeEditar(tenantId) {
+    // Assinatura em dia, contando 5 dias de tolerância. Sem pagoAte, o acesso não vence.
+    function emDia() {
+      return !('pagoAte' in perfil()) || request.time < perfil().pagoAte + duration.value(5, 'd');
+    }
+
+    // O servidor de cobrança (pasta cobranca/) entra com uma conta própria, que só muda vencimentos
+    function ehCobranca() {
+      return request.auth != null && perfil().role == 'cobranca';
+    }
+
+    function podeLer(tenantId) {
       return ehDona(tenantId) || suporteDentro(tenantId);
+    }
+
+    function podeGravar(tenantId) {
+      return (ehDona(tenantId) && emDia()) || suporteDentro(tenantId);
     }
 
     function mudaSo(campos) {
@@ -71,13 +86,16 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.auth.token.email_verified == true
         && !exists(/databases/$(database)/documents/users/$(uid))
-        && request.resource.data.keys().hasOnly(['nome', 'email', 'whatsapp', 'negocio', 'type', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['nome', 'email', 'whatsapp', 'negocio', 'type', 'termos', 'status', 'createdAt'])
         && textoValido(request.resource.data.nome, 80)
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.whatsapp is string
         && request.resource.data.whatsapp.matches('^[0-9]{10,11}$')
         && textoValido(request.resource.data.negocio, 60)
         && tipoValido()
+        // Data da versão dos termos de uso que a pessoa aceitou
+        && request.resource.data.termos is string
+        && request.resource.data.termos.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')
         && request.resource.data.status == 'pendente'
         && request.resource.data.createdAt == request.time;
 
@@ -103,7 +121,30 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow read: if ehSuporte();
       allow create: if aprovandoAgora(uid)
-        && request.resource.data == { 'role': 'admin', 'tenantId': uid, 'nome': pedido(uid).nome, 'email': pedido(uid).email };
+        && request.resource.data == { 'role': 'admin', 'tenantId': uid, 'nome': pedido(uid).nome, 'email': pedido(uid).email,
+          'pagoAte': request.resource.data.pagoAte }
+        // Teste grátis de 14 dias, com folga para a hora do aparelho
+        && request.resource.data.pagoAte > request.time
+        && request.resource.data.pagoAte < request.time + duration.value(16, 'd');
+
+      // O suporte muda o vencimento da assinatura e o preço combinado. Sem pagoAte, o acesso não vence.
+      allow update: if ehSuporte()
+        && resource.data.role == 'admin'
+        && mudaSo(['pagoAte', 'precoMensal'])
+        && (!('pagoAte' in request.resource.data) || request.resource.data.pagoAte is timestamp)
+        && (!('precoMensal' in request.resource.data) || (request.resource.data.precoMensal is number && request.resource.data.precoMensal > 0));
+
+      // A cobrança lê o cadastro de uma conta e só aumenta o vencimento, até pouco mais de dois anos
+      // (quem tem um ano pago pode assinar de novo e pagar adiantado).
+      // Conta sem vencimento (pagoAte) fica como está.
+      allow get: if ehCobranca();
+      allow update: if ehCobranca()
+        && resource.data.role == 'admin'
+        && 'pagoAte' in resource.data
+        && mudaSo(['pagoAte', 'renovaSozinha'])
+        && request.resource.data.pagoAte >= resource.data.pagoAte
+        && (request.resource.data.pagoAte == resource.data.pagoAte || request.resource.data.pagoAte < request.time + duration.value(800, 'd'))
+        && request.resource.data.get('renovaSozinha', false) is bool;
     }
 
     match /tenants/{tenantId} {
@@ -116,14 +157,14 @@ service cloud.firestore {
         && request.resource.data == { 'name': pedido(tenantId).negocio, 'type': pedido(tenantId).type, 'createdAt': request.time };
 
       // A dona muda só o nome do espaço. O suporte, dentro dele, muda também o tipo.
-      allow update: if ehDona(tenantId) && mudaSo(['name']) && textoValido(request.resource.data.name, 60);
+      allow update: if ehDona(tenantId) && emDia() && mudaSo(['name']) && textoValido(request.resource.data.name, 60);
       allow update: if suporteDentro(tenantId) && mudaSo(['name', 'type'])
         && textoValido(request.resource.data.name, 60)
         && tipoValido();
 
       // Histórico das entradas do suporte: só se cria, com a hora do servidor. Ninguém altera nem apaga.
       match /supportLog/{id} {
-        allow read: if podeEditar(tenantId);
+        allow read: if podeLer(tenantId);
         allow create: if ehSuporte()
           && request.resource.data.keys().hasOnly(['uid', 'nome', 'at'])
           && request.resource.data.uid == request.auth.uid
@@ -143,8 +184,11 @@ service cloud.firestore {
 
       // Mesma lista de frontend/src/lib/domain/tenant.ts
       match /{colecao}/{id} {
-        allow read, write: if podeEditar(tenantId)
-          && colecao in ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings'];
+        function daLista() {
+          return colecao in ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings'];
+        }
+        allow read: if daLista() && podeLer(tenantId);
+        allow write: if daLista() && podeGravar(tenantId);
       }
     }
 

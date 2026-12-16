@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
 import SignupFields, { type SignupForm } from '@/components/signup/SignupFields'
+import TermsCheck from '@/components/signup/TermsCheck'
 import BrandMark from '@/components/ui/BrandMark'
 import PasswordInput from '@/components/ui/PasswordInput'
 import { authErrorMessage } from '@/lib/auth'
@@ -14,7 +15,7 @@ import { createAccount } from '@/lib/signup'
 
 export default function SignupPage() {
   const router = useRouter()
-  const [form, setForm] = useState<SignupForm>({ nome: '', whatsapp: '', negocio: '', type: null })
+  const [form, setForm] = useState<SignupForm>({ nome: '', whatsapp: '', negocio: '', type: null, aceite: false })
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
@@ -74,9 +75,9 @@ export default function SignupPage() {
             <PasswordInput id="signup-password" value={password} onChange={setPassword} autoComplete="new-password" />
             <p className="hint">Pelo menos {PASSWORD_MIN} caracteres.</p>
           </div>
+          <TermsCheck checked={form.aceite} onChange={aceite => { setForm({ ...form, aceite }); setError('') }} />
           {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
           <button type="submit" className="btn-primary w-full" disabled={saving}>{saving ? 'Criando…' : 'Criar conta'}</button>
-          <p className="text-[13px] text-muted">Usamos estes dados só para analisar o cadastro e falar com você.</p>
         </form>
         <p className="text-center mt-4 text-[15px] text-muted">
           Já tem conta? <Link href="/login" className="inline-flex items-center min-h-12 px-1 font-semibold text-brand">Entrar</Link>
