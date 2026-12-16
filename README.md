@@ -2,7 +2,7 @@
 
 App web (feito para o navegador do celular) para profissionais autônomas de beleza: agenda, clientes e caixa.
 Cada profissional tem o próprio espaço, do tipo maquiagem ou estética.
-Roda como **site estático** na Vercel (https://maquiagem-system.vercel.app) e usa o Firestore e o Authentication
+Roda como **site estático** na Vercel (https://blush-system.vercel.app), de mudança para a Cloudflare, e usa o Firestore e o Authentication
 no **plano gratuito (Spark)** do Firebase.
 
 > Em transição: o site no ar ainda é a versão para uma profissional só, com os dados na raiz do banco.
@@ -152,13 +152,14 @@ São projetos Firebase separados, todos no plano grátis (Spark):
 | Onde | Projeto Firebase | Dados |
 |---|---|---|
 | Computador (`npm run dev`) | `blush-testes` | fictícios |
-| Vercel, Preview (branches e PRs) | `blush-testes` | fictícios |
-| Vercel, Production (`main`) | `blush-producao` | reais |
+| Hospedagem, Preview (branches e PRs) | `blush-testes` | fictícios |
+| Hospedagem, Production (`main`) | `blush-producao` | reais |
 | Nenhum: cópia de antes dos espaços | `amaquiagem-system` | reais, parados no dia da troca |
 
 **Trava de ambiente** (`frontend/env-check.mjs`, com testes): o build para se faltar alguma variável,
 se o Preview apontar para um banco com dados reais ou se a Production apontar para outro banco.
-Enquanto o Preview não tiver as variáveis do projeto de testes, o build dele falha de propósito.
+Vale na Vercel e na Cloudflare. Enquanto o Preview da Vercel não tiver as variáveis do projeto de testes,
+o build dele falha de propósito. Na Cloudflare, o Preview fica desligado.
 
 Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso precise refazer:
 
@@ -196,7 +197,7 @@ guarda: gere uma quando precisar e apague depois.
 ## Publicar
 
 A Vercel está ligada a este repositório: cada push na branch `main` gera o build de `frontend/`
-e publica em https://maquiagem-system.vercel.app (leva 1 a 2 minutos).
+e publica em https://blush-system.vercel.app (leva 1 a 2 minutos).
 
 - Se o build falhar, a versão anterior continua no ar.
 - Para voltar uma versão: painel da Vercel › Deployments › versão anterior › Instant Rollback.
@@ -205,7 +206,43 @@ e publica em https://maquiagem-system.vercel.app (leva 1 a 2 minutos).
   A `NEXT_PUBLIC_SUPPORT_WHATSAPP` é opcional.
 
 O site é só arquivos estáticos (sem servidor nem Cloud Functions), então o Firebase continua no plano Spark.
-Alternativa também sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
+
+### Mudança para a Cloudflare
+
+O plano grátis da Vercel é só para uso pessoal, e o Blush vai ser cobrado. Na Cloudflare, arquivos estáticos são grátis
+e sem limite de acessos ([documentação](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)).
+O banco e as contas continuam no Firebase: nenhum dado é movido.
+
+| Arquivo | O que faz |
+|---|---|
+| `frontend/wrangler.jsonc` | nome do projeto (`blush-app`) e a pasta que vai para o ar |
+| `frontend/public/_headers` | cabeçalhos de segurança e de cache, os mesmos do `firebase.json` |
+| `frontend/env-check.mjs` | a trava de ambiente, que também reconhece o build da Cloudflare |
+
+**Configuração do projeto** (Workers e Pages › criar a partir do repositório do GitHub):
+
+| Campo | Valor |
+|---|---|
+| Nome | `blush-app` |
+| Branch de produção | `main` |
+| Diretório raiz | `frontend` |
+| Comando de build | `npm run build` |
+| Comando de publicação | `npx wrangler deploy` |
+| Preview de outras branches | desligado |
+| Variáveis de build | as seis `NEXT_PUBLIC_FIREBASE_*` do `blush-producao`, a `NEXT_PUBLIC_SUPPORT_WHATSAPP` e `NODE_VERSION` = `26` |
+
+**Troca de endereço**, com a Vercel ainda no ar:
+
+1. No `blush-producao`, inclua o endereço novo em Authentication › Configurações › Domínios autorizados.
+2. Confira o site novo: entrar, abrir cada tela, instalar na tela inicial e pedir a troca de senha.
+3. Cada profissional abre o endereço antigo com internet e espera um minuto. O que foi salvo sem conexão
+   fica só no aparelho, guardado naquele endereço, até ser enviado.
+4. Cada profissional entra no endereço novo, refaz o ícone na tela inicial e apaga o antigo.
+5. Só depois, desligue a Vercel. Para voltar atrás antes disso, basta usar o endereço antigo: o banco é o mesmo.
+
+Nunca publique do computador com `wrangler deploy`: o build daqui aponta para o banco de testes.
+
+Outra alternativa sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
 (`firebase deploy --only hosting --project producao`).
 
 ## Segurança: duas configurações feitas à mão no Console
