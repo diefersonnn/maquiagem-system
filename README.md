@@ -78,7 +78,7 @@ A exceção é a conta de suporte (veja "Suporte").
 | Caminho no Firestore | O que guarda |
 |---|---|
 | `users/{uid}` | `role` ("admin" ou "suporte"), `tenantId` (só para admin), `nome` e `email`: diz qual é o espaço da conta. `pagoAte` é o vencimento da assinatura; sem ele, o acesso não vence. `precoMensal` é o preço combinado, e `renovaSozinha` diz se o cartão está salvo no Asaas |
-| `signupRequests/{uid}` | pedido de cadastro: `nome`, `email`, `whatsapp`, `negocio`, `type`, `status` ("pendente", "aprovado" ou "recusado"), `createdAt`, `reviewedBy` e `reviewedAt` |
+| `signupRequests/{uid}` | pedido de cadastro: `nome`, `email`, `whatsapp`, `negocio`, `type`, `termos` (versão aceita), `status` ("pendente", "aprovado" ou "recusado"), `createdAt`, `reviewedBy` e `reviewedAt` |
 | `tenants/{tenantId}` | `name`, `type` ("maquiagem" ou "estetica") e `createdAt` |
 | `tenants/{tenantId}/<coleção>` | `clients`, `appointments`, `financials`, `inventory`, `services`, `paymentMethods` e `settings` |
 | `tenants/{tenantId}/supportLog/{id}` | cada entrada do suporte: `uid`, `nome` e `at`. Só se cria, nunca muda nem se apaga |
@@ -98,7 +98,8 @@ As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar
 
 ### Cadastro e aprovação
 
-1. **Criar conta** (link no login): nome, WhatsApp, nome do negócio, tipo, e-mail e senha de pelo menos 8 caracteres.
+1. **Criar conta** (link no login): nome, WhatsApp, nome do negócio, tipo, e-mail, senha de pelo menos 8 caracteres
+   e o aceite dos termos de uso e da política de privacidade.
 2. **Confirmar o e-mail**: o Firebase envia o link. Até lá, o que foi preenchido fica no aparelho, sem a senha.
    Em outro aparelho, o app pede esses dados de novo.
 3. **Em análise**: com o e-mail confirmado, o app grava o pedido em `signupRequests/{uid}` e mostra o botão para avisar
@@ -106,6 +107,9 @@ As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar
 4. **Aprovar ou recusar**: os pedidos aparecem na primeira tela do suporte. A aprovação cria o espaço vazio, grava
    `users/{uid}` e fecha o pedido de uma vez só: as regras recusam qualquer parte sozinha. Um recusado pode ser aprovado depois.
 
+- O pedido guarda em `termos` a data da versão aceita (`TERMS_VERSION`, em `src/lib/domain/terms.ts`), e as regras recusam
+  um pedido sem ela. Os textos ficam no site: sem a variável `NEXT_PUBLIC_SITE_URL`, o cadastro fica fechado. Quem já tinha
+  conta antes disso não passou pelo aceite: envie os links e guarde a resposta.
 - O app não envia e-mail de aprovação (exigiria um servidor). Depois de decidir, um botão abre o WhatsApp da pessoa com a mensagem pronta.
 - `NEXT_PUBLIC_SUPPORT_WHATSAPP` é o número que recebe os avisos, com DDD e só números. Ele fica visível para quem
   abre o site. Sem ele, os botões não aparecem.
@@ -158,7 +162,7 @@ O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do �
   ao aparelho da profissional. **Sem vencimento** tira o campo.
 - Quem impede a gravação são as regras do banco, com a hora do servidor. O app repete a conta no `commit`
   (`src/lib/firestore.ts`) para avisar o motivo e não deixar uma gravação na fila que seria recusada depois.
-- O suporte, dentro do espaço, continua gravando. Nada é apagado por falta de pagamento.
+- O suporte, dentro do espaço, continua gravando. Nada é apagado sozinho: veja "Apagar uma conta".
 - As contas ficam em `src/lib/domain/subscription.ts`. A tolerância também está nas regras, e um teste confere as duas.
 - Publique as regras novas **antes** do app novo. Com as regras antigas, o banco recusa a mudança da data.
 
@@ -186,7 +190,7 @@ a chave do Asaas não pode ficar no site, e quem avisa que o pagamento caiu é o
   tenta 15 vezes, para a fila e guarda tudo por 14 dias. O servidor religa a fila uma vez por dia.
 - O servidor não tem chave de administrador do Firebase. Ele entra com uma conta própria, e as regras só deixam essa
   conta ler um cadastro e aumentar o vencimento. Ela não vê clientes, agenda nem Caixa.
-- Cancelar mantém o acesso até o vencimento. Estorno é feito no painel do Asaas, e o suporte ajusta a data.
+- Cancelar mantém o acesso até o vencimento. Para devolver um pagamento, veja "Devoluções".
 - Ao liberar uma conta de graça (**Sem vencimento**), cancele a assinatura dela no Asaas, se houver.
 
 No app, a variável `NEXT_PUBLIC_BILLING_URL` diz o endereço do servidor. Sem ela, a tela de assinatura não aparece, e o
@@ -212,6 +216,37 @@ Em Configurações › Variáveis e segredos:
 
 O servidor se recusa a funcionar com a chave de produção do Asaas e o banco de testes, ou o contrário.
 Testes: `npm test` em `cobranca/` (sem banco) e em `tools/` (o caminho inteiro, no emulador).
+
+### Devoluções
+
+As regras estão nos termos de uso (`site/textos/termos.html`). Os pedidos chegam pelo e-mail de contato.
+
+1. Confira se o pedido veio do e-mail da conta, e cancele a assinatura (no app ou no Asaas), para não cobrar de novo.
+2. Calcule o valor:
+   - até 7 dias depois do primeiro pagamento da assinatura: tudo;
+   - mensal, depois disso: nada, e o acesso continua até o vencimento;
+   - anual, depois disso: o valor pago menos os meses usados, pelo preço do mensal na data da contratação. Mês começado conta
+     inteiro. Com 4 meses: 478,80 - 4 x 49,90 = R$ 279,20. A partir do 10º mês, não sobra nada.
+3. No Asaas, abra a cobrança e use **Estornar**, com esse valor.
+4. Na primeira tela do suporte, ajuste o vencimento para o dia da devolução. O estorno não muda a data sozinho.
+
+### Apagar uma conta
+
+A política de privacidade promete apagar em até 15 dias quando a pessoa pede, e 12 meses depois do vencimento de quem
+não renovou, com aviso 30 dias antes. Nada disso é automático: uma vez por mês, veja na primeira tela do suporte quem venceu
+há 11 meses, e avise pelo WhatsApp ou pelo e-mail. Cadastros recusados também são apagados em até 12 meses (passos 5 e 6).
+
+**Não dá para desfazer.** Confira se o pedido veio do e-mail da conta, ofereça o backup e anote o UID e o `tenantId` dela em
+`users`. Depois, no projeto Firebase certo:
+
+1. No Asaas, remova a assinatura. As cobranças pagas ficam, porque a lei exige.
+2. Firestore › `users/{UID}`: exclua o documento. O acesso da conta fecha na hora.
+3. Firestore › `tenants/{tenantId}`: use **Excluir documento** no menu do documento, que apaga junto as coleções de dentro
+   (clientes, agenda, caixa e ajustes). Confira se não sobrou nenhuma.
+4. Na Cloudflare, banco `blush-paginas`: `DELETE FROM pages WHERE space = 'ID_DO_ESPACO';`, com o `tenantId`.
+5. Firestore › `signupRequests/{UID}`: exclua o documento, se existir.
+6. Authentication › Usuários: exclua a conta.
+7. Apague os backups dessa conta que estiverem nos seus aparelhos, e responda à pessoa que terminou.
 
 ### Páginas públicas
 
@@ -246,7 +281,7 @@ todas do tipo texto:
 `blush-pagina`. A rota vence os domínios personalizados, então o app precisa da própria rota, `app.<domínio>/*`, mais
 específica. O certificado grátis cobre um nível só: `ana.<domínio>`, e não `www.ana.<domínio>`.
 
-**Apagar de vez** uma página, quando a pessoa pedir: no painel do D1, `DELETE FROM pages WHERE slug = 'nome';`.
+**Apagar de vez** só a página, quando a pessoa pedir: no painel do D1, `DELETE FROM pages WHERE slug = 'nome';`.
 Antes do lançamento, apague as páginas de teste com `DELETE FROM pages;`.
 
 ### Nome da plataforma
@@ -277,7 +312,7 @@ Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso pre
 2. Firestore: banco `(default)`, modo de produção, região `southamerica-east1`.
 3. Authentication: ative só E-mail/senha e crie uma conta fictícia. Para testar o cadastro, veja "Cadastro e aprovação".
 4. Publique as regras de `firestore.rules` (cole o texto como está).
-5. Registre um app Web e copie os seis valores para o `.env.local`. Se quiser, preencha também `NEXT_PUBLIC_SUPPORT_WHATSAPP`, `NEXT_PUBLIC_BILLING_URL` e `NEXT_PUBLIC_PAGES_URL`.
+5. Registre um app Web e copie os seis valores para o `.env.local`. Se quiser, preencha também `NEXT_PUBLIC_SUPPORT_WHATSAPP`, `NEXT_PUBLIC_BILLING_URL`, `NEXT_PUBLIC_PAGES_URL` e `NEXT_PUBLIC_SITE_URL`.
 6. Crie o espaço da conta fictícia com o script de migração e a opção `--exemplo` (veja "Migração").
 
 No `.firebaserc`, o padrão é o `blush-testes`. O `blush-producao` tem o apelido `producao`: os comandos
@@ -315,6 +350,7 @@ e publica em https://blush-system.vercel.app (leva 1 a 2 minutos).
 - As credenciais do app Web do Firebase ficam nas variáveis de ambiente do projeto na Vercel
   (os mesmos seis `NEXT_PUBLIC_FIREBASE_*` de `frontend/.env.example`), separadas por Preview e Production.
   A `NEXT_PUBLIC_SUPPORT_WHATSAPP`, a `NEXT_PUBLIC_BILLING_URL` e a `NEXT_PUBLIC_PAGES_URL` são opcionais.
+  Sem a `NEXT_PUBLIC_SITE_URL`, o cadastro fica fechado.
 
 O site é só arquivos estáticos (sem servidor nem Cloud Functions), então o Firebase continua no plano Spark.
 
@@ -340,7 +376,7 @@ O banco e as contas continuam no Firebase: nenhum dado é movido.
 | Comando de build | `npm run build` |
 | Comando de publicação | `npx wrangler deploy` |
 | Preview de outras branches | desligado |
-| Variáveis de build | as seis `NEXT_PUBLIC_FIREBASE_*` do `blush-producao`, a `NEXT_PUBLIC_SUPPORT_WHATSAPP`, a `NEXT_PUBLIC_BILLING_URL`, a `NEXT_PUBLIC_PAGES_URL` e `NODE_VERSION` = `26` |
+| Variáveis de build | as seis `NEXT_PUBLIC_FIREBASE_*` do `blush-producao`, a `NEXT_PUBLIC_SUPPORT_WHATSAPP`, a `NEXT_PUBLIC_BILLING_URL`, a `NEXT_PUBLIC_PAGES_URL`, a `NEXT_PUBLIC_SITE_URL` e `NODE_VERSION` = `26` |
 
 **Troca de endereço**, com a Vercel ainda no ar:
 
