@@ -4,8 +4,9 @@
   "name": "blush-cobranca",
   "main": "servidor.mjs",
   "compatibility_date": "2026-12-01",
-  // Endereço de teste (workers.dev). Com o domínio próprio no ar, troque por false
-  "workers_dev": true,
+  // Mais específico que o "*" das páginas públicas, então vence
+  "routes": [{ "pattern": "cobranca.meubrush.com.br/*", "zone_name": "meubrush.com.br" }],
+  "workers_dev": false,
   "preview_urls": false,
   // As variáveis são preenchidas no painel da Cloudflare. Sem isto, cada publicação as apagaria
   "keep_vars": true,
