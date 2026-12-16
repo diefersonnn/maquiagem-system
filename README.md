@@ -26,6 +26,7 @@ no **plano gratuito (Spark)** do Firebase.
   perfil e senha, backup em arquivo e modo escuro.
 - **Mensagens prontas**: lembrete, chamar de volta e aniversário pelo WhatsApp (link wa.me, sem custo de API).
   No Instagram e no Facebook a mensagem é copiada para colar na conversa.
+- **Minha página**: um endereço público para cada profissional, com foto, serviços e contatos, para pôr no Instagram.
 - **Cadastro**: qualquer pessoa cria a conta, confirma o e-mail e espera a aprovação do suporte.
 - **Assinatura**: 14 dias grátis e, depois, Pix ou cartão pelo Asaas. O suporte também pode mudar a data.
   O app avisa antes de vencer e, passada a tolerância, a conta fica só para consulta, com o backup liberado.
@@ -218,8 +219,10 @@ Cada profissional pode ter uma página com foto, apresentação, contatos e serv
 horário chegam pelo WhatsApp ou pelo Instagram dela: a página não agenda sozinha.
 
 A pasta `pagina/` é outro servidor pequeno na Cloudflare, sem nenhuma chave, com um banco próprio (D1). Assim as visitas
-não gastam a cota de leituras do Firebase, e o que é público fica separado dos dados das clientes.
+não gastam a cota de leituras do Firebase, e o que é público fica separado dos dados de clientes.
 
+- A pessoa monta a página em **Ajustes › Minha página**, vê a prévia e publica. Sem a variável `NEXT_PUBLIC_PAGES_URL`
+  (o endereço do servidor), essa tela não aparece.
 - Para publicar, o app manda o login da pessoa. O servidor lê o cadastro dela no Firestore com esse mesmo login e só mexe
   na página do espaço dela. O suporte só mexe no espaço em que entrou, pela mesma regra das 8 horas.
 - Os serviços da página são uma cópia: mudar um preço em Ajustes só aparece lá depois de publicar de novo.
@@ -273,7 +276,7 @@ Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso pre
 2. Firestore: banco `(default)`, modo de produção, região `southamerica-east1`.
 3. Authentication: ative só E-mail/senha e crie uma conta fictícia. Para testar o cadastro, veja "Cadastro e aprovação".
 4. Publique as regras de `firestore.rules` (cole o texto como está).
-5. Registre um app Web e copie os seis valores para o `.env.local`. Se quiser, preencha também `NEXT_PUBLIC_SUPPORT_WHATSAPP` e `NEXT_PUBLIC_BILLING_URL`.
+5. Registre um app Web e copie os seis valores para o `.env.local`. Se quiser, preencha também `NEXT_PUBLIC_SUPPORT_WHATSAPP`, `NEXT_PUBLIC_BILLING_URL` e `NEXT_PUBLIC_PAGES_URL`.
 6. Crie o espaço da conta fictícia com o script de migração e a opção `--exemplo` (veja "Migração").
 
 No `.firebaserc`, o padrão é o `blush-testes`. O `blush-producao` tem o apelido `producao`: os comandos
@@ -309,7 +312,7 @@ e publica em https://blush-system.vercel.app (leva 1 a 2 minutos).
 - Para voltar uma versão: painel da Vercel › Deployments › versão anterior › Instant Rollback.
 - As credenciais do app Web do Firebase ficam nas variáveis de ambiente do projeto na Vercel
   (os mesmos seis `NEXT_PUBLIC_FIREBASE_*` de `frontend/.env.example`), separadas por Preview e Production.
-  A `NEXT_PUBLIC_SUPPORT_WHATSAPP` e a `NEXT_PUBLIC_BILLING_URL` são opcionais.
+  A `NEXT_PUBLIC_SUPPORT_WHATSAPP`, a `NEXT_PUBLIC_BILLING_URL` e a `NEXT_PUBLIC_PAGES_URL` são opcionais.
 
 O site é só arquivos estáticos (sem servidor nem Cloud Functions), então o Firebase continua no plano Spark.
 
@@ -335,7 +338,7 @@ O banco e as contas continuam no Firebase: nenhum dado é movido.
 | Comando de build | `npm run build` |
 | Comando de publicação | `npx wrangler deploy` |
 | Preview de outras branches | desligado |
-| Variáveis de build | as seis `NEXT_PUBLIC_FIREBASE_*` do `blush-producao`, a `NEXT_PUBLIC_SUPPORT_WHATSAPP`, a `NEXT_PUBLIC_BILLING_URL` e `NODE_VERSION` = `26` |
+| Variáveis de build | as seis `NEXT_PUBLIC_FIREBASE_*` do `blush-producao`, a `NEXT_PUBLIC_SUPPORT_WHATSAPP`, a `NEXT_PUBLIC_BILLING_URL`, a `NEXT_PUBLIC_PAGES_URL` e `NODE_VERSION` = `26` |
 
 **Troca de endereço**, com a Vercel ainda no ar:
 

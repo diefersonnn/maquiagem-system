@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
-  ArrowLeft, BadgeCheck, ChevronRight, Clock, CreditCard, DatabaseBackup, LifeBuoy, LogOut, MessageCircle, Moon, Plus, Sparkles, UserRound,
+  ArrowLeft, BadgeCheck, ChevronRight, Clock, CreditCard, DatabaseBackup, Globe, LifeBuoy, LogOut, MessageCircle, Moon, Plus, Sparkles, UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { PaymentMethod, Service } from '@/types'
@@ -13,6 +13,7 @@ import { Loading, Switch } from '@/components/ui/bits'
 import BackupPanel from '@/components/settings/BackupPanel'
 import { PaymentMethodSheet, ServiceSheet } from '@/components/settings/CatalogSheets'
 import ProfileForm from '@/components/settings/ProfileForm'
+import PublicPagePanel from '@/components/settings/PublicPagePanel'
 import SubscriptionPanel from '@/components/settings/SubscriptionPanel'
 import SupportLogPanel from '@/components/settings/SupportLogPanel'
 import TemplateEditor from '@/components/settings/TemplateEditor'
@@ -20,19 +21,21 @@ import TenantForm from '@/components/settings/TenantForm'
 import { useTheme } from '@/app/providers'
 import { useAuth } from '@/hooks/useAuth'
 import { hasBilling } from '@/lib/billing'
+import { hasPages } from '@/lib/pages'
 import { useRefData } from '@/lib/refdata'
 import { saveSetting } from '@/lib/firestore'
 import { useWrite } from '@/lib/useWrite'
 import { cn, formatCurrency } from '@/lib/utils'
 import { SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
-type SectionId = 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia'
+type SectionId = 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia'
 
 const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon }[] = [
   { id: 'servicos', label: 'Serviços', hint: 'Nomes e preços sugeridos', icon: Sparkles },
   { id: 'pagamentos', label: 'Formas de pagamento', hint: 'Pix, cartão, dinheiro…', icon: CreditCard },
   { id: 'agenda', label: 'Agenda', hint: 'Intervalo entre atendimentos', icon: Clock },
   { id: 'mensagens', label: 'Mensagens prontas', hint: 'Lembrete, chamar de volta e aniversário', icon: MessageCircle },
+  { id: 'pagina', label: 'Minha página', hint: 'Link com os seus serviços e contatos', icon: Globe },
   { id: 'perfil', label: 'Perfil e senha', hint: 'Nome do espaço, seu nome e a senha', icon: UserRound },
   { id: 'assinatura', label: 'Assinatura', hint: 'Plano, pagamento e vencimento', icon: BadgeCheck },
   { id: 'suporte', label: 'Acessos do suporte', hint: 'Quando o suporte abriu o seu espaço', icon: LifeBuoy },
@@ -217,6 +220,7 @@ function SectionContent({ id }: { id: SectionId }) {
     case 'pagamentos': return <PaymentsSection />
     case 'agenda': return <AgendaSection />
     case 'mensagens': return <MessagesSection />
+    case 'pagina': return <PublicPagePanel />
     case 'perfil': return <ProfileSection />
     case 'assinatura': return <SubscriptionPanel />
     case 'suporte': return <SupportLogPanel />
@@ -231,7 +235,7 @@ function Settings() {
   const [leaving, setLeaving] = useState(false)
   // Só para quem paga: conta sem vencimento e suporte não têm assinatura
   const pays = useRefData().subscription.paidUntil !== null && hasBilling
-  const sections = SECTIONS.filter(s => s.id !== 'assinatura' || pays)
+  const sections = SECTIONS.filter(s => (s.id === 'assinatura' ? pays : s.id !== 'pagina' || hasPages))
   const raw = params.get('tab')
   const section = sections.find(s => s.id === raw)
 
