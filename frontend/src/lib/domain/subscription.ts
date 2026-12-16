@@ -92,8 +92,8 @@ export function trialEnd(now: Date): Date {
 
 /** cycle é o nome da periodicidade no Asaas. */
 export const PLANS = {
-  mensal: { label: 'Mensal', price: 49.9, months: 1, cycle: 'MONTHLY' },
-  anual: { label: 'Anual', price: 478.8, months: 12, cycle: 'YEARLY' },
+  mensal: { label: 'Mensal', price: 39.9, months: 1, cycle: 'MONTHLY' },
+  anual: { label: 'Anual', price: 418.8, months: 12, cycle: 'YEARLY' },
 } as const
 
 export type PlanId = keyof typeof PLANS

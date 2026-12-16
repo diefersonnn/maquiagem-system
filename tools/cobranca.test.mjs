@@ -124,8 +124,8 @@ describe('servidor de cobrança', () => {
     const [payment] = db.payments
     expect([status, body.link]).toEqual([200, payment.invoiceUrl])
     expect(db.customers[0]).toMatchObject({ name: 'Ana Exemplo', cpfCnpj: '24971563792', externalReference: ana.uid, notificationDisabled: true })
-    expect(db.subscriptions[0]).toMatchObject({ billingType: 'PIX', cycle: 'MONTHLY', value: 49.9, nextDueDate: DUE })
-    expect((await call(ana)).body.assinatura).toEqual({ plano: 'mensal', forma: 'pix', valor: 49.9, cobranca: { vence: DUE, link: payment.invoiceUrl } })
+    expect(db.subscriptions[0]).toMatchObject({ billingType: 'PIX', cycle: 'MONTHLY', value: 39.9, nextDueDate: DUE })
+    expect((await call(ana)).body.assinatura).toEqual({ plano: 'mensal', forma: 'pix', valor: 39.9, cobranca: { vence: DUE, link: payment.invoiceUrl } })
 
     // Aviso de algo não pago não libera nada
     expect(await notify(payment)).toBe(200)
@@ -151,7 +151,7 @@ describe('servidor de cobrança', () => {
   it('cartão: depois do primeiro pagamento, renova sozinho; cancelar para a renovação e mantém o acesso', async () => {
     await account({ pagoAte: Timestamp.fromMillis(Date.now() + 5 * DAY) })
     await call(ana, 'POST', { ...order, plano: 'anual', forma: 'cartao' })
-    expect(db.subscriptions[0]).toMatchObject({ billingType: 'CREDIT_CARD', cycle: 'YEARLY', value: 478.8 })
+    expect(db.subscriptions[0]).toMatchObject({ billingType: 'CREDIT_CARD', cycle: 'YEARLY', value: 418.8 })
     await notify(pay(db.payments[0], new Date().toISOString().slice(0, 10)))
     expect((await read(ana.uid)).renovaSozinha).toBe(true)
     const paidUntil = await until(ana.uid)
@@ -180,9 +180,9 @@ describe('servidor de cobrança', () => {
   })
 
   it('o preço vem do banco, e nunca de quem chama', async () => {
-    await account({ precoMensal: 39.9 })
+    await account({ precoMensal: 34.9 })
     expect((await call(ana, 'POST', { ...order, valor: 1, precoMensal: 1 })).status).toBe(200)
-    expect(db.subscriptions[0].value).toBe(39.9)
+    expect(db.subscriptions[0].value).toBe(34.9)
     expect((await call(ana, 'POST', { ...order, plano: 'anual' })).status).toBe(400)
   })
 
