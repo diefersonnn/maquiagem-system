@@ -76,7 +76,7 @@ A exceção é a conta de suporte (veja "Suporte").
 
 | Caminho no Firestore | O que guarda |
 |---|---|
-| `users/{uid}` | `role` ("admin" ou "suporte"), `tenantId` (só para admin), `nome` e `email`: diz qual é o espaço da conta. `pagoAte` é o vencimento da assinatura; sem ele, o acesso não vence |
+| `users/{uid}` | `role` ("admin" ou "suporte"), `tenantId` (só para admin), `nome` e `email`: diz qual é o espaço da conta. `pagoAte` é o vencimento da assinatura; sem ele, o acesso não vence. `precoMensal` é o preço combinado, e `renovaSozinha` diz se o cartão está salvo no Asaas |
 | `signupRequests/{uid}` | pedido de cadastro: `nome`, `email`, `whatsapp`, `negocio`, `type`, `status` ("pendente", "aprovado" ou "recusado"), `createdAt`, `reviewedBy` e `reviewedAt` |
 | `tenants/{tenantId}` | `name`, `type` ("maquiagem" ou "estetica") e `createdAt` |
 | `tenants/{tenantId}/<coleção>` | `clients`, `appointments`, `financials`, `inventory`, `services`, `paymentMethods` e `settings` |
@@ -144,7 +144,8 @@ use Authentication › Usuários › menu da conta › Redefinir senha.
 ### Assinatura
 
 O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do último dia pago.
-**Sem esse campo, o acesso não vence.** Contas antigas e recém-aprovadas começam assim.
+**Sem esse campo, o acesso não vence**, e é assim nas contas antigas. A aprovação de um cadastro já dá
+14 dias de teste grátis (`TRIAL_DAYS`).
 
 | Situação | O que acontece |
 |---|---|
@@ -159,6 +160,53 @@ O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do �
 - O suporte, dentro do espaço, continua gravando. Nada é apagado por falta de pagamento.
 - As contas ficam em `src/lib/domain/subscription.ts`. A tolerância também está nas regras, e um teste confere as duas.
 - Publique as regras novas **antes** do app novo. Com as regras antigas, o banco recusa a mudança da data.
+
+### Cobrança (Asaas)
+
+| Plano | Preço |
+|---|---|
+| Mensal | R$ 49,90 |
+| Anual | R$ 478,80 (R$ 39,90 por mês) |
+
+Os preços ficam em `PLANS`, no `subscription.ts`. Quem tem `precoMensal` paga esse valor e só usa o mensal.
+
+A pasta `cobranca/` é um servidor pequeno na Cloudflare, o único do projeto. O app não consegue fazer isso sozinho:
+a chave do Asaas não pode ficar no site, e quem avisa que o pagamento caiu é o Asaas.
+
+1. O app pede a assinatura. O servidor confere quem é, pega o preço no banco, cria a assinatura no Asaas e devolve
+   a página de pagamento. O número do cartão só é digitado lá.
+2. O Asaas avisa o pagamento em `/asaas`. O servidor pergunta ao Asaas se é verdade e aumenta o `pagoAte`.
+3. A primeira cobrança vence no fim do acesso atual. Quem paga antes não perde dias.
+
+- **Cartão:** depois do primeiro pagamento, o Asaas cobra sozinho. **Pix:** a pessoa paga cada cobrança, a não ser que a conta
+  do Asaas tenha o Pix Automático, que ele oferece por conta própria.
+- **Aviso repetido** não soma duas vezes: o novo vencimento sai da data da cobrança. **Aviso perdido** volta: o Asaas
+  tenta 15 vezes, para a fila e guarda tudo por 14 dias. O servidor religa a fila uma vez por dia.
+- O servidor não tem chave de administrador do Firebase. Ele entra com uma conta própria, e as regras só deixam essa
+  conta ler um cadastro e aumentar o vencimento. Ela não vê clientes, agenda nem Caixa.
+- Cancelar mantém o acesso até o vencimento. Estorno é feito no painel do Asaas, e o suporte ajusta a data.
+- Ao liberar uma conta de graça (**Sem vencimento**), cancele a assinatura dela no Asaas, se houver.
+
+**Conta de cobrança no Firebase**, à mão, uma por projeto: crie o usuário em Authentication, com uma senha longa, e o documento
+`users/{UID}` com um campo só, do tipo string: `role` = `cobranca`.
+
+**No Asaas:** cadastre uma chave Pix (sem ela, a cobrança sai como boleto), crie a chave de API e o webhook para
+`https://ENDERECO-DO-SERVIDOR/asaas`, com um token de 32 caracteres ou mais e os eventos `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED`.
+Quem paga vê na fatura o nome, o CPF ou CNPJ e o e-mail da conta do Asaas.
+
+**Na Cloudflare:** projeto `blush-cobranca`, diretório raiz `cobranca`, sem comando de build, publicação com `npx wrangler deploy`.
+Em Configurações › Variáveis e segredos:
+
+| Nome | Tipo | Valor |
+|---|---|---|
+| `FIREBASE_PROJECT_ID` e `FIREBASE_API_KEY` | texto | as mesmas do app |
+| `APP_ORIGIN` | texto | endereço do app, sem barra no fim |
+| `ASAAS_KEY` | segredo | chave de API do Asaas |
+| `ASAAS_WEBHOOK_TOKEN` | segredo | o token do webhook |
+| `BILLING_EMAIL` e `BILLING_PASSWORD` | segredo | a conta de cobrança no Firebase |
+
+O servidor se recusa a funcionar com a chave de produção do Asaas e o banco de testes, ou o contrário.
+Testes: `npm test` em `cobranca/` (sem banco) e em `tools/` (o caminho inteiro, no emulador).
 
 ### Nome da plataforma
 
@@ -414,7 +462,9 @@ maquiagem-system/
 │       └── types/
 ├── preparar.mjs               # prepara um computador para o projeto
 ├── CLAUDE.md                  # regras do projeto para o Claude Code
-├── tools/                     # migração e testes das regras (Admin SDK e emulador)
+├── cobranca/                  # servidor de cobrança (Cloudflare Worker): Asaas e vencimento
+├── site/                      # página de apresentação
+├── tools/                     # migração e testes das regras e da cobrança (emulador)
 │   ├── migrar.mjs             # o comando
 │   ├── migracao.mjs           # regras e passos da migração
 │   ├── exemplo.mjs            # backup fictício

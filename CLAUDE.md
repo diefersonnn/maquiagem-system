@@ -33,7 +33,8 @@ UIDs, e-mails ou telefones de pessoas reais, nem o número do suporte.
 
 ## Código
 
-- Plano grátis do Firebase (Spark): sem Cloud Functions e sem servidor. A lógica fica no app e nas regras.
+- Plano grátis do Firebase (Spark): sem Cloud Functions. A lógica fica no app e nas regras. A única exceção é o
+  servidor de cobrança (`cobranca/`, na Cloudflare). A chave do Asaas fica só nele, nunca no app nem no repositório.
 - A cota de leituras é do projeto inteiro: leia por período ou por cliente, nunca a coleção toda.
 - Todo caminho do banco sai de `frontend/src/lib/paths.ts`.
 - Contas e decisões são funções puras em `frontend/src/lib/domain`, com testes.
@@ -52,7 +53,10 @@ npm run typecheck && npm run lint && npm test && npm run build
 cd site              # página de apresentação
 npm run previa && npm test
 
-cd tools             # regras do Firestore e migração, no emulador (Java 21)
+cd cobranca          # servidor de cobrança
+npm test
+
+cd tools             # regras do Firestore, migração e cobrança, no emulador (Java 21)
 npm test
 ```
 
@@ -63,5 +67,4 @@ No PowerShell do Windows, rode um comando por vez: o `&&` só existe no PowerShe
 - A hospedagem está de mudança da Vercel para a Cloudflare (veja "Publicar" no `README.md`).
 - O Preview da Vercel falha de propósito até ter variáveis próprias, do `blush-testes`.
 - Antes de abrir o cadastro: termos de uso e política de privacidade.
-- Conta aprovada começa sem vencimento (`pagoAte`): por enquanto, o suporte define a data à mão.
 - A saudação em Hoje mostra só a primeira palavra do nome.

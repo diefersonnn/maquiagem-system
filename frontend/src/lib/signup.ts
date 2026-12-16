@@ -15,6 +15,7 @@ import {
 import { sendVerification } from './auth'
 import { auth, db } from './firebase'
 import { toDate } from './firestore'
+import { trialEnd } from './domain/subscription'
 import { readSignupDraft, toSignupRequest, type SignupData, type SignupRequest, type SignupStatus } from './domain/signup'
 
 /** Número que recebe os avisos de cadastro. Sem ele, os botões de WhatsApp do suporte não aparecem. */
@@ -93,13 +94,18 @@ export async function loadSignupRequests(status: SignupStatus): Promise<SignupRe
 
 const review = (status: SignupStatus, uid: string) => ({ status, reviewedBy: uid, reviewedAt: serverTimestamp() })
 
-/** Cria o espaço vazio, libera a conta e fecha o pedido, tudo ou nada (as regras exigem os três juntos). */
-export async function approveSignup(request: SignupRequest, reviewerUid: string) {
+/**
+ * Cria o espaço vazio, libera a conta com o teste grátis e fecha o pedido, tudo ou nada (as regras
+ * exigem os três juntos). Devolve até quando vai o teste.
+ */
+export async function approveSignup(request: SignupRequest, reviewerUid: string): Promise<Date> {
+  const paidUntil = trialEnd(new Date())
   await runTransaction(db, async tx => {
     tx.set(doc(db, 'tenants', request.id), { name: request.negocio, type: request.type, createdAt: serverTimestamp() })
-    tx.set(doc(db, 'users', request.id), { role: 'admin', tenantId: request.id, nome: request.nome, email: request.email })
+    tx.set(doc(db, 'users', request.id), { role: 'admin', tenantId: request.id, nome: request.nome, email: request.email, pagoAte: paidUntil })
     tx.update(doc(db, 'signupRequests', request.id), review('aprovado', reviewerUid))
   })
+  return paidUntil
 }
 
 export async function refuseSignup(request: SignupRequest, reviewerUid: string) {
