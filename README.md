@@ -2,7 +2,7 @@
 
 App web (feito para o navegador do celular) para profissionais autônomas de beleza: agenda, clientes e caixa.
 Cada profissional tem o próprio espaço, do tipo maquiagem ou estética.
-Roda como **site estático** na Vercel (https://blush-system.vercel.app), de mudança para a Cloudflare, e usa o Firestore e o Authentication
+Roda como **site estático** na Cloudflare (https://app.meubrush.com.br) e usa o Firestore e o Authentication
 no **plano gratuito (Spark)** do Firebase.
 
 > Em transição: o site no ar ainda é a versão para uma profissional só, com os dados na raiz do banco.
@@ -200,11 +200,10 @@ aviso de vencimento leva ao WhatsApp do suporte. Contas sem vencimento não veem
 `users/{UID}` com um campo só, do tipo string: `role` = `cobranca`.
 
 **No Asaas:** cadastre uma chave Pix (sem ela, a cobrança sai como boleto), crie a chave de API e o webhook para
-`https://ENDERECO-DO-SERVIDOR/asaas`, com um token de 32 caracteres ou mais e os eventos `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED`.
+`https://cobranca.meubrush.com.br/asaas`, com um token de 32 caracteres ou mais e os eventos `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED`.
 Quem paga vê na fatura o nome, o CPF ou CNPJ e o e-mail da conta do Asaas.
 
-**Na Cloudflare:** projeto `blush-cobranca`, diretório raiz `cobranca`, sem comando de build, publicação com `npx wrangler deploy`.
-Em Configurações › Variáveis e segredos:
+**Na Cloudflare:** no projeto `blush-cobranca`, em Configurações › Variáveis e segredos:
 
 | Nome | Tipo | Valor |
 |---|---|---|
@@ -266,8 +265,7 @@ não gastam a cota de leituras do Firebase, e o que é público fica separado do
 - A página não tem JavaScript. O que a pessoa escreve vira texto (`escapeHtml`), e o navegador recusa qualquer código.
 - O que pode ser publicado está em `domain/publicPage.ts`, e o visual, em `domain/publicPageHtml.ts`.
 
-**Na Cloudflare:** projeto `blush-pagina`, diretório raiz `pagina`, sem comando de build, publicação com `npx wrangler deploy`.
-Antes, inclua a permissão **Conta › D1 › Editar** no token que a Cloudflare usa para publicar (Meu perfil › Tokens de API):
+**Na Cloudflare:** projeto `blush-pagina`. Antes da primeira publicação, inclua a permissão **Conta › D1 › Editar** no token que a Cloudflare usa para publicar (Meu perfil › Tokens de API):
 ele não vem com ela. A primeira publicação cria o banco `blush-paginas`, e o servidor cria a tabela. Em Configurações › Variáveis e segredos,
 todas do tipo texto:
 
@@ -275,11 +273,7 @@ todas do tipo texto:
 |---|---|
 | `FIREBASE_PROJECT_ID` | o mesmo do app |
 | `APP_ORIGIN` | endereço do app, sem barra no fim |
-| `PAGES_DOMAIN` | o domínio, sem `https://`. Vazio no teste: a página fica em `<endereço do servidor>/<nome>` |
-
-**Com o domínio:** crie no DNS um registro `AAAA`, nome `*`, valor `100::`, com o proxy ligado, e a rota `*.<domínio>/*` para o
-`blush-pagina`. A rota vence os domínios personalizados, então o app precisa da própria rota, `app.<domínio>/*`, mais
-específica. O certificado grátis cobre um nível só: `ana.<domínio>`, e não `www.ana.<domínio>`.
+| `PAGES_DOMAIN` | `meubrush.com.br`. Sem ela, a página fica em `<endereço do servidor>/<nome>` |
 
 **Apagar de vez** só a página, quando a pessoa pedir: no painel do D1, `DELETE FROM pages WHERE slug = 'nome';`.
 Antes do lançamento, apague as páginas de teste com `DELETE FROM pages;`.
@@ -303,8 +297,7 @@ São projetos Firebase separados, todos no plano grátis (Spark):
 
 **Trava de ambiente** (`frontend/env-check.mjs`, com testes): o build para se faltar alguma variável,
 se o Preview apontar para um banco com dados reais ou se a Production apontar para outro banco.
-Vale na Vercel e na Cloudflare. Enquanto o Preview da Vercel não tiver as variáveis do projeto de testes,
-o build dele falha de propósito. Na Cloudflare, o Preview fica desligado.
+Na Cloudflare, só a `main` conta como Production, e os builds de outras branches ficam desligados.
 
 Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso precise refazer:
 
@@ -337,64 +330,62 @@ guarda: gere uma quando precisar e apague depois.
 
 - Cada mudança tem a própria branch, criada a partir da `main`, e o próprio PR para a `main`.
 - O merge na `main` publica o site: teste antes no computador, com o `blush-testes`.
-- A `plataforma` juntou as etapas até a troca de banco e não é mais usada.
+- A `plataforma` e a `lancamento` juntaram as etapas até a troca de banco e até o lançamento, e não são mais usadas.
 
 ## Publicar
 
-A Vercel está ligada a este repositório: cada push na branch `main` gera o build de `frontend/`
-e publica em https://blush-system.vercel.app (leva 1 a 2 minutos).
+Cada merge na `main` publica os quatro projetos na Cloudflare, em `meubrush.com.br` (a grafia é assim mesmo: com "brush").
 
-- Se o build falhar, a versão anterior continua no ar.
-- Para voltar uma versão: painel da Vercel › Deployments › versão anterior › Instant Rollback.
-- As credenciais do app Web do Firebase ficam nas variáveis de ambiente do projeto na Vercel
-  (os mesmos seis `NEXT_PUBLIC_FIREBASE_*` de `frontend/.env.example`), separadas por Preview e Production.
-  A `NEXT_PUBLIC_SUPPORT_WHATSAPP`, a `NEXT_PUBLIC_BILLING_URL` e a `NEXT_PUBLIC_PAGES_URL` são opcionais.
-  Sem a `NEXT_PUBLIC_SITE_URL`, o cadastro fica fechado.
+| Endereço | Projeto | Pasta | O que é |
+|---|---|---|---|
+| `meubrush.com.br` | `blush-site` | `site` | apresentação, termos e privacidade |
+| `app.meubrush.com.br` | `blush-app` | `frontend` | o app |
+| `cobranca.meubrush.com.br` | `blush-cobranca` | `cobranca` | servidor de cobrança |
+| `<nome>.meubrush.com.br` | `blush-pagina` | `pagina` | páginas das profissionais. O app fala com ele em `pagina.meubrush.com.br` |
 
-O site é só arquivos estáticos (sem servidor nem Cloud Functions), então o Firebase continua no plano Spark.
+- O endereço de cada projeto está no `wrangler.jsonc` da pasta dele (`routes`), e a publicação liga os dois. Não crie rotas no
+  painel: a publicação seguinte as troca pelas do arquivo. A rota mais específica vence, por isso `app` não cai no `*`.
+- No DNS ficam dois registros `AAAA`, com o proxy ligado e o valor `100::`: `@` e `*`. Esse valor não leva a lugar nenhum:
+  quem responde é sempre um dos projetos. O certificado grátis cobre um nível só: `ana.<domínio>`, e não `www.ana.<domínio>`.
+- Se o build falhar, a versão anterior continua no ar. Para voltar uma versão: projeto › Deployments › versão anterior › Rollback.
+- Nunca publique do computador com `wrangler deploy`: o build daqui aponta para o banco de testes.
 
-### Mudança para a Cloudflare
+Tudo no plano grátis: arquivos estáticos não têm limite de acessos
+([documentação](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)), e o banco e as contas ficam no Firebase.
 
-O plano grátis da Vercel é só para uso pessoal, e o Blush vai ser cobrado. Na Cloudflare, arquivos estáticos são grátis
-e sem limite de acessos ([documentação](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)).
-O banco e as contas continuam no Firebase: nenhum dado é movido.
+**Configuração dos projetos** (Workers e Pages › criar a partir do repositório do GitHub): branch de produção `main`, builds de outras
+branches desligados, diretório raiz igual à pasta e publicação com `npx wrangler deploy`. O comando de build é `npm run build` no
+`blush-app` e no `blush-site`, e vazio nos outros dois. As variáveis de cada servidor estão em "Cobrança (Asaas)" e "Páginas públicas",
+e as do site, em "Página de apresentação". As do app são de build:
 
-| Arquivo | O que faz |
+| Nome | Valor |
 |---|---|
-| `frontend/wrangler.jsonc` | nome do projeto (`blush-app`) e a pasta que vai para o ar |
-| `frontend/public/_headers` | cabeçalhos de segurança e de cache, os mesmos do `firebase.json` |
-| `frontend/env-check.mjs` | a trava de ambiente, que também reconhece o build da Cloudflare |
+| as seis `NEXT_PUBLIC_FIREBASE_*` | as do `blush-producao` |
+| `NEXT_PUBLIC_SUPPORT_WHATSAPP` | o WhatsApp do suporte, com DDD, só números |
+| `NEXT_PUBLIC_SITE_URL` | `https://meubrush.com.br`. Sem ela, o cadastro fica fechado |
+| `NEXT_PUBLIC_PAGES_URL` | `https://pagina.meubrush.com.br` |
+| `NEXT_PUBLIC_BILLING_URL` | `https://cobranca.meubrush.com.br` |
+| `NODE_VERSION` | `26` |
 
-**Configuração do projeto** (Workers e Pages › criar a partir do repositório do GitHub):
+### Endereço antigo, na Vercel
 
-| Campo | Valor |
-|---|---|
-| Nome | `blush-app` |
-| Branch de produção | `main` |
-| Diretório raiz | `frontend` |
-| Comando de build | `npm run build` |
-| Comando de publicação | `npx wrangler deploy` |
-| Preview de outras branches | desligado |
-| Variáveis de build | as seis `NEXT_PUBLIC_FIREBASE_*` do `blush-producao`, a `NEXT_PUBLIC_SUPPORT_WHATSAPP`, a `NEXT_PUBLIC_BILLING_URL`, a `NEXT_PUBLIC_PAGES_URL`, a `NEXT_PUBLIC_SITE_URL` e `NODE_VERSION` = `26` |
+O https://blush-system.vercel.app continua no ar com a versão de dezembro de 2026, para quem já usava, até a mudança de endereço.
+A publicação automática está desligada lá: um merge na `main` não chega nele. Os dois endereços usam o `blush-producao`, então o que é
+gravado em um aparece no outro, e não há dados para transferir. Só o cadastro de contas novas não funciona no antigo.
 
-**Troca de endereço**, com a Vercel ainda no ar:
+**Mudança de cada profissional:**
 
-1. No `blush-producao`, inclua o endereço novo em Authentication › Configurações › Domínios autorizados.
-2. Confira o site novo: entrar, abrir cada tela, instalar na tela inicial e pedir a troca de senha.
-3. Cada profissional abre o endereço antigo com internet e espera um minuto. O que foi salvo sem conexão
-   fica só no aparelho, guardado naquele endereço, até ser enviado.
-4. Cada profissional entra no endereço novo, refaz o ícone na tela inicial e apaga o antigo.
-5. Só depois, desligue a Vercel. Para voltar atrás antes disso, basta usar o endereço antigo: o banco é o mesmo.
+1. Abre o endereço antigo com internet e espera um minuto. O que foi salvo sem conexão fica só no aparelho, guardado
+   naquele endereço, até ser enviado.
+2. Entra no endereço novo, com o mesmo e-mail e a mesma senha, refaz o ícone na tela inicial e apaga o antigo.
+
+Depois que todas mudarem, espere um mês e apague o projeto na Vercel. Até lá, ele serve de plano B. Mudou alguma regra do banco ou o
+formato de um dado nesse tempo? Confira antes se a versão antiga continua funcionando.
 
 ### Página de apresentação
 
 A pasta `site/` tem a página que apresenta o app, os termos de uso (`/termos`) e a política de privacidade (`/privacidade`).
 É separada do app: só HTML, sem biblioteca e sem Firebase.
-
-| Endereço | Projeto na Cloudflare | Pasta |
-|---|---|---|
-| `<domínio>` | `blush-site` | `site` |
-| `app.<domínio>` | `blush-app` | `frontend` |
 
 - `site/config.mjs`: usuário do Instagram, endereço do app e endereço da página. O build para se faltar algum.
 - `site/index.html`: textos e visual da apresentação. O nome da plataforma vem do `brand.ts`.
@@ -408,7 +399,7 @@ npm run previa   # gera site/out mesmo com o config.mjs incompleto, para ver no 
 npm test
 ```
 
-Na Cloudflare, a configuração é a mesma do app, com o diretório raiz `site` e estas variáveis de build:
+Na Cloudflare, as variáveis de build são estas:
 
 | Nome | Valor |
 |---|---|
@@ -425,8 +416,6 @@ neste repositório, que é público. Sem elas, o `npm run build` para.
 **Termos e privacidade:** os textos descrevem o que o app faz de verdade. Atualize-os junto quando mudar o que o app guarda,
 as empresas que recebem dados, os prazos, o cancelamento ou a devolução, e troque a data em `frontend/src/lib/domain/terms.ts`.
 Mudança que afete direitos ou preço precisa de aviso a quem já usa, com 30 dias de antecedência.
-
-Nunca publique do computador com `wrangler deploy`: o build daqui aponta para o banco de testes.
 
 Outra alternativa sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
 (`firebase deploy --only hosting --project producao`).
