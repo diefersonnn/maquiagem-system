@@ -10,6 +10,7 @@ import { forgetSupportChoice } from '@/lib/support'
 import { useTenantAccess } from '@/lib/useTenantAccess'
 import { AgendaActionsProvider } from '@/components/appointments/AgendaActions'
 import SignupStatus from '@/components/signup/SignupStatus'
+import AccessNotice from '@/components/layout/AccessNotice'
 import Sidebar from '@/components/layout/Sidebar'
 import BottomNav from '@/components/layout/BottomNav'
 import NoTenant from '@/components/layout/NoTenant'
@@ -60,6 +61,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <div className="lg:pl-64">
           {access.support && <SupportBanner uid={user.uid} />}
           <main className="max-w-3xl mx-auto px-4 sm:px-6 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-12">
+            <AccessNotice paidUntil={access.paidUntil} email={user.email} />
             <RefDataError />
             {children}
           </main>
