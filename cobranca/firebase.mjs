@@ -6,8 +6,9 @@
 import { UserError } from './erro.mjs'
 
 const authUrl = env => env.FIREBASE_AUTH_URL ?? 'https://identitytoolkit.googleapis.com'
-const userUrl = (env, uid) =>
-  `${env.FIRESTORE_URL ?? 'https://firestore.googleapis.com'}/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/users/${encodeURIComponent(uid)}`
+const docUrl = (env, ...path) =>
+  `${env.FIRESTORE_URL ?? 'https://firestore.googleapis.com'}/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${path.map(encodeURIComponent).join('/')}`
+const userUrl = (env, uid) => docUrl(env, 'users', uid)
 
 const number = value => (value ? Number(value.doubleValue ?? value.integerValue) : NaN)
 
@@ -17,6 +18,7 @@ function toAccount(uid, { fields = {} }) {
   return {
     uid,
     role: fields.role?.stringValue,
+    tenantId: fields.tenantId?.stringValue ?? '',
     name: fields.nome?.stringValue ?? '',
     email: fields.email?.stringValue ?? '',
     /** null: o acesso não vence, e a conta não paga */
@@ -37,18 +39,25 @@ function tokenUid(token) {
   }
 }
 
-/** Cadastro de quem chamou, lido com o token da própria pessoa. */
+/**
+ * Cadastro de quem chamou, lido com o token da própria pessoa. O servidor das páginas (pasta pagina/)
+ * também usa. canRead diz se as regras deixam essa pessoa ler um documento, que pode nem existir.
+ */
 export async function callerAccount(env, authorization) {
   const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : ''
   const uid = tokenUid(token)
   if (!uid) throw new UserError(401, 'Entre de novo na sua conta.')
-  const response = await fetch(userUrl(env, uid), { headers: { Authorization: `Bearer ${token}` } })
+  const read = url => fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+  const response = await read(userUrl(env, uid))
   if (response.status === 401 || response.status === 403) throw new UserError(401, 'Entre de novo na sua conta.')
   if (response.status === 404) throw new UserError(403, 'Esta conta ainda não tem um espaço.')
   if (!response.ok) throw new Error(`Firestore: a leitura da conta respondeu ${response.status}`)
-  const account = toAccount(uid, await response.json())
-  if (account.role !== 'admin' || !account.paidUntil) throw new UserError(403, 'Esta conta não precisa de assinatura.')
-  return account
+  const canRead = async (...path) => {
+    const { ok, status } = await read(docUrl(env, ...path))
+    if (!ok && status !== 403 && status !== 404) throw new Error(`Firestore: a conferência do acesso respondeu ${status}`)
+    return status !== 403
+  }
+  return { ...toAccount(uid, await response.json()), canRead }
 }
 
 /** Vale por uma hora. O servidor pode reaproveitar entre chamadas. */

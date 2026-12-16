@@ -1,0 +1,3 @@
+Fontes sob a SIL Open Font License 1.1 (https://openfontlicense.org):
+- Figtree: https://github.com/erikdkennedy/figtree
+- Fraunces: https://github.com/undercasetype/Fraunces

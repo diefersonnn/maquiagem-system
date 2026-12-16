@@ -170,7 +170,7 @@ O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do �
 
 Os preços ficam em `PLANS`, no `subscription.ts`. Quem tem `precoMensal` paga esse valor e só usa o mensal.
 
-A pasta `cobranca/` é um servidor pequeno na Cloudflare, o único do projeto. O app não consegue fazer isso sozinho:
+A pasta `cobranca/` é um servidor pequeno na Cloudflare. O app não consegue fazer isso sozinho:
 a chave do Asaas não pode ficar no site, e quem avisa que o pagamento caiu é o Asaas.
 
 1. Em **Ajustes › Assinatura**, a pessoa escolhe o plano, o Pix ou o cartão, e informa o CPF ou o CNPJ. O servidor confere
@@ -211,6 +211,39 @@ Em Configurações › Variáveis e segredos:
 
 O servidor se recusa a funcionar com a chave de produção do Asaas e o banco de testes, ou o contrário.
 Testes: `npm test` em `cobranca/` (sem banco) e em `tools/` (o caminho inteiro, no emulador).
+
+### Páginas públicas
+
+Cada profissional pode ter uma página com foto, apresentação, contatos e serviços, em `<nome>.<domínio>`. Os pedidos de
+horário chegam pelo WhatsApp ou pelo Instagram dela: a página não agenda sozinha.
+
+A pasta `pagina/` é outro servidor pequeno na Cloudflare, sem nenhuma chave, com um banco próprio (D1). Assim as visitas
+não gastam a cota de leituras do Firebase, e o que é público fica separado dos dados das clientes.
+
+- Para publicar, o app manda o login da pessoa. O servidor lê o cadastro dela no Firestore com esse mesmo login e só mexe
+  na página do espaço dela. O suporte só mexe no espaço em que entrou, pela mesma regra das 8 horas.
+- Os serviços da página são uma cópia: mudar um preço em Ajustes só aparece lá depois de publicar de novo.
+- Dois espaços não podem ter o mesmo endereço, e os nomes do sistema são reservados (`RESERVED_SLUGS`).
+- **Tirar do ar** guarda a página e o endereço. Com o acesso vencido, a página continua no ar, mas não muda.
+- A página não tem JavaScript. O que a pessoa escreve vira texto (`escapeHtml`), e o navegador recusa qualquer código.
+- O que pode ser publicado está em `domain/publicPage.ts`, e o visual, em `domain/publicPageHtml.ts`.
+
+**Na Cloudflare:** projeto `blush-pagina`, diretório raiz `pagina`, sem comando de build, publicação com `npx wrangler deploy`.
+A primeira publicação cria o banco `blush-paginas`, e o servidor cria a tabela. Em Configurações › Variáveis e segredos,
+todas do tipo texto:
+
+| Nome | Valor |
+|---|---|
+| `FIREBASE_PROJECT_ID` | o mesmo do app |
+| `APP_ORIGIN` | endereço do app, sem barra no fim |
+| `PAGES_DOMAIN` | o domínio, sem `https://`. Vazio no teste: a página fica em `<endereço do servidor>/<nome>` |
+
+**Com o domínio:** crie no DNS um registro `AAAA`, nome `*`, valor `100::`, com o proxy ligado, e a rota `*.<domínio>/*` para o
+`blush-pagina`. A rota vence os domínios personalizados, então o app precisa da própria rota, `app.<domínio>/*`, mais
+específica. O certificado grátis cobre um nível só: `ana.<domínio>`, e não `www.ana.<domínio>`.
+
+**Apagar de vez** uma página, quando a pessoa pedir: no painel do D1, `DELETE FROM pages WHERE slug = 'nome';`.
+Antes do lançamento, apague as páginas de teste com `DELETE FROM pages;`.
 
 ### Nome da plataforma
 
@@ -465,6 +498,7 @@ maquiagem-system/
 │       └── types/
 ├── preparar.mjs               # prepara um computador para o projeto
 ├── cobranca/                  # servidor de cobrança (Cloudflare Worker): Asaas e vencimento
+├── pagina/                    # servidor das páginas públicas (Cloudflare Worker), com banco próprio
 ├── site/                      # página de apresentação
 ├── tools/                     # migração e testes das regras e da cobrança (emulador)
 │   ├── migrar.mjs             # o comando
