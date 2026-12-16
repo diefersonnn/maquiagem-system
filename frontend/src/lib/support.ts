@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Modo suporte: escolher um espaço, registrar a entrada e sair dele. E o vencimento das assinaturas.
+ * Modo suporte: escolher um espaço, registrar a entrada e sair dele. E cuidar das assinaturas.
  *
  * O espaço escolhido fica só nesta aba (sessionStorage). Entrar e sair recarregam a página,
  * porque o espaço é definido uma vez por carregamento (ver paths.ts).
@@ -14,6 +14,7 @@ import { clearDeviceCopy } from './auth'
 import { db } from './firebase'
 import { toDate } from './firestore'
 import { tenantRoot } from './paths'
+import type { Subscription } from './domain/subscription'
 import { readSupportChoice, supportSpaces, type SupportChoice, type SupportSpace } from './domain/support'
 
 const KEY = 'blush:suporte'
@@ -37,10 +38,10 @@ export async function loadSupportSpaces(): Promise<SupportSpace[]> {
   return supportSpaces(tenants, users.map(u => ({ ...u, data: { ...u.data, pagoAte: toDate(u.data.pagoAte) } })))
 }
 
-/** Muda o vencimento da assinatura (null = não vence). É uma transação para falhar sem internet. */
-export async function savePaidUntil(ownerUid: string, paidUntil: Date | null) {
+/** Muda o vencimento (null = não vence) e o preço combinado (null = preço normal). É uma transação para falhar sem internet. */
+export async function saveSubscription(ownerUid: string, { paidUntil, monthlyPrice }: Pick<Subscription, 'paidUntil' | 'monthlyPrice'>) {
   await runTransaction(db, async tx => {
-    tx.update(doc(db, 'users', ownerUid), { pagoAte: paidUntil ?? deleteField() })
+    tx.update(doc(db, 'users', ownerUid), { pagoAte: paidUntil ?? deleteField(), precoMensal: monthlyPrice ?? deleteField() })
   })
 }
 

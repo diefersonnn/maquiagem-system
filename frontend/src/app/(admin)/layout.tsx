@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
@@ -55,13 +55,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (access.status !== 'ready') return <NoTenant access={access} email={user.email} />
 
   return (
-    <RefDataProvider support={access.support}>
+    <RefDataProvider support={access.support} subscription={access.subscription}>
       <AgendaActionsProvider>
         <Sidebar />
         <div className="lg:pl-64">
           {access.support && <SupportBanner uid={user.uid} />}
           <main className="max-w-3xl mx-auto px-4 sm:px-6 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-12">
-            <AccessNotice paidUntil={access.paidUntil} email={user.email} />
+            <Suspense fallback={null}><AccessNotice subscription={access.subscription} email={user.email} /></Suspense>
             <RefDataError />
             {children}
           </main>

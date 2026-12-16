@@ -8,7 +8,7 @@
  *   POST   /asaas       avisos do Asaas
  */
 import { PLATFORM_NAME } from '../frontend/src/lib/brand.ts'
-import { firstDueDay, paidUntilAfter, PLANS, planPrice } from '../frontend/src/lib/domain/subscription.ts'
+import { cleanDocument, firstDueDay, paidUntilAfter, PLANS, planPrice } from '../frontend/src/lib/domain/subscription.ts'
 import * as asaas from './asaas.mjs'
 import { configProblem } from './config.mjs'
 import { UserError } from './erro.mjs'
@@ -37,10 +37,10 @@ async function currentSubscription(env, uid) {
 async function subscribe(env, account, body) {
   const plan = Object.hasOwn(PLANS, body?.plano) ? body.plano : null
   const billingType = Object.hasOwn(BILLING_TYPES, body?.forma) ? BILLING_TYPES[body.forma] : null
-  const document = typeof body?.documento === 'string' ? body.documento.replace(/[^0-9a-z]/gi, '').toUpperCase() : ''
+  const document = cleanDocument(body?.documento)
   const value = plan && planPrice(plan, account.monthlyPrice)
   if (!value || !billingType) throw new UserError(400, 'Escolha o plano e a forma de pagamento.')
-  if (document.length !== 11 && document.length !== 14) throw new UserError(400, 'Confira o CPF ou o CNPJ.')
+  if (!document) throw new UserError(400, 'Confira o CPF ou o CNPJ.')
   if (account.paidUntil - Date.now() > MAX_PAID_DAYS * 86_400_000) throw new UserError(400, 'Seu acesso já está pago por mais de um ano.')
 
   const customer = await asaas.saveCustomer(env, { uid: account.uid, name: account.name, email: account.email, document })

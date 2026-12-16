@@ -27,8 +27,8 @@ no **plano gratuito (Spark)** do Firebase.
 - **Mensagens prontas**: lembrete, chamar de volta e aniversário pelo WhatsApp (link wa.me, sem custo de API).
   No Instagram e no Facebook a mensagem é copiada para colar na conversa.
 - **Cadastro**: qualquer pessoa cria a conta, confirma o e-mail e espera a aprovação do suporte.
-- **Assinatura**: o suporte define até quando cada conta está paga. O app avisa antes de vencer e, depois da
-  tolerância, a conta fica só para consulta, com o backup liberado.
+- **Assinatura**: 14 dias grátis e, depois, Pix ou cartão pelo Asaas. O suporte também pode mudar a data.
+  O app avisa antes de vencer e, passada a tolerância, a conta fica só para consulta, com o backup liberado.
 - **Instalável na tela inicial** e abre sem internet (o Firestore guarda uma cópia no aparelho; gravações
   feitas sem internet sobem quando a conexão volta).
 
@@ -149,11 +149,11 @@ O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do �
 
 | Situação | O que acontece |
 |---|---|
-| Faltam 3 dias ou menos (`NOTICE_DAYS`) | aviso no alto das telas, e tudo funciona |
+| Faltam 3 dias ou menos (`NOTICE_DAYS`) | aviso no alto das telas, e tudo funciona. Com o cartão salvo, não avisa |
 | Venceu há até 5 dias (`GRACE_DAYS`) | aviso com a data limite, e tudo funciona |
 | Depois disso | só consulta: vê tudo e baixa o backup, mas não grava |
 
-- O suporte muda a data na primeira tela, embaixo de cada espaço, sem precisar entrar nele. A mudança chega na hora
+- O suporte muda a data e o preço combinado na primeira tela, embaixo de cada espaço, sem precisar entrar nele. A mudança chega na hora
   ao aparelho da profissional. **Sem vencimento** tira o campo.
 - Quem impede a gravação são as regras do banco, com a hora do servidor. O app repete a conta no `commit`
   (`src/lib/firestore.ts`) para avisar o motivo e não deixar uma gravação na fila que seria recusada depois.
@@ -173,8 +173,9 @@ Os preços ficam em `PLANS`, no `subscription.ts`. Quem tem `precoMensal` paga e
 A pasta `cobranca/` é um servidor pequeno na Cloudflare, o único do projeto. O app não consegue fazer isso sozinho:
 a chave do Asaas não pode ficar no site, e quem avisa que o pagamento caiu é o Asaas.
 
-1. O app pede a assinatura. O servidor confere quem é, pega o preço no banco, cria a assinatura no Asaas e devolve
-   a página de pagamento. O número do cartão só é digitado lá.
+1. Em **Ajustes › Assinatura**, a pessoa escolhe o plano, o Pix ou o cartão, e informa o CPF ou o CNPJ. O servidor confere
+   quem é, pega o preço no banco, cria a assinatura no Asaas e devolve a página de pagamento. O número do cartão só é
+   digitado lá.
 2. O Asaas avisa o pagamento em `/asaas`. O servidor pergunta ao Asaas se é verdade e aumenta o `pagoAte`.
 3. A primeira cobrança vence no fim do acesso atual. Quem paga antes não perde dias.
 
@@ -186,6 +187,9 @@ a chave do Asaas não pode ficar no site, e quem avisa que o pagamento caiu é o
   conta ler um cadastro e aumentar o vencimento. Ela não vê clientes, agenda nem Caixa.
 - Cancelar mantém o acesso até o vencimento. Estorno é feito no painel do Asaas, e o suporte ajusta a data.
 - Ao liberar uma conta de graça (**Sem vencimento**), cancele a assinatura dela no Asaas, se houver.
+
+No app, a variável `NEXT_PUBLIC_BILLING_URL` diz o endereço do servidor. Sem ela, a tela de assinatura não aparece, e o
+aviso de vencimento leva ao WhatsApp do suporte. Contas sem vencimento não veem a tela.
 
 **Conta de cobrança no Firebase**, à mão, uma por projeto: crie o usuário em Authentication, com uma senha longa, e o documento
 `users/{UID}` com um campo só, do tipo string: `role` = `cobranca`.
@@ -236,7 +240,7 @@ Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso pre
 2. Firestore: banco `(default)`, modo de produção, região `southamerica-east1`.
 3. Authentication: ative só E-mail/senha e crie uma conta fictícia. Para testar o cadastro, veja "Cadastro e aprovação".
 4. Publique as regras de `firestore.rules` (cole o texto como está).
-5. Registre um app Web e copie os seis valores para o `.env.local`. Se quiser, preencha também `NEXT_PUBLIC_SUPPORT_WHATSAPP`.
+5. Registre um app Web e copie os seis valores para o `.env.local`. Se quiser, preencha também `NEXT_PUBLIC_SUPPORT_WHATSAPP` e `NEXT_PUBLIC_BILLING_URL`.
 6. Crie o espaço da conta fictícia com o script de migração e a opção `--exemplo` (veja "Migração").
 
 No `.firebaserc`, o padrão é o `blush-testes`. O `blush-producao` tem o apelido `producao`: os comandos
@@ -272,7 +276,7 @@ e publica em https://blush-system.vercel.app (leva 1 a 2 minutos).
 - Para voltar uma versão: painel da Vercel › Deployments › versão anterior › Instant Rollback.
 - As credenciais do app Web do Firebase ficam nas variáveis de ambiente do projeto na Vercel
   (os mesmos seis `NEXT_PUBLIC_FIREBASE_*` de `frontend/.env.example`), separadas por Preview e Production.
-  A `NEXT_PUBLIC_SUPPORT_WHATSAPP` é opcional.
+  A `NEXT_PUBLIC_SUPPORT_WHATSAPP` e a `NEXT_PUBLIC_BILLING_URL` são opcionais.
 
 O site é só arquivos estáticos (sem servidor nem Cloud Functions), então o Firebase continua no plano Spark.
 
@@ -298,7 +302,7 @@ O banco e as contas continuam no Firebase: nenhum dado é movido.
 | Comando de build | `npm run build` |
 | Comando de publicação | `npx wrangler deploy` |
 | Preview de outras branches | desligado |
-| Variáveis de build | as seis `NEXT_PUBLIC_FIREBASE_*` do `blush-producao`, a `NEXT_PUBLIC_SUPPORT_WHATSAPP` e `NODE_VERSION` = `26` |
+| Variáveis de build | as seis `NEXT_PUBLIC_FIREBASE_*` do `blush-producao`, a `NEXT_PUBLIC_SUPPORT_WHATSAPP`, a `NEXT_PUBLIC_BILLING_URL` e `NODE_VERSION` = `26` |
 
 **Troca de endereço**, com a Vercel ainda no ar:
 

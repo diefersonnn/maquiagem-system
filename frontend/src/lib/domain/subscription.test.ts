@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  accessLabel, accessNotice, accessState, brazilDay, endOfPaidDay, firstDueDay, GRACE_DAYS, paidUntilAfter, planPrice, trialEnd,
+  accessLabel, accessNotice, accessState, brazilDay, cleanDocument, dayText, endOfPaidDay, firstDueDay, GRACE_DAYS, paidUntilAfter, planPrice, trialEnd,
 } from './subscription'
 
 const paid = endOfPaidDay(new Date(2027, 0, 10))
 const at = (day: number, hour = 12) => new Date(2027, 0, day, hour)
+const notice = (now: Date, paidUntil: Date | null = paid, autoRenew = false) => accessNotice({ paidUntil, autoRenew }, now)
 
 describe('acesso por assinatura', () => {
   it('vale até o último instante do dia pago', () => {
@@ -16,32 +17,37 @@ describe('acesso por assinatura', () => {
   it('sem vencimento, nunca avisa nem bloqueia', () => {
     const far = new Date(2099, 0, 1)
     expect(accessState(null, far)).toBe('active')
-    expect(accessNotice(null, far)).toBeNull()
+    expect(notice(far, null)).toBeNull()
     expect(accessLabel(null, far)).toBe('Sem vencimento')
   })
 
   it('avisa a partir de 3 dias antes, contando pelo calendário', () => {
-    expect(accessNotice(paid, at(6, 23))).toBeNull()
-    expect(accessNotice(paid, at(7, 0))?.title).toBe('A assinatura vence em 3 dias')
-    expect(accessNotice(paid, at(9, 23))?.title).toBe('A assinatura vence amanhã')
-    expect(accessNotice(paid, at(10, 1))).toEqual({
-      state: 'ending', title: 'A assinatura vence hoje', text: 'O acesso está pago até 10/01/2027.',
+    expect(notice(at(6, 23))).toBeNull()
+    expect(notice(at(7, 0))?.title).toBe('O acesso vence em 3 dias')
+    expect(notice(at(9, 23))?.title).toBe('O acesso vence amanhã')
+    expect(notice(at(10, 1))).toEqual({
+      state: 'ending', title: 'O acesso vence hoje', text: 'Para continuar gravando, pague a assinatura até 10/01/2027.',
     })
+  })
+
+  it('com o cartão salvo, só avisa se a cobrança falhar', () => {
+    expect(notice(at(10), paid, true)).toBeNull()
+    expect(notice(at(11), paid, true)?.state).toBe('late')
   })
 
   it('depois do vencimento, grava por mais 5 dias', () => {
     expect(GRACE_DAYS).toBe(5)
     expect(accessState(paid, at(15, 23))).toBe('late')
-    expect(accessNotice(paid, at(12))?.text).toBe(
-      'O vencimento foi em 10/01/2027. Sem o pagamento até 15/01/2027, o acesso fica só para consulta.',
+    expect(notice(at(12))?.text).toBe(
+      'O vencimento foi em 10/01/2027. Sem o pagamento até 15/01/2027, ele fica só para consulta.',
     )
     expect(accessState(paid, at(16, 0))).toBe('readOnly')
-    expect(accessNotice(paid, at(16))?.title).toBe('Acesso só para consulta')
+    expect(notice(at(16))?.title).toBe('Acesso só para consulta')
   })
 
   it('resume a situação para o suporte', () => {
-    expect(accessLabel(paid, at(1))).toBe('Pago até 10/01/2027')
-    expect(accessLabel(paid, at(10))).toBe('Pago até 10/01/2027')
+    expect(accessLabel(paid, at(1))).toBe('Acesso até 10/01/2027')
+    expect(accessLabel(paid, at(10))).toBe('Acesso até 10/01/2027')
     expect(accessLabel(paid, at(12))).toBe('Venceu em 10/01/2027')
     expect(accessLabel(paid, at(20))).toBe('Só consulta: venceu em 10/01/2027')
   })
@@ -57,9 +63,15 @@ describe('planos e cobranças', () => {
     expect([planPrice('mensal', 39.9), planPrice('anual', 39.9)]).toEqual([39.9, null])
   })
 
+  it('lê CPF e CNPJ, também com letras', () => {
+    expect([cleanDocument('249.715.637-92'), cleanDocument(' 12.abc.345/01de-35 ')]).toEqual(['24971563792', '12ABC34501DE35'])
+    for (const raw of ['', '123', 'ABCDEFGHIJK', '12.abc.345/01de-3x', 24971563792, null]) expect(cleanDocument(raw)).toBeNull()
+  })
+
   it('usa o dia do Brasil, e não o do servidor', () => {
     expect(brazilDay(new Date('2027-01-11T02:59:00Z'))).toBe('2027-01-10')
     expect(brazilDay(new Date('2027-01-11T03:00:00Z'))).toBe('2027-01-11')
+    expect(dayText('2027-01-10')).toBe('10/01/2027')
   })
 
   it('a primeira cobrança vence no fim do acesso atual, ou hoje', () => {
