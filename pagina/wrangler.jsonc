@@ -4,8 +4,9 @@
   "name": "blush-pagina",
   "main": "servidor.mjs",
   "compatibility_date": "2026-12-01",
-  // Endereço de teste (workers.dev). Com o domínio próprio no ar, troque por false
-  "workers_dev": true,
+  // Tudo o que não é de outro projeto: as páginas, o "www" e o endereço do servidor (pagina.<domínio>)
+  "routes": [{ "pattern": "*.meubrush.com.br/*", "zone_name": "meubrush.com.br" }],
+  "workers_dev": false,
   "preview_urls": false,
   // As variáveis são preenchidas no painel da Cloudflare. Sem isto, cada publicação as apagaria
   "keep_vars": true,
