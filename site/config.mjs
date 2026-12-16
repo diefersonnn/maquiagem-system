@@ -1,7 +1,7 @@
 /** O que muda sem mexer no texto da página. Nada aqui é segredo: tudo fica visível no site. */
 
 /** Usuário do Instagram, sem @. Os botões "Chamar no direct" abrem a conversa com ele. */
-export const INSTAGRAM = ''
+export const INSTAGRAM = 'blush_ofc'
 
 /** Endereço do app, para o botão "Entrar". Com o domínio, passa a ser https://app.<domínio> */
 export const APP_URL = 'https://blush-system.vercel.app'
