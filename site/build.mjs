@@ -44,7 +44,7 @@ export function pick(template, open) {
   return template.replace(new RegExp(`<!--${drop}-->[^]*?<!--/${drop}-->`, 'g'), '').replace(new RegExp(`<!--/?${keep}-->`, 'g'), '')
 }
 
-/** 478.8 → "R$ 478,80" */
+/** 418.8 → "R$ 418,80" */
 const money = value => `R$&nbsp;${value.toFixed(2).replace('.', ',')}`
 
 /** O que a pessoa digitou nas variáveis entra como texto. Na prévia, o que falta aparece entre colchetes. */
