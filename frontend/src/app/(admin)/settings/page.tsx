@@ -23,6 +23,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { hasBilling } from '@/lib/billing'
 import { hasPages } from '@/lib/pages'
 import { useRefData } from '@/lib/refdata'
+import { hasSite, PRIVACY_URL, TERMS_URL } from '@/lib/site'
 import { saveSetting } from '@/lib/firestore'
 import { useWrite } from '@/lib/useWrite'
 import { cn, formatCurrency } from '@/lib/utils'
@@ -281,6 +282,12 @@ function Settings() {
       >
         <LogOut size={20} /> {leaving ? 'Saindo…' : 'Sair da conta'}
       </button>
+      {hasSite && (
+        <p className="flex justify-center gap-6 mt-3 text-[15px] text-muted">
+          <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-12 underline">Termos de uso</a>
+          <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-12 underline">Privacidade</a>
+        </p>
+      )}
     </>
   )
 }
