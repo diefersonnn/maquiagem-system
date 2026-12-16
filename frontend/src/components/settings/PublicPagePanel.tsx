@@ -103,7 +103,7 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
   })
 
   return (
-    <form className="space-y-4" onSubmit={e => { e.preventDefault(); publish() }}>
+    <form className="space-y-4" onChange={() => setError('')} onSubmit={e => { e.preventDefault(); publish() }}>
       <section className="card p-4 sm:p-5 space-y-5">
         <div className="flex items-center gap-4">
           <span className="w-24 h-[120px] rounded-t-full rounded-b-xl bg-soft text-brand overflow-hidden flex items-center justify-center shrink-0">
