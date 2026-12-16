@@ -7,8 +7,12 @@ export const SUPPORT_HOURS = 8
 
 export interface SupportSpace extends TenantInfo {
   id: string
+  /** Conta dona do espaço, vazio se não houver */
+  ownerUid: string
   ownerName: string
   ownerEmail: string
+  /** Vencimento da assinatura (ver subscription.ts) */
+  paidUntil: Date | null
 }
 
 type Row = { id: string; data: Record<string, unknown> }
@@ -19,11 +23,18 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
 /** Junta cada espaço com a conta dona dele, em ordem alfabética. */
 export function supportSpaces(tenants: Row[], users: Row[]): SupportSpace[] {
-  const owners = new Map(users.filter(u => u.data.role === 'admin').map(u => [u.data.tenantId, u.data]))
+  const owners = new Map(users.filter(u => u.data.role === 'admin').map(u => [u.data.tenantId, u]))
   return tenants
     .map(t => {
       const owner = owners.get(t.id)
-      return { id: t.id, ...toTenantInfo(t.data), ownerName: text(owner?.nome), ownerEmail: text(owner?.email) }
+      return {
+        id: t.id,
+        ...toTenantInfo(t.data),
+        ownerUid: owner?.id ?? '',
+        ownerName: text(owner?.data.nome),
+        ownerEmail: text(owner?.data.email),
+        paidUntil: owner?.data.pagoAte instanceof Date ? owner.data.pagoAte : null,
+      }
     })
     .sort(byName)
 }

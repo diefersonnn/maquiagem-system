@@ -2,6 +2,9 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import type { AppointmentView } from '@/types'
+import { useToast } from '@/app/providers'
+import { isReadOnly } from '@/lib/firestore'
+import { READ_ONLY_MESSAGE } from '@/lib/domain/subscription'
 import BookingSheet, { type BookingPrefill } from './BookingSheet'
 import AppointmentSheet from './AppointmentSheet'
 
@@ -18,18 +21,23 @@ export function AgendaActionsProvider({ children }: { children: React.ReactNode 
   const [booking, setBooking] = useState<{ n: number; prefill?: BookingPrefill; appointment?: AppointmentView; focus?: 'date' } | null>(null)
   const [detailId, setDetailId] = useState<string | null>(null)
   const counter = useRef(0)
+  const { addToast } = useToast()
 
   const closeDetail = useCallback(() => setDetailId(null), [])
   const closeBooking = useCallback(() => setBooking(null), [])
 
   const api = useMemo<AgendaActions>(() => ({
-    newAppointment: prefill => setBooking({ n: ++counter.current, prefill }),
+    newAppointment: prefill => {
+      // Avisa antes de a pessoa preencher tudo
+      if (isReadOnly()) addToast('error', READ_ONLY_MESSAGE)
+      else setBooking({ n: ++counter.current, prefill })
+    },
     editAppointment: (appointment, focus) => {
       setDetailId(null)
       setBooking({ n: ++counter.current, appointment, focus })
     },
     showAppointment: id => setDetailId(id),
-  }), [])
+  }), [addToast])
 
   return (
     <AgendaActionsContext.Provider value={api}>

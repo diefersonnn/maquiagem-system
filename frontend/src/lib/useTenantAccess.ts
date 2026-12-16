@@ -4,13 +4,15 @@ import { useEffect, useState } from 'react'
 import { setProfileName } from '@/hooks/useAuth'
 import { doc, onSnapshot, type FirestoreError } from 'firebase/firestore'
 import { db } from './firebase'
+import { setPaidUntil, toDate } from './firestore'
 import { openTenant } from './paths'
 import { resolveTenantAccess } from './domain/tenant'
 import { savedSupportChoice } from './support'
 
 export type TenantState =
   | { status: 'loading' | 'none' | 'offline' }
-  | { status: 'ready'; support: boolean }
+  /** paidUntil: vencimento da assinatura (null = não vence, ou quem abriu foi o suporte) */
+  | { status: 'ready'; support: boolean; paidUntil: Date | null }
   /** Conta de suporte que ainda não escolheu o espaço */
   | { status: 'choose'; name: string }
   | { status: 'error'; error: FirestoreError }
@@ -31,9 +33,13 @@ export function useTenantAccess(uid: string | null): TenantState {
   useEffect(() => {
     if (!uid) return
     const update = (access: TenantState) => setState({ uid, access })
-    const open = (tenantId: string, support: boolean) => {
-      if (openTenant(tenantId)) setState(s => (s.uid === uid && s.access.status === 'ready' ? s : { uid, access: { status: 'ready', support } }))
-      else window.location.reload()
+    const open = (tenantId: string, support: boolean, paidUntil: Date | null) => {
+      if (!openTenant(tenantId)) return window.location.reload()
+      setPaidUntil(paidUntil)
+      setState(s => {
+        const same = s.uid === uid && s.access.status === 'ready' && s.access.paidUntil?.getTime() === paidUntil?.getTime()
+        return same ? s : { uid, access: { status: 'ready', support, paidUntil } }
+      })
     }
     const timer = setTimeout(() => update({ status: 'offline' }), SERVER_TIMEOUT_MS)
 
@@ -47,9 +53,9 @@ export function useTenantAccess(uid: string | null): TenantState {
         clearTimeout(timer)
         setProfileName(snap.data()?.nome)
         if (access.kind === 'none') return update({ status: 'none' })
-        if (access.kind === 'tenant') return open(access.tenantId, false)
+        if (access.kind === 'tenant') return open(access.tenantId, false, toDate(snap.data()?.pagoAte))
         const choice = savedSupportChoice(uid)
-        if (choice) open(choice.tenantId, true)
+        if (choice) open(choice.tenantId, true, null)
         else update({ status: 'choose', name: access.name })
       },
       error => {
