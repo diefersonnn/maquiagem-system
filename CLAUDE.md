@@ -62,5 +62,6 @@ No PowerShell do Windows, rode um comando por vez: o `&&` só existe no PowerShe
 
 - A hospedagem está de mudança da Vercel para a Cloudflare (veja "Publicar" no `README.md`).
 - O Preview da Vercel falha de propósito até ter variáveis próprias, do `blush-testes`.
-- Antes de abrir o cadastro: termos de uso, política de privacidade e um jeito de suspender o acesso pelo app.
+- Antes de abrir o cadastro: termos de uso e política de privacidade.
+- Conta aprovada começa sem vencimento (`pagoAte`): por enquanto, o suporte define a data à mão.
 - A saudação em Hoje mostra só a primeira palavra do nome.
