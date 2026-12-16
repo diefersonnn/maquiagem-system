@@ -2,6 +2,9 @@
   // Publicação da página de apresentação na Cloudflare, separada do app (veja frontend/wrangler.jsonc).
   "name": "blush-site",
   "compatibility_date": "2026-12-01",
+  // Endereço de teste (workers.dev). Com o domínio próprio no ar, troque por false
+  "workers_dev": true,
+  "preview_urls": false,
   "assets": {
     "directory": "./out"
   }
