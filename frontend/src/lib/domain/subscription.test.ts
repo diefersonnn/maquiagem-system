@@ -59,8 +59,8 @@ describe('planos e cobranças', () => {
   })
 
   it('preço combinado vale só no mensal', () => {
-    expect([planPrice('mensal', null), planPrice('anual', null)]).toEqual([49.9, 478.8])
-    expect([planPrice('mensal', 39.9), planPrice('anual', 39.9)]).toEqual([39.9, null])
+    expect([planPrice('mensal', null), planPrice('anual', null)]).toEqual([39.9, 418.8])
+    expect([planPrice('mensal', 34.9), planPrice('anual', 34.9)]).toEqual([34.9, null])
   })
 
   it('lê CPF e CNPJ, também com letras', () => {
