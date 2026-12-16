@@ -1,0 +1,9 @@
+# Lido só pela Cloudflare. Os mesmos cabeçalhos estão no firebase.json.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+
+# O nome destes arquivos muda a cada versão, então podem ficar guardados no aparelho
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
