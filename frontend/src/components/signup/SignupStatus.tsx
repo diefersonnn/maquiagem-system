@@ -13,6 +13,7 @@ import { errorMessage } from '@/lib/firestore'
 import { cleanSignup, type SignupData, type SignupRequest } from '@/lib/domain/signup'
 import { savedSignupDraft, sendSignupRequest, useSignupRequest } from '@/lib/signup'
 import SignupFields, { type SignupForm } from './SignupFields'
+import TermsCheck from './TermsCheck'
 
 const ERROR_TEXT = 'text-[15px] text-red-600 dark:text-red-400'
 const RESEND_AFTER_MS = 60_000
@@ -85,8 +86,8 @@ function VerifyEmail({ email, onVerified }: { email: string | null; onVerified: 
 function RequestForm({ uid, email }: { uid: string; email: string | null }) {
   const [draft] = useState(() => savedSignupDraft(uid))
   const [form, setForm] = useState<SignupForm>(() => draft
-    ? { ...draft, whatsapp: maskPhone(draft.whatsapp) }
-    : { nome: auth.currentUser?.displayName ?? '', whatsapp: '', negocio: '', type: null })
+    ? { ...draft, whatsapp: maskPhone(draft.whatsapp), aceite: true }
+    : { nome: auth.currentUser?.displayName ?? '', whatsapp: '', negocio: '', type: null, aceite: false })
   const [sending, setSending] = useState(draft !== null)
   const [error, setError] = useState('')
   const started = useRef(false)
@@ -127,6 +128,7 @@ function RequestForm({ uid, email }: { uid: string; email: string | null }) {
     <AccountGate icon={ClipboardList} title="Complete seu cadastro" text="E-mail confirmado. Confira os dados e envie para análise." email={email}>
       <form className="space-y-4 pb-2" noValidate onSubmit={handleSubmit}>
         <SignupFields form={form} onChange={setForm} />
+        <TermsCheck checked={form.aceite} onChange={aceite => { setForm({ ...form, aceite }); setError('') }} />
         {error && <p role="alert" className={ERROR_TEXT}>{error}</p>}
         <button type="submit" className="btn-primary w-full">Enviar para análise</button>
       </form>

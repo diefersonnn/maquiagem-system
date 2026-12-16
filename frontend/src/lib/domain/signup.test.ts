@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { cleanSignup, readSignupDraft, SIGNUP_NAME_MAX, toSignupRequest } from './signup'
+import { TERMS_VERSION } from './terms'
 
-const valid = { nome: ' Bia  Teste ', whatsapp: '(00) 90000-0000', negocio: ' Studio  Novo ', type: 'estetica' as const }
+const valid = { nome: ' Bia  Teste ', whatsapp: '(00) 90000-0000', negocio: ' Studio  Novo ', type: 'estetica' as const, aceite: true }
 
 describe('cleanSignup', () => {
   it('limpa os espaços e deixa só os números do WhatsApp', () => {
-    expect(cleanSignup(valid)).toEqual({ nome: 'Bia Teste', whatsapp: '00900000000', negocio: 'Studio Novo', type: 'estetica' })
+    expect(cleanSignup(valid)).toEqual({ nome: 'Bia Teste', whatsapp: '00900000000', negocio: 'Studio Novo', type: 'estetica', termos: TERMS_VERSION })
     expect(cleanSignup({ ...valid, whatsapp: '(00) 3000-0000' }).whatsapp).toBe('0030000000')
   })
 
@@ -15,6 +16,7 @@ describe('cleanSignup', () => {
     expect(() => cleanSignup({ ...valid, negocio: ' ' })).toThrow('nome do negócio')
     expect(() => cleanSignup({ ...valid, negocio: 'a'.repeat(61) })).toThrow('60')
     expect(() => cleanSignup({ ...valid, type: null })).toThrow('tipo')
+    expect(() => cleanSignup({ ...valid, aceite: false })).toThrow('termos')
     for (const whatsapp of ['', '90000-0000', '123456789012']) expect(() => cleanSignup({ ...valid, whatsapp })).toThrow('DDD')
   })
 })
@@ -29,6 +31,13 @@ describe('readSignupDraft', () => {
     for (const raw of [null, '', '{', 'null', '1', '{}', JSON.stringify({ ...valid, type: 'outro' }), JSON.stringify({ ...valid, negocio: 5 })]) {
       expect(readSignupDraft(raw)).toBeNull()
     }
+  })
+})
+
+describe('aceite dos termos', () => {
+  it('se a versão mudou depois do cadastro, pede de novo', () => {
+    expect(TERMS_VERSION).toMatch(/^20\d{2}-\d{2}-\d{2}$/)
+    expect(readSignupDraft(JSON.stringify({ ...cleanSignup(valid), termos: '2020-01-01' }))).toBeNull()
   })
 })
 

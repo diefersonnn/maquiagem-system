@@ -41,6 +41,7 @@ UIDs, e-mails ou telefones de pessoas reais, nem o número do suporte.
 - Contas e decisões são funções puras em `frontend/src/lib/domain`, com testes.
 - Código simples, sem dependência nova sem necessidade. O app é usado no celular: confira em 360 px de largura.
 - Textos em português, neutros quanto ao gênero de quem usa e das clientes. Use hífen (-), nunca travessão.
+- Mudou o que o app guarda, quem recebe dados, um prazo ou a devolução? Atualize junto os termos e a privacidade, em `site/textos`.
 - O nome da plataforma fica só em `frontend/src/lib/brand.ts`. A página de apresentação (`site/`) também lê de lá.
 
 ## Comandos
@@ -70,5 +71,5 @@ No PowerShell do Windows, rode um comando por vez: o `&&` só existe no PowerShe
 
 - A hospedagem está de mudança da Vercel para a Cloudflare (veja "Publicar" no `README.md`).
 - O Preview da Vercel falha de propósito até ter variáveis próprias, do `blush-testes`.
-- Antes de abrir o cadastro: termos de uso e política de privacidade.
+- Antes de abrir o cadastro: preencher as variáveis `RESPONSAVEL_*` do `blush-site` (veja "Página de apresentação" no `README.md`).
 - A saudação em Hoje mostra só a primeira palavra do nome.

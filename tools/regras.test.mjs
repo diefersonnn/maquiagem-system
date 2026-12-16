@@ -9,6 +9,7 @@ import { TENANT_COLLECTIONS, TENANT_NAME_MAX, TENANT_TYPES as APP_TYPES } from '
 import { SIGNUP_NAME_MAX } from '../frontend/src/lib/domain/signup.ts'
 import { accessState, GRACE_DAYS, TRIAL_DAYS, trialEnd } from '../frontend/src/lib/domain/subscription.ts'
 import { SUPPORT_HOURS } from '../frontend/src/lib/domain/support.ts'
+import { TERMS_VERSION } from '../frontend/src/lib/domain/terms.ts'
 import { COLLECTIONS, TENANT_TYPES } from './migracao.mjs'
 
 const rulesFile = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')
@@ -418,7 +419,7 @@ describe('firestore.rules', () => {
   describe('cadastro', () => {
     const person = (uid, email_verified = true) => env.authenticatedContext(uid, { email: `${uid}@exemplo.com`, email_verified }).firestore()
     const request = (uid, change = {}) => ({
-      nome: 'Pessoa Nova', email: `${uid}@exemplo.com`, whatsapp: '00900000000', negocio: 'Studio Novo', type: 'estetica',
+      nome: 'Pessoa Nova', email: `${uid}@exemplo.com`, whatsapp: '00900000000', negocio: 'Studio Novo', type: 'estetica', termos: TERMS_VERSION,
       status: 'pendente', createdAt: serverTimestamp(), ...change,
     })
     const send = (uid, change, verified) => setDoc(doc(person(uid, verified), `signupRequests/${uid}`), request(uid, change))
@@ -444,6 +445,7 @@ describe('firestore.rules', () => {
         { nome: '' }, { nome: '   ' }, { nome: 1 }, { nome: 'a'.repeat(SIGNUP_NAME_MAX + 1) },
         { negocio: '' }, { negocio: 'a'.repeat(TENANT_NAME_MAX + 1) },
         { whatsapp: '' }, { whatsapp: '(00) 90000-0000' }, { whatsapp: '1'.repeat(9) }, { whatsapp: '1'.repeat(12) }, { whatsapp: 11900000000 },
+        { termos: '' }, { termos: true }, { termos: 'sim' }, { termos: `${TERMS_VERSION} ` },
         { createdAt: Timestamp.fromMillis(0) }, { role: 'suporte' }, { reviewedBy: 'nova' },
       ]
       for (const change of invalid) await assertFails(send('nova', change))
