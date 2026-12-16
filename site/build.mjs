@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { PLATFORM_NAME, PLATFORM_TAGLINE } from '../frontend/src/lib/brand.ts'
 import { escapeHtml } from '../frontend/src/lib/domain/publicPageHtml.ts'
-import { cleanDocument, GRACE_DAYS, TRIAL_DAYS } from '../frontend/src/lib/domain/subscription.ts'
+import { cleanDocument, GRACE_DAYS, PLANS, TRIAL_DAYS } from '../frontend/src/lib/domain/subscription.ts'
 import { TERMS_VERSION } from '../frontend/src/lib/domain/terms.ts'
 import * as config from './config.mjs'
 
@@ -38,6 +38,15 @@ export function fill(template, values) {
   })
 }
 
+/** Deixa só o trecho que vale: <!--aberto-->...<!--/aberto--> ou <!--fechado-->...<!--/fechado-->. */
+export function pick(template, open) {
+  const [keep, drop] = open ? ['aberto', 'fechado'] : ['fechado', 'aberto']
+  return template.replace(new RegExp(`<!--${drop}-->[^]*?<!--/${drop}-->`, 'g'), '').replace(new RegExp(`<!--/?${keep}-->`, 'g'), '')
+}
+
+/** 478.8 → "R$ 478,80" */
+const money = value => `R$&nbsp;${value.toFixed(2).replace('.', ',')}`
+
 /** O que a pessoa digitou nas variáveis entra como texto. Na prévia, o que falta aparece entre colchetes. */
 function ownerValues(owner) {
   const text = (key, missing) => escapeHtml(owner[key].trim() || `[${missing}]`)
@@ -62,6 +71,9 @@ export function pageValues({ INSTAGRAM, APP_URL, SITE_URL, OWNER }) {
     VERSAO: new Date(`${TERMS_VERSION}T12:00:00Z`).toLocaleDateString('pt-BR', { dateStyle: 'long', timeZone: 'UTC' }),
     DIAS_TESTE: String(TRIAL_DAYS),
     TOLERANCIA: String(GRACE_DAYS),
+    MENSAL: money(PLANS.mensal.price),
+    ANUAL: money(PLANS.anual.price),
+    ANUAL_POR_MES: money(PLANS.anual.price / PLANS.anual.months),
     ...ownerValues(OWNER),
   }
 }
@@ -70,7 +82,7 @@ export function pageValues({ INSTAGRAM, APP_URL, SITE_URL, OWNER }) {
 export function pages(config) {
   const values = pageValues(config)
   return {
-    'index.html': fill(read('index.html'), values),
+    'index.html': fill(pick(read('index.html'), config.SIGNUP_OPEN), values),
     ...Object.fromEntries(Object.entries(DOCUMENTS).map(([name, title]) => [`${name}.html`, fill(read('documento.html'), {
       ...values, TITULO: title, PAGINA: name, TEXTO: fill(read(`textos/${name}.html`), values),
     })])),

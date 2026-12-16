@@ -5,9 +5,6 @@ Cada profissional tem o próprio espaço, do tipo maquiagem ou estética.
 Roda como **site estático** na Cloudflare (https://app.meubrush.com.br) e usa o Firestore e o Authentication
 no **plano gratuito (Spark)** do Firebase.
 
-> Em transição: o site no ar ainda é a versão para uma profissional só, com os dados na raiz do banco.
-> Nesta branch, cada profissional tem o próprio **espaço** (veja abaixo).
-
 ## Funcionalidades
 
 - **Hoje**: a agenda do dia primeiro, com a próxima cliente em destaque, WhatsApp e **Feito** a um toque.
@@ -122,7 +119,8 @@ As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar
   vão sem o botão que volta para o app.
 - **Ações do usuário**: ligue a criação de contas. Desligue a exclusão de contas, que vem ligada em projeto novo.
 
-Com a criação desligada, a tela avisa que o cadastro está fechado. É assim que se fecha o cadastro a qualquer momento.
+Com a criação desligada, a tela avisa que o cadastro está fechado. É assim que se fecha o cadastro a qualquer momento:
+tire também a variável `CADASTRO_ABERTO` do `blush-site` e publique de novo, para os botões saírem da apresentação.
 O nome que aparece nos e-mails é o ID do projeto. O campo de nome público só existe com o login do Google ativado
 ([documentação](https://firebase.google.com/docs/auth/faq-and-troubleshooting)).
 
@@ -173,7 +171,7 @@ O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do �
 | Mensal | R$ 49,90 |
 | Anual | R$ 478,80 (R$ 39,90 por mês) |
 
-Os preços ficam em `PLANS`, no `subscription.ts`. Quem tem `precoMensal` paga esse valor e só usa o mensal.
+Os preços ficam em `PLANS`, no `subscription.ts`, e a apresentação mostra os mesmos. Quem tem `precoMensal` paga esse valor e só usa o mensal.
 
 A pasta `cobranca/` é um servidor pequeno na Cloudflare. O app não consegue fazer isso sozinho:
 a chave do Asaas não pode ficar no site, e quem avisa que o pagamento caiu é o Asaas.
@@ -405,12 +403,13 @@ Na Cloudflare, as variáveis de build são estas:
 | Nome | Valor |
 |---|---|
 | `NODE_VERSION` | `26` |
+| `CADASTRO_ABERTO` | `sim` mostra os botões de teste grátis. Sem ela, os botões levam ao direct |
 | `RESPONSAVEL_NOME` | nome completo ou razão social de quem oferece o app |
 | `RESPONSAVEL_DOCUMENTO` | CPF ou CNPJ, com pontos e traço |
 | `RESPONSAVEL_ENDERECO` | rua, número, cidade, estado e CEP |
 | `RESPONSAVEL_EMAIL` | e-mail de contato e de assuntos de privacidade |
 
-As quatro últimas aparecem no site, porque a lei do comércio eletrônico
+As quatro `RESPONSAVEL_*` aparecem no site, porque a lei do comércio eletrônico
 ([Decreto 7.962/2013](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm)) exige. Ficam só lá, e não
 neste repositório, que é público. Sem elas, o `npm run build` para.
 
