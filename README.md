@@ -168,8 +168,8 @@ O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do �
 
 | Plano | Preço |
 |---|---|
-| Mensal | R$ 49,90 |
-| Anual | R$ 478,80 (R$ 39,90 por mês) |
+| Mensal | R$ 39,90 |
+| Anual | R$ 418,80 (R$ 34,90 por mês) |
 
 Os preços ficam em `PLANS`, no `subscription.ts`, e a apresentação mostra os mesmos. Quem tem `precoMensal` paga esse valor e só usa o mensal.
 
@@ -223,7 +223,7 @@ As regras estão nos termos de uso (`site/textos/termos.html`). Os pedidos chega
    - até 7 dias depois do primeiro pagamento da assinatura: tudo;
    - mensal, depois disso: nada, e o acesso continua até o vencimento;
    - anual, depois disso: o valor pago menos os meses usados, pelo preço do mensal na data da contratação. Mês começado conta
-     inteiro. Com 4 meses: 478,80 - 4 x 49,90 = R$ 279,20. A partir do 10º mês, não sobra nada.
+     inteiro. Com 4 meses: 418,80 - 4 x 39,90 = R$ 259,20. A partir do 11º mês, não sobra nada.
 3. No Asaas, abra a cobrança e use **Estornar**, com esse valor.
 4. Na primeira tela do suporte, ajuste o vencimento para o dia da devolução. O estorno não muda a data sozinho.
 

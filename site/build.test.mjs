@@ -54,7 +54,7 @@ test('com o cadastro fechado, nada leva a ele; aberto, os botões levam', () => 
 
 test('o preço é o mesmo do app', () => {
   const { MENSAL, ANUAL, ANUAL_POR_MES } = pageValues(ok)
-  assert.deepEqual([MENSAL, ANUAL, ANUAL_POR_MES], ['R$&nbsp;49,90', 'R$&nbsp;478,80', 'R$&nbsp;39,90'])
+  assert.deepEqual([MENSAL, ANUAL, ANUAL_POR_MES], ['R$&nbsp;39,90', 'R$&nbsp;418,80', 'R$&nbsp;34,90'])
 })
 
 test('os dados do responsável entram como texto, e o CNPJ ganha o nome certo', () => {
