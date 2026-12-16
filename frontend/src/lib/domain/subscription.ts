@@ -4,6 +4,8 @@
  * O campo pagoAte de users/{uid} guarda o fim do último dia pago. Sem ele, o acesso não vence.
  * Alguns dias depois do vencimento, a conta passa a só consultar: as regras do Firestore
  * recusam as gravações, e o app avisa antes de tentar.
+ *
+ * O servidor de cobrança (pasta cobranca/) também usa este arquivo: não importe nada aqui.
  */
 
 /** Dias depois do vencimento em que ainda dá para gravar. As regras do Firestore têm o mesmo número. */
@@ -11,6 +13,9 @@ export const GRACE_DAYS = 5
 
 /** Dias antes do vencimento em que o aviso aparece. */
 export const NOTICE_DAYS = 3
+
+/** Teste grátis: dias de acesso que a aprovação do cadastro já dá. */
+export const TRIAL_DAYS = 14
 
 const DAY = 86_400_000
 
@@ -66,6 +71,64 @@ export function accessNotice(paidUntil: Date | null, now: Date): AccessNotice | 
     title: 'Acesso só para consulta',
     text: `A assinatura venceu em ${dateText(paidUntil)}. Seus dados continuam guardados: dá para ver tudo e baixar o backup, mas não para gravar.`,
   }
+}
+
+/** Vencimento de uma conta aprovada agora. */
+export function trialEnd(now: Date): Date {
+  return endOfPaidDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + TRIAL_DAYS))
+}
+
+// ─── Planos e cobranças ──────────────────────────────────────────────────────
+
+/** cycle é o nome da periodicidade no Asaas. */
+export const PLANS = {
+  mensal: { label: 'Mensal', price: 49.9, months: 1, cycle: 'MONTHLY' },
+  anual: { label: 'Anual', price: 478.8, months: 12, cycle: 'YEARLY' },
+} as const
+
+export type PlanId = keyof typeof PLANS
+
+/** Preço do plano. Quem tem preço mensal combinado só usa o mensal: para o anual, devolve null. */
+export function planPrice(plan: PlanId, monthlyPrice: number | null): number | null {
+  if (monthlyPrice === null) return PLANS[plan].price
+  return plan === 'mensal' ? monthlyPrice : null
+}
+
+/** Dia no Brasil, "2027-01-10", em qualquer fuso (o servidor roda em UTC). */
+export function brazilDay(date: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(date)
+}
+
+const atNoonUtc = (day: string) => new Date(`${day}T12:00:00Z`)
+const toDay = (date: Date) => date.toISOString().slice(0, 10)
+
+/** Soma meses. No mês mais curto, fica no último dia dele. */
+function addMonths(day: string, months: number): string {
+  const [year, month, dayOfMonth] = day.split('-').map(Number)
+  const lastDay = new Date(Date.UTC(year, month + months, 0, 12)).getUTCDate()
+  return toDay(new Date(Date.UTC(year, month - 1 + months, Math.min(dayOfMonth, lastDay), 12)))
+}
+
+/**
+ * Vencimento da primeira cobrança: o fim do acesso atual, para ninguém perder dias, ou hoje.
+ * Nunca cai nos dias 29, 30 e 31, que não existem em todos os meses: passa para o dia 1.
+ */
+export function firstDueDay(paidUntil: Date, now: Date): string {
+  const day = brazilDay(paidUntil > now ? paidUntil : now)
+  return Number(day.slice(8)) > 28 ? `${addMonths(day, 1).slice(0, 8)}01` : day
+}
+
+/**
+ * Novo vencimento depois de uma cobrança paga: um período a partir do vencimento dela, e não do
+ * dia do pagamento. Assim, o mesmo aviso recebido duas vezes dá a mesma data. Quem paga depois da
+ * tolerância já ficou sem gravar, e conta a partir do pagamento.
+ */
+export function paidUntilAfter(charge: { dueDay: string; paidDay: string; cycle: string }): Date {
+  const plan = Object.values(PLANS).find(p => p.cycle === charge.cycle)
+  if (!plan) throw new Error(`Periodicidade desconhecida: ${charge.cycle}`)
+  const limit = toDay(new Date(atNoonUtc(charge.dueDay).getTime() + GRACE_DAYS * DAY))
+  const start = charge.paidDay > limit ? charge.paidDay : charge.dueDay
+  return new Date(`${addMonths(start, plan.months)}T23:59:59.999-03:00`)
 }
 
 /** Situação de uma conta na lista do suporte. */

@@ -41,6 +41,11 @@ service cloud.firestore {
       return !('pagoAte' in perfil()) || request.time < perfil().pagoAte + duration.value(5, 'd');
     }
 
+    // O servidor de cobrança (pasta cobranca/) entra com uma conta própria, que só muda vencimentos
+    function ehCobranca() {
+      return request.auth != null && perfil().role == 'cobranca';
+    }
+
     function podeLer(tenantId) {
       return ehDona(tenantId) || suporteDentro(tenantId);
     }
@@ -113,13 +118,30 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow read: if ehSuporte();
       allow create: if aprovandoAgora(uid)
-        && request.resource.data == { 'role': 'admin', 'tenantId': uid, 'nome': pedido(uid).nome, 'email': pedido(uid).email };
+        && request.resource.data == { 'role': 'admin', 'tenantId': uid, 'nome': pedido(uid).nome, 'email': pedido(uid).email,
+          'pagoAte': request.resource.data.pagoAte }
+        // Teste grátis de 14 dias, com folga para a hora do aparelho
+        && request.resource.data.pagoAte > request.time
+        && request.resource.data.pagoAte < request.time + duration.value(16, 'd');
 
-      // O suporte muda só o vencimento da assinatura. Sem o campo, o acesso não vence.
+      // O suporte muda o vencimento da assinatura e o preço combinado. Sem pagoAte, o acesso não vence.
       allow update: if ehSuporte()
         && resource.data.role == 'admin'
-        && mudaSo(['pagoAte'])
-        && (!('pagoAte' in request.resource.data) || request.resource.data.pagoAte is timestamp);
+        && mudaSo(['pagoAte', 'precoMensal'])
+        && (!('pagoAte' in request.resource.data) || request.resource.data.pagoAte is timestamp)
+        && (!('precoMensal' in request.resource.data) || (request.resource.data.precoMensal is number && request.resource.data.precoMensal > 0));
+
+      // A cobrança lê o cadastro de uma conta e só aumenta o vencimento, até pouco mais de dois anos
+      // (quem tem um ano pago pode assinar de novo e pagar adiantado).
+      // Conta sem vencimento (pagoAte) fica como está.
+      allow get: if ehCobranca();
+      allow update: if ehCobranca()
+        && resource.data.role == 'admin'
+        && 'pagoAte' in resource.data
+        && mudaSo(['pagoAte', 'renovaSozinha'])
+        && request.resource.data.pagoAte >= resource.data.pagoAte
+        && (request.resource.data.pagoAte == resource.data.pagoAte || request.resource.data.pagoAte < request.time + duration.value(800, 'd'))
+        && request.resource.data.get('renovaSozinha', false) is bool;
     }
 
     match /tenants/{tenantId} {
