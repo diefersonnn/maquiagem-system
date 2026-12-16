@@ -10,9 +10,10 @@ export interface SignupForm {
   whatsapp: string
   negocio: string
   type: TenantType | null
+  aceite: boolean
 }
 
-/** Campos do cadastro, menos e-mail e senha. */
+/** Campos do cadastro, menos e-mail, senha e o aceite dos termos. */
 export default function SignupFields({ form, onChange }: { form: SignupForm; onChange: (form: SignupForm) => void }) {
   const set = (change: Partial<SignupForm>) => onChange({ ...form, ...change })
   return (

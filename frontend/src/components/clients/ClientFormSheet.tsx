@@ -145,7 +145,7 @@ export default function ClientFormSheet({
             <div>
               <label className="label" htmlFor="client-allergies">Alergias</label>
               <input id="client-allergies" className="input" value={allergies} onChange={e => setAllergies(e.target.value)} placeholder={`Ex.: ${ref.texts.examples.allergies}`} />
-              <p className="hint">Aparece em destaque no agendamento.</p>
+              <p className="hint">Aparece em destaque no agendamento. É informação de saúde: anote só com a autorização da pessoa.</p>
             </div>
 
             <div>

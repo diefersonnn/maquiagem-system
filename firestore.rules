@@ -86,13 +86,16 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.auth.token.email_verified == true
         && !exists(/databases/$(database)/documents/users/$(uid))
-        && request.resource.data.keys().hasOnly(['nome', 'email', 'whatsapp', 'negocio', 'type', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['nome', 'email', 'whatsapp', 'negocio', 'type', 'termos', 'status', 'createdAt'])
         && textoValido(request.resource.data.nome, 80)
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.whatsapp is string
         && request.resource.data.whatsapp.matches('^[0-9]{10,11}$')
         && textoValido(request.resource.data.negocio, 60)
         && tipoValido()
+        // Data da versão dos termos de uso que a pessoa aceitou
+        && request.resource.data.termos is string
+        && request.resource.data.termos.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')
         && request.resource.data.status == 'pendente'
         && request.resource.data.createdAt == request.time;
 

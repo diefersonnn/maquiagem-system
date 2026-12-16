@@ -10,6 +10,7 @@ import { cancelPlan, loadPlan, subscribe, type BillingPlan, type PayWith } from 
 import { PLATFORM_NAME } from '@/lib/brand'
 import { errorMessage } from '@/lib/firestore'
 import { useRefData } from '@/lib/refdata'
+import { hasSite, TERMS_URL } from '@/lib/site'
 import { cn, formatCurrency } from '@/lib/utils'
 import { accessLabel, brazilDay, cleanDocument, dayText, firstDueDay, planPrice, PLANS, type PlanId } from '@/lib/domain/subscription'
 
@@ -20,6 +21,10 @@ const PAY_WITH: { id: PayWith; label: string; hint: string }[] = [
   { id: 'cartao', label: 'Cartão de crédito', hint: 'Renova sozinho. O número do cartão você digita só na página do Asaas, e não fica no app.' },
 ]
 const RETRY = 'A cobrança não respondeu. Tente de novo daqui a pouco.'
+
+const TermsLink = () => (
+  <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="underline">termos de uso</a>
+)
 
 function PlanForm({ current, onDone, onBack }: { current: BillingPlan | null; onDone: () => Promise<void>; onBack: () => void }) {
   const { paidUntil, monthlyPrice } = useRefData().subscription
@@ -114,6 +119,11 @@ function PlanForm({ current, onDone, onBack }: { current: BillingPlan | null; on
           {due > brazilDay(now) ? `A primeira cobrança vence em ${dayText(due)}. Pagando antes, você não perde nenhum dia.` : 'A primeira cobrança vence hoje.'}
           {current && ' A assinatura atual é trocada por esta.'}
         </p>
+        {hasSite && (
+          <p className="hint">
+            Se desistir em até 7 dias depois do primeiro pagamento, devolvemos tudo. Ao continuar, você aceita os <TermsLink />.
+          </p>
+        )}
       </div>
     </form>
   )
@@ -182,7 +192,8 @@ function CancelSheet({ onDone, onClose }: { onDone: () => void; onClose: () => v
         Nenhuma cobrança nova é feita.
         {paidUntil && paidUntil > new Date() && ` O acesso continua até ${paidUntil.toLocaleDateString('pt-BR')}.`}
       </p>
-      <p className="mt-2 text-muted text-[15px]">Depois do vencimento, a conta fica só para consulta, e os dados continuam guardados. Dá para assinar de novo quando quiser.</p>
+      <p className="mt-2 text-muted text-[15px]">Depois do vencimento, a conta fica só para consulta, e os dados continuam guardados por 12 meses. Dá para assinar de novo quando quiser.</p>
+      {hasSite && <p className="mt-2 text-muted text-[15px]">Para pedir a devolução de um pagamento, veja como nos <TermsLink />.</p>}
       {error && <p role="alert" className="mt-3 text-[15px] text-red-600 dark:text-red-400">{error}</p>}
     </Sheet>
   )
