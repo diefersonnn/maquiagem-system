@@ -353,7 +353,8 @@ O banco e as contas continuam no Firebase: nenhum dado é movido.
 
 ### Página de apresentação
 
-A pasta `site/` tem a página que apresenta o app. É separada dele: um HTML só, sem biblioteca e sem Firebase.
+A pasta `site/` tem a página que apresenta o app, os termos de uso (`/termos`) e a política de privacidade (`/privacidade`).
+É separada do app: só HTML, sem biblioteca e sem Firebase.
 
 | Endereço | Projeto na Cloudflare | Pasta |
 |---|---|---|
@@ -361,7 +362,8 @@ A pasta `site/` tem a página que apresenta o app. É separada dele: um HTML só
 | `app.<domínio>` | `blush-app` | `frontend` |
 
 - `site/config.mjs`: usuário do Instagram, endereço do app e endereço da página. O build para se faltar algum.
-- `site/index.html`: textos e visual. O nome da plataforma vem do `brand.ts`.
+- `site/index.html`: textos e visual da apresentação. O nome da plataforma vem do `brand.ts`.
+- `site/textos`: os termos e a política. O visual dos dois é o `site/documento.html`.
 - `site/public/telas`: telas do app com dados fictícios. Nunca use telas do site no ar.
 - `site/public/compartilhar.png`: a imagem que aparece quando alguém envia o link. Refaça se mudar o topo da página.
 
@@ -371,7 +373,23 @@ npm run previa   # gera site/out mesmo com o config.mjs incompleto, para ver no 
 npm test
 ```
 
-Na Cloudflare, a configuração é a mesma do app, com o diretório raiz `site` e só a variável `NODE_VERSION` = `26`.
+Na Cloudflare, a configuração é a mesma do app, com o diretório raiz `site` e estas variáveis de build:
+
+| Nome | Valor |
+|---|---|
+| `NODE_VERSION` | `26` |
+| `RESPONSAVEL_NOME` | nome completo ou razão social de quem oferece o app |
+| `RESPONSAVEL_DOCUMENTO` | CPF ou CNPJ, com pontos e traço |
+| `RESPONSAVEL_ENDERECO` | rua, número, cidade, estado e CEP |
+| `RESPONSAVEL_EMAIL` | e-mail de contato e de assuntos de privacidade |
+
+As quatro últimas aparecem no site, porque a lei do comércio eletrônico
+([Decreto 7.962/2013](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm)) exige. Ficam só lá, e não
+neste repositório, que é público. Sem elas, o `npm run build` para.
+
+**Termos e privacidade:** os textos descrevem o que o app faz de verdade. Atualize-os junto quando mudar o que o app guarda,
+as empresas que recebem dados, os prazos, o cancelamento ou a devolução, e troque a data em `frontend/src/lib/domain/terms.ts`.
+Mudança que afete direitos ou preço precisa de aviso a quem já usa, com 30 dias de antecedência.
 
 Nunca publique do computador com `wrangler deploy`: o build daqui aponta para o banco de testes.
 
@@ -505,7 +523,7 @@ maquiagem-system/
 ├── CLAUDE.md                  # regras do projeto para o Claude Code
 ├── cobranca/                  # servidor de cobrança (Cloudflare Worker): Asaas e vencimento
 ├── pagina/                    # servidor das páginas públicas (Cloudflare Worker), com banco próprio
-├── site/                      # página de apresentação
+├── site/                      # página de apresentação, termos de uso e privacidade
 ├── tools/                     # migração e testes das regras e da cobrança (emulador)
 │   ├── migrar.mjs             # o comando
 │   ├── migracao.mjs           # regras e passos da migração

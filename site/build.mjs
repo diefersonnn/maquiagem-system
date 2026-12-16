@@ -1,33 +1,56 @@
 /**
- * Gera a página de apresentação em site/out: copia public/ e preenche o index.html.
- *   node build.mjs           para publicar: para se faltar algo no config.mjs
- *   node build.mjs --previa  para ver no computador: aceita o config.mjs incompleto
+ * Gera o site em site/out: copia public/ e preenche a página de apresentação, os termos e a privacidade.
+ *   node build.mjs           para publicar: para se faltar algo no config.mjs ou nas variáveis
+ *   node build.mjs --previa  para ver no computador: aceita o que estiver incompleto
  */
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { PLATFORM_NAME, PLATFORM_TAGLINE } from '../frontend/src/lib/brand.ts'
+import { escapeHtml } from '../frontend/src/lib/domain/publicPageHtml.ts'
+import { cleanDocument, GRACE_DAYS, TRIAL_DAYS } from '../frontend/src/lib/domain/subscription.ts'
+import { TERMS_VERSION } from '../frontend/src/lib/domain/terms.ts'
 import * as config from './config.mjs'
 
 const here = path => new URL(path, import.meta.url)
+const read = path => readFileSync(here(path), 'utf8')
 
-/** O que falta no config.mjs para a página ir ao ar. */
-export function configProblems({ INSTAGRAM, APP_URL, SITE_URL }) {
+/** Cada texto vira uma página: site/textos/termos.html fica em /termos. */
+export const DOCUMENTS = { termos: 'Termos de uso', privacidade: 'Política de privacidade' }
+
+/** O que falta para o site ir ao ar. Não mostra os valores: eles são dados pessoais, e isto vai para o registro do build. */
+export function configProblems({ INSTAGRAM, APP_URL, SITE_URL, OWNER }) {
   const problems = []
   if (!/^[a-z0-9._]{1,30}$/i.test(INSTAGRAM)) problems.push('INSTAGRAM: usuário do Instagram, sem @.')
   if (!/^https:\/\/[^/]+$/.test(APP_URL)) problems.push('APP_URL: endereço do app, com https:// e sem barra no fim.')
   if (!/^https:\/\/[^/]+$/.test(SITE_URL)) problems.push('SITE_URL: endereço desta página, com https:// e sem barra no fim.')
+  if (!OWNER.RESPONSAVEL_NOME.trim()) problems.push('RESPONSAVEL_NOME (variável): nome completo ou razão social.')
+  if (!cleanDocument(OWNER.RESPONSAVEL_DOCUMENTO)) problems.push('RESPONSAVEL_DOCUMENTO (variável): CPF ou CNPJ.')
+  if (!OWNER.RESPONSAVEL_ENDERECO.trim()) problems.push('RESPONSAVEL_ENDERECO (variável): rua, número, cidade, estado e CEP.')
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(OWNER.RESPONSAVEL_EMAIL.trim())) problems.push('RESPONSAVEL_EMAIL (variável): e-mail de contato.')
   return problems
 }
 
 /** Troca cada {{CAMPO}}. Um campo desconhecido é erro, para não ir ao ar assim. */
 export function fill(template, values) {
   return template.replace(/\{\{(\w+)\}\}/g, (_, key) => {
-    if (!(key in values)) throw new Error(`Campo desconhecido no index.html: ${key}`)
+    if (!(key in values)) throw new Error(`Campo desconhecido: ${key}`)
     return values[key]
   })
 }
 
-export function pageValues({ INSTAGRAM, APP_URL, SITE_URL }) {
+/** O que a pessoa digitou nas variáveis entra como texto. Na prévia, o que falta aparece entre colchetes. */
+function ownerValues(owner) {
+  const text = (key, missing) => escapeHtml(owner[key].trim() || `[${missing}]`)
+  const document = cleanDocument(owner.RESPONSAVEL_DOCUMENTO)
+  return {
+    RESPONSAVEL: text('RESPONSAVEL_NOME', 'nome'),
+    DOCUMENTO: document ? `${document.length === 11 ? 'CPF' : 'CNPJ'} ${text('RESPONSAVEL_DOCUMENTO')}` : '[CPF ou CNPJ]',
+    ENDERECO: text('RESPONSAVEL_ENDERECO', 'endereço'),
+    EMAIL: text('RESPONSAVEL_EMAIL', 'e-mail'),
+  }
+}
+
+export function pageValues({ INSTAGRAM, APP_URL, SITE_URL, OWNER }) {
   return {
     NOME: PLATFORM_NAME,
     FRASE: PLATFORM_TAGLINE,
@@ -36,18 +59,33 @@ export function pageValues({ INSTAGRAM, APP_URL, SITE_URL }) {
     DIRECT: `https://ig.me/m/${INSTAGRAM}`,
     INSTAGRAM: `https://www.instagram.com/${INSTAGRAM}`,
     SITE: SITE_URL,
+    VERSAO: new Date(`${TERMS_VERSION}T12:00:00Z`).toLocaleDateString('pt-BR', { dateStyle: 'long', timeZone: 'UTC' }),
+    DIAS_TESTE: String(TRIAL_DAYS),
+    TOLERANCIA: String(GRACE_DAYS),
+    ...ownerValues(OWNER),
+  }
+}
+
+/** Nome do arquivo e conteúdo de cada página. */
+export function pages(config) {
+  const values = pageValues(config)
+  return {
+    'index.html': fill(read('index.html'), values),
+    ...Object.fromEntries(Object.entries(DOCUMENTS).map(([name, title]) => [`${name}.html`, fill(read('documento.html'), {
+      ...values, TITULO: title, PAGINA: name, TEXTO: fill(read(`textos/${name}.html`), values),
+    })])),
   }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const problems = configProblems(config)
   if (problems.length > 0 && !process.argv.includes('--previa')) {
-    console.error(`Build interrompido. Preencha o site/config.mjs:\n- ${problems.join('\n- ')}`)
+    console.error(`Build interrompido. Preencha o site/config.mjs e as variáveis de build:\n- ${problems.join('\n- ')}`)
     process.exit(1)
   }
   rmSync(here('out'), { recursive: true, force: true })
   mkdirSync(here('out'))
   cpSync(here('public'), here('out'), { recursive: true })
-  writeFileSync(here('out/index.html'), fill(readFileSync(here('index.html'), 'utf8'), pageValues(config)))
-  console.log(`Página gerada em site/out${problems.length > 0 ? ' (prévia, não publique)' : ''}`)
+  for (const [name, html] of Object.entries(pages(config))) writeFileSync(here(`out/${name}`), html)
+  console.log(`Site gerado em site/out${problems.length > 0 ? ' (prévia, não publique)' : ''}`)
 }
