@@ -2,7 +2,7 @@
 
 App web (feito para o navegador do celular) para profissionais autônomas de beleza: agenda, clientes e caixa.
 Cada profissional tem o próprio espaço, do tipo maquiagem ou estética.
-Roda como **site estático** na Vercel (https://maquiagem-system.vercel.app) e usa o Firestore e o Authentication
+Roda como **site estático** na Vercel (https://blush-system.vercel.app) e usa o Firestore e o Authentication
 no **plano gratuito (Spark)** do Firebase.
 
 > Em transição: o site no ar ainda é a versão para uma profissional só, com os dados na raiz do banco.
@@ -191,7 +191,7 @@ que o editor oferece para instalar).
 ## Publicar
 
 A Vercel está ligada a este repositório: cada push na branch `main` gera o build de `frontend/`
-e publica em https://maquiagem-system.vercel.app (leva 1 a 2 minutos).
+e publica em https://blush-system.vercel.app (leva 1 a 2 minutos).
 
 - Se o build falhar, a versão anterior continua no ar.
 - Para voltar uma versão: painel da Vercel › Deployments › versão anterior › Instant Rollback.
