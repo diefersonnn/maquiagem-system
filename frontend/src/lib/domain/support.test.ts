@@ -12,22 +12,23 @@ describe('lista de espaços do suporte', () => {
     ],
     [
       { id: 'b', data: { role: 'admin', tenantId: 'b', nome: 'Zélia Teste', email: 'zelia@exemplo.com' } },
-      { id: 'a', data: { role: 'admin', tenantId: 'a', nome: 'Ana Teste', email: 'ana@exemplo.com' } },
+      { id: 'a', data: { role: 'admin', tenantId: 'a', nome: 'Ana Teste', email: 'ana@exemplo.com', pagoAte: new Date(2027, 0, 10), precoMensal: 39.9 } },
       { id: 's', data: { role: 'suporte', tenantId: 'a', nome: 'Suporte', email: 'suporte@exemplo.com' } },
     ],
   )
 
   it('junta o espaço com a dona, em ordem alfabética', () => {
     expect(spaces.map(s => s.id)).toEqual(['c', 'a', 'b'])
-    expect(spaces[1]).toEqual({ id: 'a', name: 'ateliê da Ana', type: 'maquiagem', ownerName: 'Ana Teste', ownerEmail: 'ana@exemplo.com' })
+    expect(spaces[1]).toEqual({ id: 'a', name: 'ateliê da Ana', type: 'maquiagem', ownerUid: 'a', ownerName: 'Ana Teste', ownerEmail: 'ana@exemplo.com', paidUntil: new Date(2027, 0, 10), monthlyPrice: 39.9 })
+    expect(spaces[2].paidUntil).toBeNull()
   })
 
   it('espaço sem nome ou sem dona continua na lista', () => {
-    expect(spaces[0]).toEqual({ id: 'c', name: '', type: 'maquiagem', ownerName: '', ownerEmail: '' })
+    expect(spaces[0]).toEqual({ id: 'c', name: '', type: 'maquiagem', ownerUid: '', ownerName: '', ownerEmail: '', paidUntil: null, monthlyPrice: null })
   })
 
   it('espaço recém-aprovado entra em ordem alfabética', () => {
-    const added = addSpace(spaces, { id: 'd', name: 'Beleza', type: 'estetica', ownerName: 'Bia', ownerEmail: 'bia@exemplo.com' })
+    const added = addSpace(spaces, { id: 'd', name: 'Beleza', type: 'estetica', ownerUid: 'd', ownerName: 'Bia', ownerEmail: 'bia@exemplo.com', paidUntil: null, monthlyPrice: null })
     expect(added.map(s => s.id)).toEqual(['c', 'a', 'd', 'b'])
   })
 

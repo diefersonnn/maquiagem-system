@@ -1,0 +1,13 @@
+{
+  "name": "pagina-de-apresentacao",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "26.x"
+  },
+  "scripts": {
+    "build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON build.mjs",
+    "previa": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON build.mjs --previa",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test"
+  }
+}

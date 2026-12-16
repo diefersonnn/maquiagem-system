@@ -1,0 +1,133 @@
+/**
+ * Páginas públicas das profissionais. Nenhuma chave fica aqui: quem publica é conferido pelo próprio login.
+ *
+ *   GET    ana.<domínio>/       a página (no endereço de teste, /ana)
+ *   GET    ana.<domínio>/foto   a foto
+ *   GET    /api/pagina          a página de quem chamou, no ar ou não
+ *   PUT    /api/pagina          grava e põe no ar
+ *   DELETE /api/pagina          tira do ar
+ *
+ * O suporte usa os mesmos três, com ?espaco=, e só no espaço em que entrou.
+ */
+import { callerAccount } from '../cobranca/firebase.mjs'
+import { UserError } from '../cobranca/erro.mjs'
+import { PLATFORM_NAME } from '../frontend/src/lib/brand.ts'
+import { cleanPage, cleanPhoto, slugProblem } from '../frontend/src/lib/domain/publicPage.ts'
+import { renderMissing, renderPage } from '../frontend/src/lib/domain/publicPageHtml.ts'
+import { accessState, READ_ONLY_MESSAGE } from '../frontend/src/lib/domain/subscription.ts'
+import { pageOfSpace, publicPage, publicPhoto, publish, takeOffline } from './banco.mjs'
+
+/** Nome que recebe o app: pagina.<domínio>/api/pagina */
+const SERVER_NAME = 'pagina'
+
+/** Endereço de uma página. Sem o domínio (PAGES_DOMAIN), é uma pasta do endereço de teste. */
+const linkTo = (slug, env, origin) => (env.PAGES_DOMAIN ? `https://${slug}.${env.PAGES_DOMAIN}` : `${origin}/${slug}`)
+
+/** De qual página o endereço fala, e o resto do caminho. */
+function target({ hostname, pathname }, domain) {
+  const name = domain && hostname.endsWith(`.${domain}`) ? hostname.slice(0, -domain.length - 1) : SERVER_NAME
+  if (name !== SERVER_NAME) return { slug: name, path: pathname }
+  const [, slug, ...rest] = pathname.split('/')
+  return { slug, path: `/${rest.join('/')}` }
+}
+
+const SECURITY = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+}
+
+async function visit(env, url) {
+  // Os endereços de teste ficam fora das buscas
+  const headers = { ...SECURITY, ...(!env.PAGES_DOMAIN && { 'X-Robots-Tag': 'noindex' }) }
+  const { slug, path } = target(url, env.PAGES_DOMAIN)
+  if (env.PAGES_DOMAIN && slug === 'www') return Response.redirect(`https://${env.PAGES_DOMAIN}/`, 301)
+
+  // Só pergunta ao banco se o endereço puder existir
+  const known = slugProblem(slug) === null
+  if (known && path === '/foto') {
+    const photo = await publicPhoto(env.DB, slug)
+    // O endereço da foto muda a cada publicação (?v=), então ela pode ficar guardada no aparelho
+    if (photo) return new Response(Uint8Array.fromBase64(photo), { headers: { ...headers, 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable' } })
+  }
+  const page = known && path === '/' ? await publicPage(env.DB, slug) : null
+  const link = page && linkTo(slug, env, url.origin)
+  const html = page
+    ? renderPage(page, {
+      platform: PLATFORM_NAME,
+      platformUrl: env.PAGES_DOMAIN ? `https://${env.PAGES_DOMAIN}` : '',
+      url: link,
+      photo: page.hasPhoto ? `${link}/foto?v=${page.updatedAt}` : '',
+      assets: '',
+    })
+    : renderMissing('')
+  return new Response(html, { status: page ? 200 : 404, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } })
+}
+
+/** O espaço que quem chamou pode mudar. */
+async function callerSpace(env, request, url) {
+  const account = await callerAccount(env, request.headers.get('Authorization'))
+  if (account.role === 'admin' && account.tenantId) {
+    const readOnly = accessState(account.paidUntil, new Date()) === 'readOnly'
+    // Com o acesso vencido, a página continua no ar, e dá para tirar
+    if (readOnly && request.method === 'PUT') throw new UserError(403, READ_ONLY_MESSAGE)
+    return account.tenantId
+  }
+  const space = url.searchParams.get('espaco')
+  // Quem decide se o suporte está neste espaço são as regras do Firestore
+  if (account.role === 'suporte' && space && await account.canRead('tenants', space, 'settings', 'pagina')) return space
+  throw new UserError(403, 'Esta conta não pode mudar essa página.')
+}
+
+/** Transforma um erro de preenchimento numa resposta que o app mostra. */
+function checked(clean, value) {
+  try {
+    return clean(value)
+  } catch (err) {
+    throw new UserError(400, err.message)
+  }
+}
+
+async function manage(env, request, url) {
+  if (!['GET', 'PUT', 'DELETE'].includes(request.method)) throw new UserError(405, 'Pedido não aceito.')
+  const space = await callerSpace(env, request, url)
+  if (request.method === 'DELETE') await takeOffline(env.DB, space)
+  if (request.method === 'PUT') {
+    const body = await request.json().catch(() => null)
+    const page = checked(cleanPage, body)
+    const photo = typeof body.photo === 'string' ? checked(cleanPhoto, body.photo) : body.photo === null ? null : undefined
+    await publish(env.DB, space, page, photo, Date.now())
+  }
+  // {} marca onde entra o endereço, para o app mostrar como vai ficar
+  return { pagina: await pageOfSpace(env.DB, space), molde: linkTo('{}', env, url.origin) }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url)
+    const { slug, path } = target(url, env.PAGES_DOMAIN)
+    const api = slug === 'api' && path === '/pagina'
+    const headers = api ? {
+      'Access-Control-Allow-Origin': env.APP_ORIGIN ?? '',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'GET, PUT, DELETE',
+      'Access-Control-Max-Age': '86400',
+      'Cache-Control': 'no-store',
+    } : SECURITY
+    if (api && request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
+    try {
+      if (api) {
+        if (!env.FIREBASE_PROJECT_ID || !env.APP_ORIGIN) throw new Error('Faltam variáveis: FIREBASE_PROJECT_ID e APP_ORIGIN')
+        return Response.json(await manage(env, request, url), { headers })
+      }
+      if (request.method !== 'GET' && request.method !== 'HEAD') throw new UserError(405, 'Pedido não aceito.')
+      return await visit(env, url)
+    } catch (err) {
+      const known = err instanceof UserError
+      if (!known) console.error(err.message)
+      const message = known ? err.message : 'A página não respondeu. Tente de novo daqui a pouco.'
+      const init = { status: known ? err.status : 500, headers }
+      return api ? Response.json({ erro: message }, init) : new Response(message, init)
+    }
+  },
+}

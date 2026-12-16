@@ -1,0 +1,11 @@
+{
+  "name": "servidor-de-cobranca",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "26.x"
+  },
+  "scripts": {
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test"
+  }
+}

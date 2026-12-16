@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
-  ArrowLeft, ChevronRight, Clock, CreditCard, DatabaseBackup, LifeBuoy, LogOut, MessageCircle, Moon, Plus, Sparkles, UserRound,
+  ArrowLeft, BadgeCheck, ChevronRight, Clock, CreditCard, DatabaseBackup, Globe, LifeBuoy, LogOut, MessageCircle, Moon, Plus, Sparkles, UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { PaymentMethod, Service } from '@/types'
@@ -13,25 +13,32 @@ import { Loading, Switch } from '@/components/ui/bits'
 import BackupPanel from '@/components/settings/BackupPanel'
 import { PaymentMethodSheet, ServiceSheet } from '@/components/settings/CatalogSheets'
 import ProfileForm from '@/components/settings/ProfileForm'
+import PublicPagePanel from '@/components/settings/PublicPagePanel'
+import SubscriptionPanel from '@/components/settings/SubscriptionPanel'
 import SupportLogPanel from '@/components/settings/SupportLogPanel'
 import TemplateEditor from '@/components/settings/TemplateEditor'
 import TenantForm from '@/components/settings/TenantForm'
 import { useTheme } from '@/app/providers'
 import { useAuth } from '@/hooks/useAuth'
+import { hasBilling } from '@/lib/billing'
+import { hasPages } from '@/lib/pages'
 import { useRefData } from '@/lib/refdata'
+import { hasSite, PRIVACY_URL, TERMS_URL } from '@/lib/site'
 import { saveSetting } from '@/lib/firestore'
 import { useWrite } from '@/lib/useWrite'
 import { cn, formatCurrency } from '@/lib/utils'
 import { SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
-type SectionId = 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'perfil' | 'suporte' | 'backup' | 'aparencia'
+type SectionId = 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia'
 
 const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon }[] = [
   { id: 'servicos', label: 'Serviços', hint: 'Nomes e preços sugeridos', icon: Sparkles },
   { id: 'pagamentos', label: 'Formas de pagamento', hint: 'Pix, cartão, dinheiro…', icon: CreditCard },
   { id: 'agenda', label: 'Agenda', hint: 'Intervalo entre atendimentos', icon: Clock },
   { id: 'mensagens', label: 'Mensagens prontas', hint: 'Lembrete, chamar de volta e aniversário', icon: MessageCircle },
+  { id: 'pagina', label: 'Minha página', hint: 'Link com os seus serviços e contatos', icon: Globe },
   { id: 'perfil', label: 'Perfil e senha', hint: 'Nome do espaço, seu nome e a senha', icon: UserRound },
+  { id: 'assinatura', label: 'Assinatura', hint: 'Plano, pagamento e vencimento', icon: BadgeCheck },
   { id: 'suporte', label: 'Acessos do suporte', hint: 'Quando o suporte abriu o seu espaço', icon: LifeBuoy },
   { id: 'backup', label: 'Backup', hint: 'Baixar uma cópia de todos os dados', icon: DatabaseBackup },
   { id: 'aparencia', label: 'Aparência', hint: 'Modo escuro', icon: Moon },
@@ -214,7 +221,9 @@ function SectionContent({ id }: { id: SectionId }) {
     case 'pagamentos': return <PaymentsSection />
     case 'agenda': return <AgendaSection />
     case 'mensagens': return <MessagesSection />
+    case 'pagina': return <PublicPagePanel />
     case 'perfil': return <ProfileSection />
+    case 'assinatura': return <SubscriptionPanel />
     case 'suporte': return <SupportLogPanel />
     case 'backup': return <BackupPanel />
     case 'aparencia': return <AppearanceSection />
@@ -225,8 +234,11 @@ function Settings() {
   const params = useSearchParams()
   const { logout } = useAuth()
   const [leaving, setLeaving] = useState(false)
+  // Só para quem paga: conta sem vencimento e suporte não têm assinatura
+  const pays = useRefData().subscription.paidUntil !== null && hasBilling
+  const sections = SECTIONS.filter(s => (s.id === 'assinatura' ? pays : s.id !== 'pagina' || hasPages))
   const raw = params.get('tab')
-  const section = SECTIONS.find(s => s.id === raw)
+  const section = sections.find(s => s.id === raw)
 
   if (section) {
     return (
@@ -249,7 +261,7 @@ function Settings() {
     <>
       <PageHeader title="Ajustes" />
       <nav className="card overflow-hidden divide-y divide-line" aria-label="Seções de Ajustes">
-        {SECTIONS.map(s => (
+        {sections.map(s => (
           <Link key={s.id} href={`/settings?tab=${s.id}`} className="flex items-center gap-3 min-h-[64px] px-4 py-2.5 hover:bg-ink/[.03] active:bg-ink/[.06]">
             <span className="w-10 h-10 rounded-2xl bg-soft text-brand flex items-center justify-center shrink-0">
               <s.icon size={20} />
@@ -270,6 +282,12 @@ function Settings() {
       >
         <LogOut size={20} /> {leaving ? 'Saindo…' : 'Sair da conta'}
       </button>
+      {hasSite && (
+        <p className="flex justify-center gap-6 mt-3 text-[15px] text-muted">
+          <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-12 underline">Termos de uso</a>
+          <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-12 underline">Privacidade</a>
+        </p>
+      )}
     </>
   )
 }

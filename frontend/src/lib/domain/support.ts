@@ -1,4 +1,5 @@
 /** Modo suporte: regras puras, sem acesso ao banco. */
+import { isValidMoney } from './money'
 import { normalizeText } from './text'
 import { toTenantInfo, type TenantInfo } from './tenant'
 
@@ -7,8 +8,14 @@ export const SUPPORT_HOURS = 8
 
 export interface SupportSpace extends TenantInfo {
   id: string
+  /** Conta dona do espaço, vazio se não houver */
+  ownerUid: string
   ownerName: string
   ownerEmail: string
+  /** Vencimento da assinatura (ver subscription.ts) */
+  paidUntil: Date | null
+  /** Preço mensal combinado, ou null para o preço normal */
+  monthlyPrice: number | null
 }
 
 type Row = { id: string; data: Record<string, unknown> }
@@ -19,11 +26,19 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
 /** Junta cada espaço com a conta dona dele, em ordem alfabética. */
 export function supportSpaces(tenants: Row[], users: Row[]): SupportSpace[] {
-  const owners = new Map(users.filter(u => u.data.role === 'admin').map(u => [u.data.tenantId, u.data]))
+  const owners = new Map(users.filter(u => u.data.role === 'admin').map(u => [u.data.tenantId, u]))
   return tenants
     .map(t => {
       const owner = owners.get(t.id)
-      return { id: t.id, ...toTenantInfo(t.data), ownerName: text(owner?.nome), ownerEmail: text(owner?.email) }
+      return {
+        id: t.id,
+        ...toTenantInfo(t.data),
+        ownerUid: owner?.id ?? '',
+        ownerName: text(owner?.data.nome),
+        ownerEmail: text(owner?.data.email),
+        paidUntil: owner?.data.pagoAte instanceof Date ? owner.data.pagoAte : null,
+        monthlyPrice: isValidMoney(owner?.data.precoMensal) && owner.data.precoMensal > 0 ? owner.data.precoMensal : null,
+      }
     })
     .sort(byName)
 }

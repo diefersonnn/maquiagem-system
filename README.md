@@ -2,11 +2,8 @@
 
 App web (feito para o navegador do celular) para profissionais autônomas de beleza: agenda, clientes e caixa.
 Cada profissional tem o próprio espaço, do tipo maquiagem ou estética.
-Roda como **site estático** na Vercel (https://maquiagem-system.vercel.app) e usa o Firestore e o Authentication
+Roda como **site estático** na Cloudflare (https://app.meubrush.com.br) e usa o Firestore e o Authentication
 no **plano gratuito (Spark)** do Firebase.
-
-> Em transição: o site no ar ainda é a versão para uma profissional só, com os dados na raiz do banco.
-> Nesta branch, cada profissional tem o próprio **espaço** (veja abaixo).
 
 ## Funcionalidades
 
@@ -26,7 +23,10 @@ no **plano gratuito (Spark)** do Firebase.
   perfil e senha, backup em arquivo e modo escuro.
 - **Mensagens prontas**: lembrete, chamar de volta e aniversário pelo WhatsApp (link wa.me, sem custo de API).
   No Instagram e no Facebook a mensagem é copiada para colar na conversa.
+- **Minha página**: um endereço público para cada profissional, com foto, serviços e contatos, para pôr no Instagram.
 - **Cadastro**: qualquer pessoa cria a conta, confirma o e-mail e espera a aprovação do suporte.
+- **Assinatura**: 14 dias grátis e, depois, Pix ou cartão pelo Asaas. O suporte também pode mudar a data.
+  O app avisa antes de vencer e, passada a tolerância, a conta fica só para consulta, com o backup liberado.
 - **Instalável na tela inicial** e abre sem internet (o Firestore guarda uma cópia no aparelho; gravações
   feitas sem internet sobem quando a conexão volta).
 
@@ -34,15 +34,15 @@ no **plano gratuito (Spark)** do Firebase.
 
 Pré-requisito: Node.js 26 (a versão está em `.nvmrc`).
 
-1. Crie `frontend/.env.local` a partir de `frontend/.env.example`, com as credenciais do app Web do
-   **projeto de testes**, `blush-testes` (Firebase Console › Configurações do projeto › Geral › Seus apps).
-2. Instale e rode:
-
 ```bash
+node preparar.mjs  # confere os programas, cria o .env.local e instala tudo
 cd frontend
-npm ci
 npm run dev        # http://localhost:3000
 ```
+
+O `preparar.mjs` pede o texto do `frontend/.env.local`. São os campos de `frontend/.env.example` com as
+credenciais do app Web do **projeto de testes**, `blush-testes` (Firebase Console › Configurações do projeto ›
+Geral › Seus apps). Guarde esse texto no cofre de senhas para o próximo computador.
 
 Entre com a conta fictícia do projeto de testes. Se aparecer no terminal o aviso **BANCO REAL**,
 pare e troque o `.env.local`: o que for salvo ali muda os dados da cliente.
@@ -74,8 +74,8 @@ A exceção é a conta de suporte (veja "Suporte").
 
 | Caminho no Firestore | O que guarda |
 |---|---|
-| `users/{uid}` | `role` ("admin" ou "suporte"), `tenantId` (só para admin), `nome` e `email`: diz qual é o espaço da conta |
-| `signupRequests/{uid}` | pedido de cadastro: `nome`, `email`, `whatsapp`, `negocio`, `type`, `status` ("pendente", "aprovado" ou "recusado"), `createdAt`, `reviewedBy` e `reviewedAt` |
+| `users/{uid}` | `role` ("admin" ou "suporte"), `tenantId` (só para admin), `nome` e `email`: diz qual é o espaço da conta. `pagoAte` é o vencimento da assinatura; sem ele, o acesso não vence. `precoMensal` é o preço combinado, e `renovaSozinha` diz se o cartão está salvo no Asaas |
+| `signupRequests/{uid}` | pedido de cadastro: `nome`, `email`, `whatsapp`, `negocio`, `type`, `termos` (versão aceita), `status` ("pendente", "aprovado" ou "recusado"), `createdAt`, `reviewedBy` e `reviewedAt` |
 | `tenants/{tenantId}` | `name`, `type` ("maquiagem" ou "estetica") e `createdAt` |
 | `tenants/{tenantId}/<coleção>` | `clients`, `appointments`, `financials`, `inventory`, `services`, `paymentMethods` e `settings` |
 | `tenants/{tenantId}/supportLog/{id}` | cada entrada do suporte: `uid`, `nome` e `at`. Só se cria, nunca muda nem se apaga |
@@ -95,7 +95,8 @@ As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar
 
 ### Cadastro e aprovação
 
-1. **Criar conta** (link no login): nome, WhatsApp, nome do negócio, tipo, e-mail e senha de pelo menos 8 caracteres.
+1. **Criar conta** (link no login): nome, WhatsApp, nome do negócio, tipo, e-mail, senha de pelo menos 8 caracteres
+   e o aceite dos termos de uso e da política de privacidade.
 2. **Confirmar o e-mail**: o Firebase envia o link. Até lá, o que foi preenchido fica no aparelho, sem a senha.
    Em outro aparelho, o app pede esses dados de novo.
 3. **Em análise**: com o e-mail confirmado, o app grava o pedido em `signupRequests/{uid}` e mostra o botão para avisar
@@ -103,6 +104,9 @@ As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar
 4. **Aprovar ou recusar**: os pedidos aparecem na primeira tela do suporte. A aprovação cria o espaço vazio, grava
    `users/{uid}` e fecha o pedido de uma vez só: as regras recusam qualquer parte sozinha. Um recusado pode ser aprovado depois.
 
+- O pedido guarda em `termos` a data da versão aceita (`TERMS_VERSION`, em `src/lib/domain/terms.ts`), e as regras recusam
+  um pedido sem ela. Os textos ficam no site: sem a variável `NEXT_PUBLIC_SITE_URL`, o cadastro fica fechado. Quem já tinha
+  conta antes disso não passou pelo aceite: envie os links e guarde a resposta.
 - O app não envia e-mail de aprovação (exigiria um servidor). Depois de decidir, um botão abre o WhatsApp da pessoa com a mensagem pronta.
 - `NEXT_PUBLIC_SUPPORT_WHATSAPP` é o número que recebe os avisos, com DDD e só números. Ele fica visível para quem
   abre o site. Sem ele, os botões não aparecem.
@@ -115,7 +119,8 @@ As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar
   vão sem o botão que volta para o app.
 - **Ações do usuário**: ligue a criação de contas. Desligue a exclusão de contas, que vem ligada em projeto novo.
 
-Com a criação desligada, a tela avisa que o cadastro está fechado. É assim que se fecha o cadastro a qualquer momento.
+Com a criação desligada, a tela avisa que o cadastro está fechado. É assim que se fecha o cadastro a qualquer momento:
+tire também a variável `CADASTRO_ABERTO` do `blush-site` e publique de novo, para os botões saírem da apresentação.
 O nome que aparece nos e-mails é o ID do projeto. O campo de nome público só existe com o login do Google ativado
 ([documentação](https://firebase.google.com/docs/auth/faq-and-troubleshooting)).
 
@@ -139,6 +144,138 @@ A conta de suporte não tem espaço. Ao entrar, ela vê **Escolher espaço**, co
 Para retirar o acesso, apague esse documento: a tela do suporte fecha na hora. Para trocar a senha,
 use Authentication › Usuários › menu da conta › Redefinir senha.
 
+### Assinatura
+
+O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do último dia pago.
+**Sem esse campo, o acesso não vence**, e é assim nas contas antigas. A aprovação de um cadastro já dá
+14 dias de teste grátis (`TRIAL_DAYS`).
+
+| Situação | O que acontece |
+|---|---|
+| Faltam 3 dias ou menos (`NOTICE_DAYS`) | aviso no alto das telas, e tudo funciona. Com o cartão salvo, não avisa |
+| Venceu há até 5 dias (`GRACE_DAYS`) | aviso com a data limite, e tudo funciona |
+| Depois disso | só consulta: vê tudo e baixa o backup, mas não grava |
+
+- O suporte muda a data e o preço combinado na primeira tela, embaixo de cada espaço, sem precisar entrar nele. A mudança chega na hora
+  ao aparelho da profissional. **Sem vencimento** tira o campo.
+- Quem impede a gravação são as regras do banco, com a hora do servidor. O app repete a conta no `commit`
+  (`src/lib/firestore.ts`) para avisar o motivo e não deixar uma gravação na fila que seria recusada depois.
+- O suporte, dentro do espaço, continua gravando. Nada é apagado sozinho: veja "Apagar uma conta".
+- As contas ficam em `src/lib/domain/subscription.ts`. A tolerância também está nas regras, e um teste confere as duas.
+- Publique as regras novas **antes** do app novo. Com as regras antigas, o banco recusa a mudança da data.
+
+### Cobrança (Asaas)
+
+| Plano | Preço |
+|---|---|
+| Mensal | R$ 49,90 |
+| Anual | R$ 478,80 (R$ 39,90 por mês) |
+
+Os preços ficam em `PLANS`, no `subscription.ts`, e a apresentação mostra os mesmos. Quem tem `precoMensal` paga esse valor e só usa o mensal.
+
+A pasta `cobranca/` é um servidor pequeno na Cloudflare. O app não consegue fazer isso sozinho:
+a chave do Asaas não pode ficar no site, e quem avisa que o pagamento caiu é o Asaas.
+
+1. Em **Ajustes › Assinatura**, a pessoa escolhe o plano, o Pix ou o cartão, e informa o CPF ou o CNPJ. O servidor confere
+   quem é, pega o preço no banco, cria a assinatura no Asaas e devolve a página de pagamento. O número do cartão só é
+   digitado lá.
+2. O Asaas avisa o pagamento em `/asaas`. O servidor pergunta ao Asaas se é verdade e aumenta o `pagoAte`.
+3. A primeira cobrança vence no fim do acesso atual. Quem paga antes não perde dias.
+
+- **Cartão:** depois do primeiro pagamento, o Asaas cobra sozinho. **Pix:** a pessoa paga cada cobrança, a não ser que a conta
+  do Asaas tenha o Pix Automático, que ele oferece por conta própria.
+- **Aviso repetido** não soma duas vezes: o novo vencimento sai da data da cobrança. **Aviso perdido** volta: o Asaas
+  tenta 15 vezes, para a fila e guarda tudo por 14 dias. O servidor religa a fila uma vez por dia.
+- O servidor não tem chave de administrador do Firebase. Ele entra com uma conta própria, e as regras só deixam essa
+  conta ler um cadastro e aumentar o vencimento. Ela não vê clientes, agenda nem Caixa.
+- Cancelar mantém o acesso até o vencimento. Para devolver um pagamento, veja "Devoluções".
+- Ao liberar uma conta de graça (**Sem vencimento**), cancele a assinatura dela no Asaas, se houver.
+
+No app, a variável `NEXT_PUBLIC_BILLING_URL` diz o endereço do servidor. Sem ela, a tela de assinatura não aparece, e o
+aviso de vencimento leva ao WhatsApp do suporte. Contas sem vencimento não veem a tela.
+
+**Conta de cobrança no Firebase**, à mão, uma por projeto: crie o usuário em Authentication, com uma senha longa, e o documento
+`users/{UID}` com um campo só, do tipo string: `role` = `cobranca`.
+
+**No Asaas:** cadastre uma chave Pix (sem ela, a cobrança sai como boleto), crie a chave de API e o webhook para
+`https://cobranca.meubrush.com.br/asaas`, com um token de 32 caracteres ou mais e os eventos `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED`.
+Quem paga vê na fatura o nome, o CPF ou CNPJ e o e-mail da conta do Asaas.
+
+**Na Cloudflare:** no projeto `blush-cobranca`, em Configurações › Variáveis e segredos:
+
+| Nome | Tipo | Valor |
+|---|---|---|
+| `FIREBASE_PROJECT_ID` e `FIREBASE_API_KEY` | texto | as mesmas do app |
+| `APP_ORIGIN` | texto | endereço do app, sem barra no fim |
+| `ASAAS_KEY` | segredo | chave de API do Asaas |
+| `ASAAS_WEBHOOK_TOKEN` | segredo | o token do webhook |
+| `BILLING_EMAIL` e `BILLING_PASSWORD` | segredo | a conta de cobrança no Firebase |
+
+O servidor se recusa a funcionar com a chave de produção do Asaas e o banco de testes, ou o contrário.
+Testes: `npm test` em `cobranca/` (sem banco) e em `tools/` (o caminho inteiro, no emulador).
+
+### Devoluções
+
+As regras estão nos termos de uso (`site/textos/termos.html`). Os pedidos chegam pelo e-mail de contato.
+
+1. Confira se o pedido veio do e-mail da conta, e cancele a assinatura (no app ou no Asaas), para não cobrar de novo.
+2. Calcule o valor:
+   - até 7 dias depois do primeiro pagamento da assinatura: tudo;
+   - mensal, depois disso: nada, e o acesso continua até o vencimento;
+   - anual, depois disso: o valor pago menos os meses usados, pelo preço do mensal na data da contratação. Mês começado conta
+     inteiro. Com 4 meses: 478,80 - 4 x 49,90 = R$ 279,20. A partir do 10º mês, não sobra nada.
+3. No Asaas, abra a cobrança e use **Estornar**, com esse valor.
+4. Na primeira tela do suporte, ajuste o vencimento para o dia da devolução. O estorno não muda a data sozinho.
+
+### Apagar uma conta
+
+A política de privacidade promete apagar em até 15 dias quando a pessoa pede, e 12 meses depois do vencimento de quem
+não renovou, com aviso 30 dias antes. Nada disso é automático: uma vez por mês, veja na primeira tela do suporte quem venceu
+há 11 meses, e avise pelo WhatsApp ou pelo e-mail. Cadastros recusados também são apagados em até 12 meses (passos 5 e 6).
+
+**Não dá para desfazer.** Confira se o pedido veio do e-mail da conta, ofereça o backup e anote o UID e o `tenantId` dela em
+`users`. Depois, no projeto Firebase certo:
+
+1. No Asaas, remova a assinatura. As cobranças pagas ficam, porque a lei exige.
+2. Firestore › `users/{UID}`: exclua o documento. O acesso da conta fecha na hora.
+3. Firestore › `tenants/{tenantId}`: use **Excluir documento** no menu do documento, que apaga junto as coleções de dentro
+   (clientes, agenda, caixa e ajustes). Confira se não sobrou nenhuma.
+4. Na Cloudflare, banco `blush-paginas`: `DELETE FROM pages WHERE space = 'ID_DO_ESPACO';`, com o `tenantId`.
+5. Firestore › `signupRequests/{UID}`: exclua o documento, se existir.
+6. Authentication › Usuários: exclua a conta.
+7. Apague os backups dessa conta que estiverem nos seus aparelhos, e responda à pessoa que terminou.
+
+### Páginas públicas
+
+Cada profissional pode ter uma página com foto, apresentação, contatos e serviços, em `<nome>.<domínio>`. Os pedidos de
+horário chegam pelo WhatsApp ou pelo Instagram dela: a página não agenda sozinha.
+
+A pasta `pagina/` é outro servidor pequeno na Cloudflare, sem nenhuma chave, com um banco próprio (D1). Assim as visitas
+não gastam a cota de leituras do Firebase, e o que é público fica separado dos dados de clientes.
+
+- A pessoa monta a página em **Ajustes › Minha página**, vê a prévia e publica. Sem a variável `NEXT_PUBLIC_PAGES_URL`
+  (o endereço do servidor), essa tela não aparece.
+- Para publicar, o app manda o login da pessoa. O servidor lê o cadastro dela no Firestore com esse mesmo login e só mexe
+  na página do espaço dela. O suporte só mexe no espaço em que entrou, pela mesma regra das 8 horas.
+- Os serviços da página são uma cópia: mudar um preço em Ajustes só aparece lá depois de publicar de novo.
+- Dois espaços não podem ter o mesmo endereço, e os nomes do sistema são reservados (`RESERVED_SLUGS`).
+- **Tirar do ar** guarda a página e o endereço. Com o acesso vencido, a página continua no ar, mas não muda.
+- A página não tem JavaScript. O que a pessoa escreve vira texto (`escapeHtml`), e o navegador recusa qualquer código.
+- O que pode ser publicado está em `domain/publicPage.ts`, e o visual, em `domain/publicPageHtml.ts`.
+
+**Na Cloudflare:** projeto `blush-pagina`. Antes da primeira publicação, inclua a permissão **Conta › D1 › Editar** no token que a Cloudflare usa para publicar (Meu perfil › Tokens de API):
+ele não vem com ela. A primeira publicação cria o banco `blush-paginas`, e o servidor cria a tabela. Em Configurações › Variáveis e segredos,
+todas do tipo texto:
+
+| Nome | Valor |
+|---|---|
+| `FIREBASE_PROJECT_ID` | o mesmo do app |
+| `APP_ORIGIN` | endereço do app, sem barra no fim |
+| `PAGES_DOMAIN` | `meubrush.com.br`. Sem ela, a página fica em `<endereço do servidor>/<nome>` |
+
+**Apagar de vez** só a página, quando a pessoa pedir: no painel do D1, `DELETE FROM pages WHERE slug = 'nome';`.
+Antes do lançamento, apague as páginas de teste com `DELETE FROM pages;`.
+
 ### Nome da plataforma
 
 Fica numa constante só, em `src/lib/brand.ts`. Login, aba do navegador e app instalado seguem dela.
@@ -152,13 +289,13 @@ São projetos Firebase separados, todos no plano grátis (Spark):
 | Onde | Projeto Firebase | Dados |
 |---|---|---|
 | Computador (`npm run dev`) | `blush-testes` | fictícios |
-| Vercel, Preview (branches e PRs) | `blush-testes` | fictícios |
-| Vercel, Production (`main`) | `blush-producao` | reais |
+| Hospedagem, Preview (branches e PRs) | `blush-testes` | fictícios |
+| Hospedagem, Production (`main`) | `blush-producao` | reais |
 | Nenhum: cópia de antes dos espaços | `amaquiagem-system` | reais, parados no dia da troca |
 
 **Trava de ambiente** (`frontend/env-check.mjs`, com testes): o build para se faltar alguma variável,
 se o Preview apontar para um banco com dados reais ou se a Production apontar para outro banco.
-Enquanto o Preview não tiver as variáveis do projeto de testes, o build dele falha de propósito.
+Na Cloudflare, só a `main` conta como Production, e os builds de outras branches ficam desligados.
 
 Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso precise refazer:
 
@@ -166,7 +303,7 @@ Nunca copie dados reais para o projeto de testes. Ele foi criado assim, caso pre
 2. Firestore: banco `(default)`, modo de produção, região `southamerica-east1`.
 3. Authentication: ative só E-mail/senha e crie uma conta fictícia. Para testar o cadastro, veja "Cadastro e aprovação".
 4. Publique as regras de `firestore.rules` (cole o texto como está).
-5. Registre um app Web e copie os seis valores para o `.env.local`. Se quiser, preencha também `NEXT_PUBLIC_SUPPORT_WHATSAPP`.
+5. Registre um app Web e copie os seis valores para o `.env.local`. Se quiser, preencha também `NEXT_PUBLIC_SUPPORT_WHATSAPP`, `NEXT_PUBLIC_BILLING_URL`, `NEXT_PUBLIC_PAGES_URL` e `NEXT_PUBLIC_SITE_URL`.
 6. Crie o espaço da conta fictícia com o script de migração e a opção `--exemplo` (veja "Migração").
 
 No `.firebaserc`, o padrão é o `blush-testes`. O `blush-producao` tem o apelido `producao`: os comandos
@@ -178,29 +315,109 @@ O que precisa ser igual está no repositório: versão do Node (`.nvmrc`), quebr
 (`.gitattributes`), formatação (`.editorconfig`) e extensões do VS Code (`.vscode/extensions.json`,
 que o editor oferece para instalar).
 
-- **Em cada computador, uma vez:** instale o Node 26 (e o Java 21, para os testes das regras), clone o repositório e crie o `frontend/.env.local`.
-  Esse arquivo não vai para o Git: copie os valores do Firebase Console.
-- **Ao começar:** `git pull` e, se o `package-lock.json` mudou, `npm ci`.
+O que é segredo não vai para o Git. Guarde num cofre de senhas (por exemplo, o Bitwarden, que tem plano grátis):
+o texto do `frontend/.env.local` e as senhas das contas de teste e de suporte. Chave de conta de serviço não se
+guarda: gere uma quando precisar e apague depois.
+
+- **Em cada computador, uma vez:** instale o Git, o Node 26 e o Java 21 (para os testes das regras), clone o repositório
+  e rode `node preparar.mjs`. Ele mostra o que faltar.
+- **Ao começar:** `git pull` e `node preparar.mjs`, que só reinstala se as dependências mudaram.
 - **Ao terminar:** faça commit e push da branch, para continuar no outro computador.
+- **Claude Code:** as regras do projeto estão no `CLAUDE.md`, e valem em qualquer computador.
 
 ## Branches
 
-- Cada etapa tem a própria branch e o próprio PR, para a branch `plataforma`.
-- A `plataforma` só vai para a `main` quando tudo estiver pronto, porque a `main` publica o site.
+- Cada mudança tem a própria branch, criada a partir da `main`, e o próprio PR para a `main`.
+- O merge na `main` publica o site: teste antes no computador, com o `blush-testes`.
+- A `plataforma` e a `lancamento` juntaram as etapas até a troca de banco e até o lançamento, e não são mais usadas.
 
 ## Publicar
 
-A Vercel está ligada a este repositório: cada push na branch `main` gera o build de `frontend/`
-e publica em https://maquiagem-system.vercel.app (leva 1 a 2 minutos).
+Cada merge na `main` publica os quatro projetos na Cloudflare, em `meubrush.com.br` (a grafia é assim mesmo: com "brush").
 
-- Se o build falhar, a versão anterior continua no ar.
-- Para voltar uma versão: painel da Vercel › Deployments › versão anterior › Instant Rollback.
-- As credenciais do app Web do Firebase ficam nas variáveis de ambiente do projeto na Vercel
-  (os mesmos seis `NEXT_PUBLIC_FIREBASE_*` de `frontend/.env.example`), separadas por Preview e Production.
-  A `NEXT_PUBLIC_SUPPORT_WHATSAPP` é opcional.
+| Endereço | Projeto | Pasta | O que é |
+|---|---|---|---|
+| `meubrush.com.br` | `blush-site` | `site` | apresentação, termos e privacidade |
+| `app.meubrush.com.br` | `blush-app` | `frontend` | o app |
+| `cobranca.meubrush.com.br` | `blush-cobranca` | `cobranca` | servidor de cobrança |
+| `<nome>.meubrush.com.br` | `blush-pagina` | `pagina` | páginas das profissionais. O app fala com ele em `pagina.meubrush.com.br` |
 
-O site é só arquivos estáticos (sem servidor nem Cloud Functions), então o Firebase continua no plano Spark.
-Alternativa também sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
+- O endereço de cada projeto está no `wrangler.jsonc` da pasta dele (`routes`), e a publicação liga os dois. Não crie rotas no
+  painel: a publicação seguinte as troca pelas do arquivo. A rota mais específica vence, por isso `app` não cai no `*`.
+- No DNS ficam dois registros `AAAA`, com o proxy ligado e o valor `100::`: `@` e `*`. Esse valor não leva a lugar nenhum:
+  quem responde é sempre um dos projetos. O certificado grátis cobre um nível só: `ana.<domínio>`, e não `www.ana.<domínio>`.
+- Se o build falhar, a versão anterior continua no ar. Para voltar uma versão: projeto › Deployments › versão anterior › Rollback.
+- Nunca publique do computador com `wrangler deploy`: o build daqui aponta para o banco de testes.
+
+Tudo no plano grátis: arquivos estáticos não têm limite de acessos
+([documentação](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)), e o banco e as contas ficam no Firebase.
+
+**Configuração dos projetos** (Workers e Pages › criar a partir do repositório do GitHub): branch de produção `main`, builds de outras
+branches desligados, diretório raiz igual à pasta e publicação com `npx wrangler deploy`. O comando de build é `npm run build` no
+`blush-app` e no `blush-site`, e vazio nos outros dois. As variáveis de cada servidor estão em "Cobrança (Asaas)" e "Páginas públicas",
+e as do site, em "Página de apresentação". As do app são de build:
+
+| Nome | Valor |
+|---|---|
+| as seis `NEXT_PUBLIC_FIREBASE_*` | as do `blush-producao` |
+| `NEXT_PUBLIC_SUPPORT_WHATSAPP` | o WhatsApp do suporte, com DDD, só números |
+| `NEXT_PUBLIC_SITE_URL` | `https://meubrush.com.br`. Sem ela, o cadastro fica fechado |
+| `NEXT_PUBLIC_PAGES_URL` | `https://pagina.meubrush.com.br` |
+| `NEXT_PUBLIC_BILLING_URL` | `https://cobranca.meubrush.com.br` |
+| `NODE_VERSION` | `26` |
+
+### Endereço antigo, na Vercel
+
+O https://blush-system.vercel.app continua no ar com a versão de dezembro de 2026, para quem já usava, até a mudança de endereço.
+A publicação automática está desligada lá: um merge na `main` não chega nele. Os dois endereços usam o `blush-producao`, então o que é
+gravado em um aparece no outro, e não há dados para transferir. Só o cadastro de contas novas não funciona no antigo.
+
+**Mudança de cada profissional:**
+
+1. Abre o endereço antigo com internet e espera um minuto. O que foi salvo sem conexão fica só no aparelho, guardado
+   naquele endereço, até ser enviado.
+2. Entra no endereço novo, com o mesmo e-mail e a mesma senha, refaz o ícone na tela inicial e apaga o antigo.
+
+Depois que todas mudarem, espere um mês e apague o projeto na Vercel. Até lá, ele serve de plano B. Mudou alguma regra do banco ou o
+formato de um dado nesse tempo? Confira antes se a versão antiga continua funcionando.
+
+### Página de apresentação
+
+A pasta `site/` tem a página que apresenta o app, os termos de uso (`/termos`) e a política de privacidade (`/privacidade`).
+É separada do app: só HTML, sem biblioteca e sem Firebase.
+
+- `site/config.mjs`: usuário do Instagram, endereço do app e endereço da página. O build para se faltar algum.
+- `site/index.html`: textos e visual da apresentação. O nome da plataforma vem do `brand.ts`.
+- `site/textos`: os termos e a política. O visual dos dois é o `site/documento.html`.
+- `site/public/telas`: telas do app com dados fictícios. Nunca use telas do site no ar.
+- `site/public/compartilhar.png`: a imagem que aparece quando alguém envia o link. Refaça se mudar o topo da página.
+
+```bash
+cd site
+npm run previa   # gera site/out mesmo com o config.mjs incompleto, para ver no computador
+npm test
+```
+
+Na Cloudflare, as variáveis de build são estas:
+
+| Nome | Valor |
+|---|---|
+| `NODE_VERSION` | `26` |
+| `CADASTRO_ABERTO` | `sim` mostra os botões de teste grátis. Sem ela, os botões levam ao direct |
+| `RESPONSAVEL_NOME` | nome completo ou razão social de quem oferece o app |
+| `RESPONSAVEL_DOCUMENTO` | CPF ou CNPJ, com pontos e traço |
+| `RESPONSAVEL_ENDERECO` | rua, número, cidade, estado e CEP |
+| `RESPONSAVEL_EMAIL` | e-mail de contato e de assuntos de privacidade |
+
+As quatro `RESPONSAVEL_*` aparecem no site, porque a lei do comércio eletrônico
+([Decreto 7.962/2013](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm)) exige. Ficam só lá, e não
+neste repositório, que é público. Sem elas, o `npm run build` para.
+
+**Termos e privacidade:** os textos descrevem o que o app faz de verdade. Atualize-os junto quando mudar o que o app guarda,
+as empresas que recebem dados, os prazos, o cancelamento ou a devolução, e troque a data em `frontend/src/lib/domain/terms.ts`.
+Mudança que afete direitos ou preço precisa de aviso a quem já usa, com 30 dias de antecedência.
+
+Outra alternativa sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
 (`firebase deploy --only hosting --project producao`).
 
 ## Segurança: duas configurações feitas à mão no Console
@@ -208,7 +425,7 @@ Alternativa também sem custo: o `firebase.json` já deixa o site pronto para o 
 Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem você ver.
 
 1. **Regras do Firestore**: cole o texto inteiro de `firestore.rules` em Firestore Database › Regras › Publicar,
-   sem trocar nada. Cada conta só acessa o próprio espaço, o suporte só entra com registro,
+   sem trocar nada. Cada conta só acessa o próprio espaço, e só lê com a assinatura vencida. O suporte só entra com registro,
    quem se cadastra só envia o próprio pedido, e a raiz do banco fica fechada.
    **Não publique este arquivo no `amaquiagem-system`:** os dados dele estão na raiz, e o site no ar pararia.
    Para ele existe o `firestore-antigo.rules`, usado só no dia da troca.
@@ -250,8 +467,8 @@ node migrar.mjs --backup "C:\caminho\backup.json" --projeto ID_DO_PROJETO --chav
 
 ## Dia da troca de banco
 
-Acontece uma vez, quando todas as etapas estiverem prontas. O banco atual (`amaquiagem-system`) não é alterado
-e fica como cópia de segurança.
+Foi feita em 15/12/2026. Os passos ficam aqui para consulta e para voltar atrás. O banco antigo
+(`amaquiagem-system`) está só para leitura e fica como cópia de segurança.
 
 **Dias antes**
 
@@ -294,6 +511,7 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 
 - Nome e tipo do espaço, clientes, serviços, formas de pagamento e ajustes são lidos uma vez por sessão e reaproveitados em todas as telas.
 - As regras conferem o espaço da conta em `users/{uid}`: cerca de 1 leitura a mais por consulta ou gravação (2 para o suporte).
+  O vencimento da assinatura vem nesse mesmo documento, sem leitura extra.
 - A primeira tela do suporte lê 2 documentos por espaço e os cadastros pendentes (até 50) cada vez que abre.
 - Atendimentos e lançamentos são lidos por período (dia, semana, mês) ou por cliente, nunca a coleção inteira.
 - As telas usam leituras ao vivo (`onSnapshot`) com o cache do aparelho: voltar para uma tela não relê tudo,
@@ -319,13 +537,18 @@ maquiagem-system/
 │       │   ├── domain/        # regras puras com testes: datas, dinheiro, receita, horários, textos por tipo
 │       │   ├── paths.ts       # único lugar que monta os caminhos do espaço
 │       │   ├── useTenantAccess.ts  # descobre o espaço da conta
-│       │   ├── support.ts     # modo suporte: entrar, registrar e sair
+│       │   ├── support.ts     # modo suporte: entrar, registrar, sair e mudar o vencimento da assinatura
 │       │   ├── signup.ts      # cadastro: criar a conta, enviar o pedido, aprovar e recusar
 │       │   ├── firestore.ts   # leituras e gravações (sem índice composto)
 │       │   ├── live.ts        # leituras ao vivo
 │       │   └── refdata.tsx    # cadastros lidos uma vez por sessão
 │       └── types/
-├── tools/                     # migração e testes das regras (Admin SDK e emulador)
+├── preparar.mjs               # prepara um computador para o projeto
+├── CLAUDE.md                  # regras do projeto para o Claude Code
+├── cobranca/                  # servidor de cobrança (Cloudflare Worker): Asaas e vencimento
+├── pagina/                    # servidor das páginas públicas (Cloudflare Worker), com banco próprio
+├── site/                      # página de apresentação, termos de uso e privacidade
+├── tools/                     # migração e testes das regras e da cobrança (emulador)
 │   ├── migrar.mjs             # o comando
 │   ├── migracao.mjs           # regras e passos da migração
 │   ├── exemplo.mjs            # backup fictício

@@ -35,8 +35,48 @@ jobs:
       - name: Build (site estático)
         run: npm run build
 
+  site:
+    name: Página de apresentação
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm test
+      - run: npm run previa
+
+  cobranca:
+    name: Servidor de cobrança
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cobranca
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm test
+
+  pagina:
+    name: Servidor das páginas
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pagina
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm test
+
   regras:
-    name: Regras do Firestore e migração (emulador)
+    name: Regras do Firestore, migração e servidores (emulador)
     runs-on: ubuntu-latest
     defaults:
       run:

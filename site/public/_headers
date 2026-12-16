@@ -1,0 +1,11 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+
+/fontes/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Os endereços de teste ficam fora das buscas
+https://:projeto.:conta.workers.dev/*
+  X-Robots-Tag: noindex
