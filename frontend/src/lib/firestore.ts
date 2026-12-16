@@ -27,6 +27,7 @@ import { isAppointmentStatus, isOpen } from './domain/status'
 import { planAppointmentFinancials, type FinancialOp, type LinkedFinancial, type SyncAppointment } from './domain/finance'
 import { DEFAULT_INTERVAL_MINUTES, SETTING_KEYS } from './domain/messages'
 import { findConflict } from './domain/slots'
+import { accessState, READ_ONLY_MESSAGE } from './domain/subscription'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
 
@@ -206,15 +207,31 @@ export function onLateWriteError(fn: LateErrorListener): () => void {
   return () => { lateErrorListeners.delete(fn) }
 }
 
+/** Vencimento da assinatura da conta aberta. Para o suporte, é sempre null. */
+let paidUntil: Date | null = null
+
+export function setPaidUntil(date: Date | null) {
+  paidUntil = date
+}
+
+/** A assinatura venceu há mais de alguns dias: dá para ver tudo, e nada é gravado. */
+export function isReadOnly(): boolean {
+  return accessState(paidUntil, new Date()) === 'readOnly'
+}
+
 /**
- * Espera a confirmação do servidor por alguns segundos. Sem resposta (sem internet), a gravação
- * continua na fila do aparelho e vai para a nuvem quando a conexão voltar: devolve 'queued'.
+ * Grava e espera a confirmação do servidor por alguns segundos. Sem resposta (sem internet), a
+ * gravação continua na fila do aparelho e vai para a nuvem quando a conexão voltar: devolve 'queued'.
+ *
+ * Com o acesso só para consulta, nem começa: sem internet, a gravação ficaria na fila e seria
+ * recusada pelo servidor depois.
  */
-export function commit(write: Promise<unknown>, ms = 6000): Promise<'saved' | 'queued'> {
+export function commit(write: () => Promise<unknown>, ms = 6000): Promise<'saved' | 'queued'> {
+  if (isReadOnly()) return Promise.reject(new Error(READ_ONLY_MESSAGE))
   return new Promise((resolve, reject) => {
     let timedOut = false
     const timer = setTimeout(() => { timedOut = true; resolve('queued') }, ms)
-    write.then(
+    write().then(
       () => { clearTimeout(timer); if (!timedOut) resolve('saved') },
       err => {
         clearTimeout(timer)
@@ -281,19 +298,19 @@ export async function createClient(input: ClientInput): Promise<{ id: string; re
     if (!existing.empty) throw new Error('Já existe um cadastro com este Instagram')
   }
   const ref = doc(col('clients'))
-  const result = await commit(setDoc(ref, { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }))
+  const result = await commit(() => setDoc(ref, { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }))
   return { id: ref.id, result }
 }
 
 export function updateClient(id: string, input: ClientInput) {
-  return commit(updateDoc(tenantDoc('clients', id), { ...clientFields(input), updatedAt: serverTimestamp() }))
+  return commit(() => updateDoc(tenantDoc('clients', id), { ...clientFields(input), updatedAt: serverTimestamp() }))
 }
 
 /** Só exclui quem não tem atendimento: assim o histórico nunca fica sem dona. */
 export async function deleteClient(id: string) {
   const apts = await readQuery(query(col('appointments'), where('clientId', '==', id), limit(1)))
   if (!apts.empty) throw new Error('Este cadastro tem atendimentos no histórico e por isso não pode ser excluído.')
-  return commit(deleteDoc(tenantDoc('clients', id)))
+  return commit(() => deleteDoc(tenantDoc('clients', id)))
 }
 
 // ─── Serviços e formas de pagamento ──────────────────────────────────────────
@@ -303,25 +320,25 @@ export function saveService(input: { name: string; price: number }, id?: string)
   if (!name) throw new Error('Informe o nome do serviço')
   if (!isValidMoney(input.price)) throw new Error('Informe um preço válido')
   const fields = { name, price: round2(input.price) }
-  if (id) return commit(updateDoc(tenantDoc('services', id), { ...fields, updatedAt: serverTimestamp() }))
-  return commit(setDoc(doc(col('services')), { ...fields, active: true, createdAt: serverTimestamp() }))
+  if (id) return commit(() => updateDoc(tenantDoc('services', id), { ...fields, updatedAt: serverTimestamp() }))
+  return commit(() => setDoc(doc(col('services')), { ...fields, active: true, createdAt: serverTimestamp() }))
 }
 
 /** Serviço sai da lista de escolha, mas continua no histórico. */
 export function setServiceActive(id: string, active: boolean) {
-  return commit(updateDoc(tenantDoc('services', id), { active, updatedAt: serverTimestamp() }))
+  return commit(() => updateDoc(tenantDoc('services', id), { active, updatedAt: serverTimestamp() }))
 }
 
 export function savePaymentMethod(name: string, id?: string) {
   const clean = name.trim()
   if (!clean) throw new Error('Informe o nome da forma de pagamento')
-  if (id) return commit(updateDoc(tenantDoc('paymentMethods', id), { name: clean, updatedAt: serverTimestamp() }))
-  return commit(setDoc(doc(col('paymentMethods')), { name: clean, active: true, createdAt: serverTimestamp() }))
+  if (id) return commit(() => updateDoc(tenantDoc('paymentMethods', id), { name: clean, updatedAt: serverTimestamp() }))
+  return commit(() => setDoc(doc(col('paymentMethods')), { name: clean, active: true, createdAt: serverTimestamp() }))
 }
 
 /** Antes era excluída de vez e o histórico perdia o nome; agora só é desativada. */
 export function setPaymentMethodActive(id: string, active: boolean) {
-  return commit(updateDoc(tenantDoc('paymentMethods', id), { active, updatedAt: serverTimestamp() }))
+  return commit(() => updateDoc(tenantDoc('paymentMethods', id), { active, updatedAt: serverTimestamp() }))
 }
 
 // ─── Configurações ───────────────────────────────────────────────────────────
@@ -334,12 +351,12 @@ const SETTING_LABELS: Record<string, string> = {
 }
 
 export function saveSetting(key: string, value: string) {
-  return commit(setDoc(tenantDoc('settings', key), { value, label: SETTING_LABELS[key] ?? null }, { merge: true }))
+  return commit(() => setDoc(tenantDoc('settings', key), { value, label: SETTING_LABELS[key] ?? null }, { merge: true }))
 }
 
 /** Nome do espaço. O tipo vai só quando é o suporte: as regras recusam a profissional mudando o dela. */
 export async function saveTenant(name: string, type?: TenantType) {
-  return commit(updateDoc(tenantRoot(), { name: cleanTenantName(name), ...(type && { type }) }))
+  return commit(() => updateDoc(tenantRoot(), { name: cleanTenantName(name), ...(type && { type }) }))
 }
 
 // ─── Atendimentos ────────────────────────────────────────────────────────────
@@ -452,7 +469,7 @@ export async function saveAppointment(
   if (opts.id) batch.update(ref, fields)
   else batch.set(ref, { ...fields, createdAt: serverTimestamp() })
   applyFinancialOps(batch, ops)
-  return { id: ref.id, result: await commit(batch.commit()) }
+  return { id: ref.id, result: await commit(() => batch.commit()) }
 }
 
 /** Feito, Faltou, Confirmou, Cancelado ou de volta para Agendado, com a receita acompanhando. */
@@ -461,7 +478,7 @@ export async function setAppointmentStatus(apt: SyncAppointment, status: Appoint
   const batch = writeBatch(db)
   batch.update(tenantDoc('appointments', apt.id), { status, updatedAt: serverTimestamp() })
   applyFinancialOps(batch, ops)
-  return commit(batch.commit())
+  return commit(() => batch.commit())
 }
 
 export async function setAppointmentPayment(apt: SyncAppointment, paymentMethodId: string | null) {
@@ -469,7 +486,7 @@ export async function setAppointmentPayment(apt: SyncAppointment, paymentMethodI
   const batch = writeBatch(db)
   batch.update(tenantDoc('appointments', apt.id), { paymentMethodId, updatedAt: serverTimestamp() })
   applyFinancialOps(batch, ops)
-  return commit(batch.commit())
+  return commit(() => batch.commit())
 }
 
 /** Apaga o atendimento e as receitas dele (sinal e restante). */
@@ -478,7 +495,7 @@ export async function deleteAppointment(id: string) {
   const batch = writeBatch(db)
   batch.delete(tenantDoc('appointments', id))
   linked.docs.forEach(d => batch.delete(d.ref))
-  return commit(batch.commit())
+  return commit(() => batch.commit())
 }
 
 // ─── Lançamentos avulsos ─────────────────────────────────────────────────────
@@ -505,12 +522,12 @@ export function saveEntry(input: EntryInput, id?: string) {
     category: input.category,
     paymentMethodId: input.paymentMethodId,
   }
-  if (id) return commit(updateDoc(tenantDoc('financials', id), { ...fields, updatedAt: serverTimestamp() }))
-  return commit(setDoc(doc(col('financials')), { ...fields, clientId: null, appointmentId: null, createdAt: serverTimestamp() }))
+  if (id) return commit(() => updateDoc(tenantDoc('financials', id), { ...fields, updatedAt: serverTimestamp() }))
+  return commit(() => setDoc(doc(col('financials')), { ...fields, clientId: null, appointmentId: null, createdAt: serverTimestamp() }))
 }
 
 export function deleteEntry(id: string) {
-  return commit(deleteDoc(tenantDoc('financials', id)))
+  return commit(() => deleteDoc(tenantDoc('financials', id)))
 }
 
 // ─── Compras (geram a saída no Caixa) ────────────────────────────────────────
@@ -546,12 +563,12 @@ export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
   } else {
     batch.set(finRef, { ...expense, inventoryId: itemRef.id, createdAt: serverTimestamp() })
   }
-  return commit(batch.commit())
+  return commit(() => batch.commit())
 }
 
 export function deletePurchase(item: InventoryItem) {
   const batch = writeBatch(db)
   batch.delete(tenantDoc('inventory', item.id))
   if (item.financialId) batch.delete(tenantDoc('financials', item.financialId))
-  return commit(batch.commit())
+  return commit(() => batch.commit())
 }

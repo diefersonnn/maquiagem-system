@@ -1,32 +1,21 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ClipboardList, Clock, MailCheck, MessageCircle, Search, UserRoundX } from 'lucide-react'
+import { ClipboardList, Clock, MailCheck, Search, UserRoundX } from 'lucide-react'
 import AccountGate from '@/components/layout/AccountGate'
 import NoTenant from '@/components/layout/NoTenant'
+import SupportWhatsApp from '@/components/layout/SupportWhatsApp'
 import { authErrorMessage, checkEmailVerified, sendVerification } from '@/lib/auth'
 import { PLATFORM_NAME } from '@/lib/brand'
 import { maskPhone } from '@/lib/contact'
 import { auth } from '@/lib/firebase'
 import { errorMessage } from '@/lib/firestore'
-import { whatsappLink } from '@/lib/domain/messages'
 import { cleanSignup, type SignupData, type SignupRequest } from '@/lib/domain/signup'
-import { savedSignupDraft, sendSignupRequest, SUPPORT_WHATSAPP, useSignupRequest } from '@/lib/signup'
+import { savedSignupDraft, sendSignupRequest, useSignupRequest } from '@/lib/signup'
 import SignupFields, { type SignupForm } from './SignupFields'
 
 const ERROR_TEXT = 'text-[15px] text-red-600 dark:text-red-400'
 const RESEND_AFTER_MS = 60_000
-
-/** Abre a conversa com o suporte. Sem o número configurado, não aparece. */
-function SupportWhatsApp({ label, message }: { label: string; message: string }) {
-  const link = whatsappLink(SUPPORT_WHATSAPP, message)
-  if (!link) return null
-  return (
-    <a href={link} target="_blank" rel="noopener noreferrer" className="btn-primary w-full">
-      <MessageCircle size={20} /> {label}
-    </a>
-  )
-}
 
 function VerifyEmail({ email, onVerified }: { email: string | null; onVerified: () => void }) {
   const [checking, setChecking] = useState(false)

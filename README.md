@@ -27,6 +27,8 @@ no **plano gratuito (Spark)** do Firebase.
 - **Mensagens prontas**: lembrete, chamar de volta e aniversário pelo WhatsApp (link wa.me, sem custo de API).
   No Instagram e no Facebook a mensagem é copiada para colar na conversa.
 - **Cadastro**: qualquer pessoa cria a conta, confirma o e-mail e espera a aprovação do suporte.
+- **Assinatura**: o suporte define até quando cada conta está paga. O app avisa antes de vencer e, depois da
+  tolerância, a conta fica só para consulta, com o backup liberado.
 - **Instalável na tela inicial** e abre sem internet (o Firestore guarda uma cópia no aparelho; gravações
   feitas sem internet sobem quando a conexão volta).
 
@@ -74,7 +76,7 @@ A exceção é a conta de suporte (veja "Suporte").
 
 | Caminho no Firestore | O que guarda |
 |---|---|
-| `users/{uid}` | `role` ("admin" ou "suporte"), `tenantId` (só para admin), `nome` e `email`: diz qual é o espaço da conta |
+| `users/{uid}` | `role` ("admin" ou "suporte"), `tenantId` (só para admin), `nome` e `email`: diz qual é o espaço da conta. `pagoAte` é o vencimento da assinatura; sem ele, o acesso não vence |
 | `signupRequests/{uid}` | pedido de cadastro: `nome`, `email`, `whatsapp`, `negocio`, `type`, `status` ("pendente", "aprovado" ou "recusado"), `createdAt`, `reviewedBy` e `reviewedAt` |
 | `tenants/{tenantId}` | `name`, `type` ("maquiagem" ou "estetica") e `createdAt` |
 | `tenants/{tenantId}/<coleção>` | `clients`, `appointments`, `financials`, `inventory`, `services`, `paymentMethods` e `settings` |
@@ -138,6 +140,25 @@ A conta de suporte não tem espaço. Ao entrar, ela vê **Escolher espaço**, co
 
 Para retirar o acesso, apague esse documento: a tela do suporte fecha na hora. Para trocar a senha,
 use Authentication › Usuários › menu da conta › Redefinir senha.
+
+### Assinatura
+
+O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do último dia pago.
+**Sem esse campo, o acesso não vence.** Contas antigas e recém-aprovadas começam assim.
+
+| Situação | O que acontece |
+|---|---|
+| Faltam 3 dias ou menos (`NOTICE_DAYS`) | aviso no alto das telas, e tudo funciona |
+| Venceu há até 5 dias (`GRACE_DAYS`) | aviso com a data limite, e tudo funciona |
+| Depois disso | só consulta: vê tudo e baixa o backup, mas não grava |
+
+- O suporte muda a data na primeira tela, embaixo de cada espaço, sem precisar entrar nele. A mudança chega na hora
+  ao aparelho da profissional. **Sem vencimento** tira o campo.
+- Quem impede a gravação são as regras do banco, com a hora do servidor. O app repete a conta no `commit`
+  (`src/lib/firestore.ts`) para avisar o motivo e não deixar uma gravação na fila que seria recusada depois.
+- O suporte, dentro do espaço, continua gravando. Nada é apagado por falta de pagamento.
+- As contas ficam em `src/lib/domain/subscription.ts`. A tolerância também está nas regras, e um teste confere as duas.
+- Publique as regras novas **antes** do app novo. Com as regras antigas, o banco recusa a mudança da data.
 
 ### Nome da plataforma
 
@@ -272,7 +293,7 @@ Outra alternativa sem custo: o `firebase.json` já deixa o site pronto para o Fi
 Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem você ver.
 
 1. **Regras do Firestore**: cole o texto inteiro de `firestore.rules` em Firestore Database › Regras › Publicar,
-   sem trocar nada. Cada conta só acessa o próprio espaço, o suporte só entra com registro,
+   sem trocar nada. Cada conta só acessa o próprio espaço, e só lê com a assinatura vencida. O suporte só entra com registro,
    quem se cadastra só envia o próprio pedido, e a raiz do banco fica fechada.
    **Não publique este arquivo no `amaquiagem-system`:** os dados dele estão na raiz, e o site no ar pararia.
    Para ele existe o `firestore-antigo.rules`, usado só no dia da troca.
@@ -358,6 +379,7 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 
 - Nome e tipo do espaço, clientes, serviços, formas de pagamento e ajustes são lidos uma vez por sessão e reaproveitados em todas as telas.
 - As regras conferem o espaço da conta em `users/{uid}`: cerca de 1 leitura a mais por consulta ou gravação (2 para o suporte).
+  O vencimento da assinatura vem nesse mesmo documento, sem leitura extra.
 - A primeira tela do suporte lê 2 documentos por espaço e os cadastros pendentes (até 50) cada vez que abre.
 - Atendimentos e lançamentos são lidos por período (dia, semana, mês) ou por cliente, nunca a coleção inteira.
 - As telas usam leituras ao vivo (`onSnapshot`) com o cache do aparelho: voltar para uma tela não relê tudo,
@@ -383,7 +405,7 @@ maquiagem-system/
 │       │   ├── domain/        # regras puras com testes: datas, dinheiro, receita, horários, textos por tipo
 │       │   ├── paths.ts       # único lugar que monta os caminhos do espaço
 │       │   ├── useTenantAccess.ts  # descobre o espaço da conta
-│       │   ├── support.ts     # modo suporte: entrar, registrar e sair
+│       │   ├── support.ts     # modo suporte: entrar, registrar, sair e mudar o vencimento da assinatura
 │       │   ├── signup.ts      # cadastro: criar a conta, enviar o pedido, aprovar e recusar
 │       │   ├── firestore.ts   # leituras e gravações (sem índice composto)
 │       │   ├── live.ts        # leituras ao vivo

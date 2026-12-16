@@ -1,6 +1,7 @@
 // Regras do Firestore: cada profissional só acessa o próprio espaço. O suporte acessa um espaço
-// por até 8 horas depois de registrar a entrada, e a profissional vê esse registro. Quem se
-// cadastra só envia o próprio pedido, e não acessa mais nada até o suporte aprovar.
+// por até 8 horas depois de registrar a entrada, e a profissional vê esse registro. Com a
+// assinatura vencida, a conta só lê. Quem se cadastra só envia o próprio pedido, e não acessa
+// mais nada até o suporte aprovar.
 //
 // NÃO são publicadas pelo "firebase deploy" (o firebase.json não aponta para este arquivo),
 // para nada no banco mudar sem você ver. Para publicar: Firebase Console › Firestore Database ›
@@ -35,8 +36,17 @@ service cloud.firestore {
           > request.time - duration.value(8, 'h');
     }
 
-    function podeEditar(tenantId) {
+    // Assinatura em dia, contando 5 dias de tolerância. Sem pagoAte, o acesso não vence.
+    function emDia() {
+      return !('pagoAte' in perfil()) || request.time < perfil().pagoAte + duration.value(5, 'd');
+    }
+
+    function podeLer(tenantId) {
       return ehDona(tenantId) || suporteDentro(tenantId);
+    }
+
+    function podeGravar(tenantId) {
+      return (ehDona(tenantId) && emDia()) || suporteDentro(tenantId);
     }
 
     function mudaSo(campos) {
@@ -104,6 +114,12 @@ service cloud.firestore {
       allow read: if ehSuporte();
       allow create: if aprovandoAgora(uid)
         && request.resource.data == { 'role': 'admin', 'tenantId': uid, 'nome': pedido(uid).nome, 'email': pedido(uid).email };
+
+      // O suporte muda só o vencimento da assinatura. Sem o campo, o acesso não vence.
+      allow update: if ehSuporte()
+        && resource.data.role == 'admin'
+        && mudaSo(['pagoAte'])
+        && (!('pagoAte' in request.resource.data) || request.resource.data.pagoAte is timestamp);
     }
 
     match /tenants/{tenantId} {
@@ -116,14 +132,14 @@ service cloud.firestore {
         && request.resource.data == { 'name': pedido(tenantId).negocio, 'type': pedido(tenantId).type, 'createdAt': request.time };
 
       // A dona muda só o nome do espaço. O suporte, dentro dele, muda também o tipo.
-      allow update: if ehDona(tenantId) && mudaSo(['name']) && textoValido(request.resource.data.name, 60);
+      allow update: if ehDona(tenantId) && emDia() && mudaSo(['name']) && textoValido(request.resource.data.name, 60);
       allow update: if suporteDentro(tenantId) && mudaSo(['name', 'type'])
         && textoValido(request.resource.data.name, 60)
         && tipoValido();
 
       // Histórico das entradas do suporte: só se cria, com a hora do servidor. Ninguém altera nem apaga.
       match /supportLog/{id} {
-        allow read: if podeEditar(tenantId);
+        allow read: if podeLer(tenantId);
         allow create: if ehSuporte()
           && request.resource.data.keys().hasOnly(['uid', 'nome', 'at'])
           && request.resource.data.uid == request.auth.uid
@@ -143,8 +159,11 @@ service cloud.firestore {
 
       // Mesma lista de frontend/src/lib/domain/tenant.ts
       match /{colecao}/{id} {
-        allow read, write: if podeEditar(tenantId)
-          && colecao in ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings'];
+        function daLista() {
+          return colecao in ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings'];
+        }
+        allow read: if daLista() && podeLer(tenantId);
+        allow write: if daLista() && podeGravar(tenantId);
       }
     }
 
