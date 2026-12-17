@@ -71,5 +71,4 @@ No PowerShell do Windows, rode um comando por vez: o `&&` só existe no PowerShe
 
 - O endereço antigo, na Vercel, fica no ar congelado até as profissionais mudarem para o novo (veja "Endereço antigo" no `README.md`).
   Até lá, nenhuma mudança nas regras ou no formato dos dados pode quebrar a versão antiga.
-- Antes de abrir o cadastro: preencher as variáveis `RESPONSAVEL_*` do `blush-site` (veja "Página de apresentação" no `README.md`).
 - A saudação em Hoje mostra só a primeira palavra do nome.
