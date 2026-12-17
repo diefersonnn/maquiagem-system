@@ -9,12 +9,13 @@
 import { useEffect, useState } from 'react'
 import { createUserWithEmailAndPassword, updateProfile, type User } from 'firebase/auth'
 import {
-  collection, doc, getDocsFromServer, limit, onSnapshot, query, runTransaction, serverTimestamp, where,
+  doc, onSnapshot, runTransaction, serverTimestamp,
   type DocumentData, type DocumentSnapshot, type FirestoreError,
 } from 'firebase/firestore'
 import { sendVerification } from './auth'
 import { auth, db } from './firebase'
 import { toDate } from './firestore'
+import { readFresh } from './fresh'
 import { trialEnd } from './domain/subscription'
 import { readSignupDraft, toSignupRequest, type SignupData, type SignupRequest, type SignupStatus } from './domain/signup'
 
@@ -83,12 +84,11 @@ export function useSignupRequest(uid: string): OwnRequest {
 
 // ─── Fila do suporte ─────────────────────────────────────────────────────────
 
-/** Os mais antigos primeiro. Sempre do servidor: sem internet dá erro, em vez de uma fila vazia. */
+/** Os mais antigos primeiro. Sempre do servidor: um pedido já analisado não volta para a fila, e sem internet dá erro. */
 export async function loadSignupRequests(status: SignupStatus): Promise<SignupRequest[]> {
-  const snap = await getDocsFromServer(query(collection(db, 'signupRequests'), where('status', '==', status), limit(SIGNUP_QUEUE_SIZE)))
-  return snap.docs
-    .map(fromSnap)
-    .filter((r): r is SignupRequest => r !== null)
+  const docs = await readFresh('signupRequests', { field: 'status', value: status, max: SIGNUP_QUEUE_SIZE })
+  return docs
+    .map(d => toSignupRequest(d.id, d.data, toDate(d.data.createdAt)))
     .sort((a, b) => (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0))
 }
 
