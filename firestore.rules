@@ -36,9 +36,14 @@ service cloud.firestore {
           > request.time - duration.value(8, 'h');
     }
 
-    // Assinatura em dia, contando 5 dias de tolerância. Sem pagoAte, o acesso não vence.
+    // Dias depois do vencimento em que a conta ainda grava
+    function tolerancia() {
+      return duration.value(5, 'd');
+    }
+
+    // Assinatura em dia, contando a tolerância. Sem pagoAte, o acesso não vence.
     function emDia() {
-      return !('pagoAte' in perfil()) || request.time < perfil().pagoAte + duration.value(5, 'd');
+      return !('pagoAte' in perfil()) || request.time < perfil().pagoAte + tolerancia();
     }
 
     // O servidor de cobrança (pasta cobranca/) entra com uma conta própria, que só muda vencimentos
@@ -128,23 +133,27 @@ service cloud.firestore {
         && request.resource.data.pagoAte < request.time + duration.value(16, 'd');
 
       // O suporte muda o vencimento da assinatura e o preço combinado. Sem pagoAte, o acesso não vence.
+      // O Asaas não cobra menos que R$ 10,00.
       allow update: if ehSuporte()
         && resource.data.role == 'admin'
         && mudaSo(['pagoAte', 'precoMensal'])
         && (!('pagoAte' in request.resource.data) || request.resource.data.pagoAte is timestamp)
-        && (!('precoMensal' in request.resource.data) || (request.resource.data.precoMensal is number && request.resource.data.precoMensal > 0));
+        && (!('precoMensal' in request.resource.data) || (request.resource.data.precoMensal is number && request.resource.data.precoMensal >= 10));
 
-      // A cobrança lê o cadastro de uma conta e só aumenta o vencimento, até pouco mais de dois anos
-      // (quem tem um ano pago pode assinar de novo e pagar adiantado).
-      // Conta sem vencimento (pagoAte) fica como está.
+      // A cobrança lê o cadastro de uma conta e aumenta o vencimento, até pouco mais de dois anos
+      // (quem tem um ano pago pode assinar de novo e pagar adiantado). Só diminui para deixar a conta
+      // só para consulta, depois de uma devolução. Conta sem vencimento (pagoAte) fica como está.
       allow get: if ehCobranca();
       allow update: if ehCobranca()
         && resource.data.role == 'admin'
-        && 'pagoAte' in resource.data
+        && resource.data.get('pagoAte', null) is timestamp
         && mudaSo(['pagoAte', 'renovaSozinha'])
-        && request.resource.data.pagoAte >= resource.data.pagoAte
-        && (request.resource.data.pagoAte == resource.data.pagoAte || request.resource.data.pagoAte < request.time + duration.value(800, 'd'))
-        && request.resource.data.get('renovaSozinha', false) is bool;
+        && request.resource.data.get('renovaSozinha', false) is bool
+        && (
+          request.resource.data.pagoAte == resource.data.pagoAte
+          || (request.resource.data.pagoAte > resource.data.pagoAte && request.resource.data.pagoAte < request.time + duration.value(800, 'd'))
+          || (request.resource.data.pagoAte < request.time - tolerancia() && request.resource.data.get('renovaSozinha', true) == false)
+        );
     }
 
     match /tenants/{tenantId} {

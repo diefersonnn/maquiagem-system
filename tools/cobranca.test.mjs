@@ -4,10 +4,11 @@
  */
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { initializeTestEnvironment } from '@firebase/rules-unit-testing'
+import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing'
 import { doc, getDoc, setDoc, Timestamp } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import servidor from '../cobranca/servidor.mjs'
+import { accessState } from '../frontend/src/lib/domain/subscription.ts'
 
 const DAY = 86_400_000
 /** Dia 10 do mês que vem: até quando a conta dos testes tem acesso */
@@ -43,7 +44,9 @@ function fakeAsaas() {
       db.payments = db.payments.filter(p => p.subscription !== id || p.status !== 'PENDING')
       return { deleted: true, id }
     },
-    'GET /payments': (_q, _body, id) => db.payments.find(p => p.id === id),
+    'GET /payments': (q, _body, id) => (id
+      ? db.payments.find(p => p.id === id)
+      : list(db.payments.filter(p => p.externalReference === q.get('externalReference')))),
   }
   db.charge = (sub, dueDate) => {
     const id = `pay_${Math.random().toString(36).slice(2)}`
@@ -60,8 +63,9 @@ function fakeAsaas() {
       ? list(db.payments.filter(p => p.subscription === id))
       : routes[`${req.method} /${name}`]?.(url.searchParams, raw && JSON.parse(raw), id)
     const status = answer === null ? 400 : answer ? 200 : 404
-    res.writeHead(db.down ? 503 : status, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify(db.down ? {} : answer ?? (status === 400 ? { errors: [{ description: 'O CPF/CNPJ informado é inválido.' }] } : {})))
+    const down = db.down || (db.failOn && db.calls.at(-1).startsWith(db.failOn))
+    res.writeHead(down ? 503 : status, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify(down ? {} : answer ?? (status === 400 ? { errors: [{ description: 'O CPF/CNPJ informado é inválido.' }] } : {})))
   })
   return { db, server }
 }
@@ -86,12 +90,30 @@ describe('servidor de cobrança', () => {
     return { status: response.status, body: await response.json() }
   }
   const order = { plano: 'mensal', forma: 'pix', documento: '249.715.637-92' }
-  const notify = async (payment, token = SECRET) => (await servidor.fetch(new Request('https://cobranca.exemplo.com.br/asaas', {
-    method: 'POST', headers: { 'asaas-access-token': token }, body: JSON.stringify({ id: 'evt', event: 'PAYMENT_RECEIVED', payment: { id: payment.id } }),
+  const notify = async (payment, token = SECRET, event = 'PAYMENT_RECEIVED') => (await servidor.fetch(new Request('https://cobranca.exemplo.com.br/asaas', {
+    method: 'POST', headers: { 'asaas-access-token': token }, body: JSON.stringify({ id: 'evt', event, payment: { id: payment.id } }),
   }), env)).status
   const pay = (payment, paidDay) => {
     Object.assign(payment, { status: payment.billingType === 'PIX' ? 'RECEIVED' : 'CONFIRMED', clientPaymentDate: paidDay })
     if (payment.billingType === 'CREDIT_CARD') db.subscriptions.find(s => s.id === payment.subscription).creditCard = { creditCardNumber: '2220' }
+    return payment
+  }
+
+  const today = new Date().toISOString().slice(0, 10)
+  const yesterday = new Date(Date.now() - DAY).toISOString().slice(0, 10)
+  /** Devolve pelo painel do Asaas. Com um valor, é parcial, e a situação continua a mesma. */
+  const refund = (payment, { value, day = today, status = 'DONE' } = {}) => {
+    const done = { status, value: value ?? payment.value, dateCreated: `${day} 10:00:00` }
+    return Object.assign(payment, { refunds: [...payment.refunds ?? [], done] }, !value && status === 'DONE' && { status: 'REFUNDED' })
+  }
+  const refunded = (payment, event = 'PAYMENT_REFUNDED') => notify(payment, SECRET, event)
+  const state = async () => accessState((await read(ana.uid)).pagoAte.toDate(), new Date())
+  /** Grava como a pessoa, pelas regras: é o que o app faz. */
+  const write = () => setDoc(doc(rules.authenticatedContext(ana.uid).firestore(), `tenants/${ana.uid}/clients/1`), { value: 1 })
+  const subscribeAndPay = async (change = {}, paidDay = today) => {
+    await call(ana, 'POST', { ...order, ...change })
+    const payment = pay(db.payments.at(-1), paidDay)
+    expect(await notify(payment)).toBe(200)
     return payment
   }
 
@@ -114,7 +136,7 @@ describe('servidor de cobrança', () => {
 
   const account = change => save(ana.uid, { role: 'admin', tenantId: ana.uid, nome: 'Ana Exemplo', email: 'ana@exemplo.com', pagoAte: Timestamp.fromDate(DUE_END), ...change })
   beforeEach(async () => {
-    Object.assign(db, { customers: [], subscriptions: [], payments: [], calls: [], down: false })
+    Object.assign(db, { customers: [], subscriptions: [], payments: [], calls: [], down: false, failOn: '' })
     await account()
   })
 
@@ -210,6 +232,137 @@ describe('servidor de cobrança', () => {
     await account({ pagoAte: null })
     expect(await notify(pay(db.payments[0], DUE))).toBe(200)
     expect((await read(ana.uid)).pagoAte).toBeNull()
+  })
+
+  it.each([['Pix', { forma: 'pix' }], ['cartão', { forma: 'cartao', plano: 'anual' }]])('estorno total no %s: só consulta na hora, e a assinatura acaba', async (_name, change) => {
+    const payment = await subscribeAndPay(change)
+    expect(await state()).toBe('active')
+    await assertSucceeds(write())
+    // A próxima cobrança já existe, e o estorno pode ser de uma cobrança que não é a mais recente
+    db.charge(db.subscriptions[0], DUE)
+    expect(await refunded(refund(payment))).toBe(200)
+    expect(await state()).toBe('readOnly')
+    await assertFails(write())
+    expect(await read(ana.uid)).toMatchObject({ role: 'admin', tenantId: ana.uid, nome: 'Ana Exemplo', email: 'ana@exemplo.com', renovaSozinha: false })
+    expect(db.subscriptions.map(s => s.status)).toEqual(['INACTIVE'])
+    expect(db.payments).toEqual([payment])
+
+    // O mesmo aviso de novo, e os avisos de pagamento dela que chegarem depois, não mudam nada
+    const after = await until(ana.uid)
+    expect(await refunded(payment)).toBe(200)
+    for (const event of ['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED']) expect(await notify(payment, SECRET, event)).toBe(200)
+    expect(await until(ana.uid)).toBe(after)
+  })
+
+  it('estorno parcial faz o mesmo, e o aviso de pagamento reenviado não devolve o acesso', async () => {
+    const payment = await subscribeAndPay()
+    expect(await refunded(refund(payment, { value: 10 }), 'PAYMENT_PARTIALLY_REFUNDED')).toBe(200)
+    expect(payment.status).toBe('RECEIVED')
+    expect(await state()).toBe('readOnly')
+    expect(db.subscriptions[0].status).toBe('INACTIVE')
+    const after = await until(ana.uid)
+    expect(await notify(payment)).toBe(200)
+    expect(await until(ana.uid)).toBe(after)
+  })
+
+  it('estorno pedido, negado ou que o Asaas não confirma não muda nada', async () => {
+    const payment = await subscribeAndPay(), before = await read(ana.uid)
+    expect(await refunded(payment)).toBe(200)
+    refund(payment, { status: 'PENDING' })
+    for (const event of ['PAYMENT_REFUND_IN_PROGRESS', 'PAYMENT_REFUND_DENIED', 'PAYMENT_REFUNDED', 'PAYMENT_PARTIALLY_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED']) {
+      expect(await refunded(payment, event)).toBe(200)
+    }
+    expect(await read(ana.uid)).toEqual(before)
+    expect(db.subscriptions[0].status).toBe('ACTIVE')
+  })
+
+  it('contestação no cartão: só consulta, e vencer a disputa não devolve o acesso sozinha', async () => {
+    const payment = await subscribeAndPay({ forma: 'cartao' })
+    Object.assign(payment, { status: 'CHARGEBACK_REQUESTED', chargeback: { status: 'REQUESTED', disputeStartDate: today } })
+    expect(await refunded(payment, 'PAYMENT_CHARGEBACK_REQUESTED')).toBe(200)
+    expect(await state()).toBe('readOnly')
+    expect(db.subscriptions[0].status).toBe('INACTIVE')
+    const after = await read(ana.uid)
+    payment.status = 'AWAITING_CHARGEBACK_REVERSAL'
+    expect(await refunded(payment, 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL')).toBe(200)
+    // Depois da disputa vencida, o Asaas manda o aviso de pagamento outra vez
+    Object.assign(payment, { status: 'RECEIVED', chargeback: { status: 'REVERSED', disputeStartDate: today } })
+    expect(await notify(payment)).toBe(200)
+    expect(await read(ana.uid)).toEqual(after)
+
+    // O suporte devolve à mão, e um aviso velho da contestação não tira de novo
+    const back = Timestamp.fromDate(DUE_END)
+    await account({ pagoAte: back })
+    expect(await refunded(payment, 'PAYMENT_CHARGEBACK_REQUESTED')).toBe(200)
+    expect(await until(ana.uid)).toBe(DUE_END.toISOString())
+  })
+
+  it('conta sem vencimento não muda com o estorno, nem a assinatura dela', async () => {
+    const payment = await subscribeAndPay()
+    await account({ pagoAte: null })
+    const before = await read(ana.uid)
+    expect(await refunded(refund(payment))).toBe(200)
+    expect(await read(ana.uid)).toEqual(before)
+    expect(db.subscriptions[0].status).toBe('ACTIVE')
+  })
+
+  it('assinatura nova, paga depois do estorno, libera de novo, e o aviso velho não tira esse acesso', async () => {
+    const payment = await subscribeAndPay({}, yesterday)
+    expect(await refunded(refund(payment, { day: yesterday }))).toBe(200)
+    expect(await state()).toBe('readOnly')
+    await subscribeAndPay({ forma: 'cartao' })
+    expect(await state()).toBe('active')
+    await assertSucceeds(write())
+    const after = await read(ana.uid)
+    expect(await refunded(payment)).toBe(200)
+    expect(await read(ana.uid)).toEqual(after)
+    expect(db.subscriptions.map(s => s.status)).toEqual(['INACTIVE', 'ACTIVE'])
+  })
+
+  it('o segundo aviso do cartão de um mês antigo não devolve o acesso que um estorno tirou', async () => {
+    const old = await subscribeAndPay({ forma: 'cartao' }, yesterday)
+    const renewal = pay(db.charge(db.subscriptions[0], today), today)
+    await notify(renewal)
+    expect(await refunded(refund(renewal))).toBe(200)
+    const after = await until(ana.uid)
+    expect(await state()).toBe('readOnly')
+    expect(await notify(old)).toBe(200)
+    expect(await until(ana.uid)).toBe(after)
+  })
+
+  it('o que não tem conserto não para a fila; o Asaas fora do ar no meio do estorno, sim, até dar certo', async () => {
+    const payment = await subscribeAndPay()
+    const before = await read(ana.uid)
+    // Assinatura que não é de um plano do app, ou que o Asaas não acha
+    const [sub] = db.subscriptions
+    Object.assign(sub, { cycle: 'WEEKLY' })
+    expect(await notify(payment)).toBe(200)
+    db.subscriptions = []
+    expect(await notify(payment)).toBe(200)
+    db.subscriptions = [Object.assign(sub, { cycle: 'YEARLY' })]
+    // Vencimento além do que as regras aceitam
+    const far = { ...payment, id: 'longe', dueDate: new Date(Date.now() + 600 * DAY).toISOString().slice(0, 10) }
+    db.payments.push(far)
+    expect(await notify(far)).toBe(200)
+    // Referência que não é de uma conta
+    db.payments.push({ ...payment, id: 'outra', externalReference: 'pedido/5' })
+    expect(await notify({ id: 'outra' })).toBe(200)
+    expect(await refunded(refund({ ...payment, id: 'outra' }))).toBe(200)
+    expect(await read(ana.uid)).toEqual(before)
+
+    refund(payment)
+    db.failOn = 'DELETE /subscriptions'
+    expect(await refunded(payment)).toBe(500)
+    db.failOn = ''
+    expect(await refunded(payment)).toBe(200)
+    expect([await state(), sub.status]).toEqual(['readOnly', 'INACTIVE'])
+  })
+
+  it('preço combinado menor que o mínimo do Asaas explica o motivo e não cria assinatura', async () => {
+    await account({ precoMensal: 5 })
+    const { status, body } = await call(ana, 'POST', order)
+    expect([status, body.erro]).toEqual([400, 'O preço combinado é menor que R$ 10,00, o mínimo para cobrar. Fale com o suporte.'])
+    expect(db.calls).toEqual([])
   })
 
   it('cobrança de fora do app é ignorada, e com o Asaas fora do ar o aviso volta depois', async () => {
