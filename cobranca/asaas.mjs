@@ -39,6 +39,11 @@ export const createSubscription = (env, data) => call(env, 'POST', '/subscriptio
 /** Apaga também as cobranças ainda não pagas. */
 export const deleteSubscription = (env, id) => call(env, 'DELETE', `/subscriptions/${id}`)
 
+/** As cobranças de uma conta, de todas as assinaturas. O limite cobre mais de oito anos de mensalidades. */
+export async function accountPayments(env, uid) {
+  return (await call(env, 'GET', `/payments?${byAccount(uid)}&limit=100`)).data
+}
+
 /** A cobrança a pagar que vence primeiro, ou null. */
 export async function openPayment(env, subscriptionId) {
   const list = await call(env, 'GET', `/subscriptions/${subscriptionId}/payments`)

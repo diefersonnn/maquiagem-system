@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { asaasUrl, configProblem, REQUIRED_VARS } from './config.mjs'
 import servidor from './servidor.mjs'
+import { endedLater, isPaid, isReversed, paidAgain, reversalDay } from './situacao.mjs'
 
 const env = {
   FIREBASE_PROJECT_ID: 'projeto-de-teste',
@@ -16,6 +17,14 @@ const env = {
 const realFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = realFetch })
 const noNetwork = () => { globalThis.fetch = async url => assert.fail(`não devia chamar ${url}`) }
+/** Silencia o registro e devolve a resposta de um aviso. */
+async function notify(body) {
+  const { log, error } = console
+  console.log = console.error = () => {}
+  try {
+    return await call('/asaas', { method: 'POST', headers: { 'asaas-access-token': env.ASAAS_WEBHOOK_TOKEN }, body: typeof body === 'string' ? body : JSON.stringify(body) })
+  } finally { Object.assign(console, { log, error }) }
+}
 const call = (path, init, change) => servidor.fetch(new Request(`https://cobranca.exemplo.com.br${path}`, init), { ...env, ...change })
 
 test('só funciona com todas as variáveis', () => {
@@ -66,6 +75,57 @@ test('aviso sem o segredo certo é recusado sem consultar nada', async () => {
     const response = await call('/asaas', { method: 'POST', body: '{"payment":{"id":"pay_1"}}', headers: token === undefined ? {} : { 'asaas-access-token': token } })
     assert.equal(response.status, 401)
   }
+})
+
+test('aviso que não interessa responde 200 sem consultar nada', async () => {
+  noNetwork()
+  const payment = { id: 'pay_1' }
+  for (const event of ['PAYMENT_REFUND_IN_PROGRESS', 'PAYMENT_REFUND_DENIED', 'PAYMENT_CHARGEBACK_DISPUTE', 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL', 'PAYMENT_CREATED', 'EVENTO_NOVO', undefined, 5]) {
+    assert.equal((await notify({ event, payment })).status, 200)
+  }
+  for (const body of ['', 'não é JSON', 'null', '[]', '{"event":"PAYMENT_REFUNDED"}', '{"event":"PAYMENT_REFUNDED","payment":{"id":5}}']) {
+    assert.equal((await notify(body)).status, 200)
+  }
+})
+
+test('estorno que o Asaas não confirma, ou que ele nem reconhece, responde 200 sem gravar', async () => {
+  const charge = { id: 'pay_1', subscription: 'sub_1', externalReference: 'ana', status: 'RECEIVED', refunds: [{ status: 'PENDING', value: 10 }] }
+  const answers = [Response.json(charge), Response.json({ errors: [{ description: 'Cobrança inválida.' }] }, { status: 400 }), Response.json({}, { status: 404 })]
+  for (const answer of answers) {
+    const calls = []
+    globalThis.fetch = async url => { calls.push(new URL(url).pathname); return answer }
+    assert.equal((await notify({ event: 'PAYMENT_REFUNDED', payment: { id: 'pay_1' } })).status, 200)
+    assert.deepEqual(calls, ['/v3/payments/pay_1'])
+  }
+})
+
+test('com o Asaas fora do ar, o aviso volta depois', async () => {
+  globalThis.fetch = async () => Response.json({}, { status: 503 })
+  assert.equal((await notify({ event: 'PAYMENT_REFUNDED', payment: { id: 'pay_1' } })).status, 500)
+})
+
+test('só o estorno concluído e a contestação aberta tiram o acesso, e nenhum dos dois volta a valer como pago', () => {
+  const refund = status => ({ status, value: 10, dateCreated: '2027-01-10 09:00:00' })
+  const states = (...charges) => charges.map(c => [isPaid(c), isReversed(c)])
+  assert.deepEqual(states({ status: 'RECEIVED' }, { status: 'CONFIRMED', refunds: null, chargeback: null }, { status: 'PENDING' }), [[true, false], [true, false], [false, false]])
+  for (const status of ['PENDING', 'CANCELLED', 'AWAITING_CRITICAL_ACTION_AUTHORIZATION']) {
+    assert.deepEqual(states({ status: 'RECEIVED', refunds: [refund(status)] }), [[true, false]])
+  }
+  assert.deepEqual(states({ status: 'REFUND_IN_PROGRESS' }, { status: 'REFUNDED' }, { status: 'RECEIVED', refunds: [refund('CANCELLED'), refund('DONE')] }), [[false, false], [false, true], [false, true]])
+  assert.deepEqual(states({ status: 'CHARGEBACK_REQUESTED' }, { status: 'CHARGEBACK_DISPUTE' }, { status: 'AWAITING_CHARGEBACK_REVERSAL' }), [[false, true], [false, true], [false, false]])
+  assert.deepEqual(states({ status: 'RECEIVED', chargeback: { status: 'REVERSED' } }), [[false, false]])
+})
+
+test('a devolução vale para o que foi pago até o dia dela, e não para uma assinatura nova', () => {
+  const paid = (subscription, clientPaymentDate) => ({ subscription, clientPaymentDate, status: 'RECEIVED' })
+  const reversed = { ...paid('a', '2027-01-05'), status: 'REFUNDED', refunds: [{ status: 'DONE', dateCreated: '2027-01-08 10:00:00', effectiveDate: '2027-01-10 10:00:00' }] }
+  assert.equal(reversalDay(reversed), '2027-01-10')
+  assert.equal(reversalDay({ ...reversed, chargeback: { disputeStartDate: '2027-01-07' } }), '2027-01-07')
+  assert.equal(reversalDay(paid('a', '2027-01-05')), '')
+  const cases = [[paid('b', '2027-01-11'), true], [paid('b', '2027-01-10'), false], [paid('a', '2027-01-11'), false], [{ ...paid('b', '2027-01-11'), status: 'REFUNDED' }, false]]
+  for (const [other, expected] of cases) assert.equal(paidAgain(reversed, [reversed, other]), expected)
+  assert.equal(endedLater(paid('c', '2027-01-09'), [reversed]), true)
+  assert.equal(endedLater(paid('c', '2027-01-10'), [reversed]), false)
 })
 
 test('religa só a nossa fila de avisos, e só se parou', async () => {

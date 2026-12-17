@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  accessLabel, accessNotice, accessState, brazilDay, cleanDocument, dayText, endOfPaidDay, firstDueDay, GRACE_DAYS, paidUntilAfter, planPrice, trialEnd,
+  accessLabel, accessNotice, accessState, brazilDay, cleanDocument, dayText, endOfPaidDay, firstDueDay, GRACE_DAYS, MIN_PRICE, paidUntilAfter, PLANS, planPrice, readOnlyFrom, trialEnd,
 } from './subscription'
 
 const paid = endOfPaidDay(new Date(2027, 0, 10))
@@ -61,6 +61,17 @@ describe('planos e cobranças', () => {
   it('preço combinado vale só no mensal', () => {
     expect([planPrice('mensal', null), planPrice('anual', null)]).toEqual([39.9, 418.8])
     expect([planPrice('mensal', 34.9), planPrice('anual', 34.9)]).toEqual([34.9, null])
+  })
+
+  it('todo plano custa pelo menos o mínimo do Asaas', () => {
+    for (const { price } of Object.values(PLANS)) expect(price).toBeGreaterThanOrEqual(MIN_PRICE)
+  })
+
+  it('a devolução deixa a conta só para consulta na hora, até com o relógio de quem confere um pouco atrasado', () => {
+    const now = new Date(2027, 0, 10, 9)
+    expect(accessState(readOnlyFrom(now), now)).toBe('readOnly')
+    expect(accessState(readOnlyFrom(now), new Date(now.getTime() - 30_000))).toBe('readOnly')
+    expect(accessNotice({ paidUntil: readOnlyFrom(now), autoRenew: false }, now)?.title).toBe('Acesso só para consulta')
   })
 
   it('lê CPF e CNPJ, também com letras', () => {

@@ -4,10 +4,12 @@ import {
   collection, deleteDoc, deleteField, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, setDoc,
   Timestamp, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
+import * as lite from 'firebase/firestore/lite'
+import { initializeApp } from 'firebase/app'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TENANT_COLLECTIONS, TENANT_NAME_MAX, TENANT_TYPES as APP_TYPES } from '../frontend/src/lib/domain/tenant.ts'
 import { SIGNUP_NAME_MAX } from '../frontend/src/lib/domain/signup.ts'
-import { accessState, GRACE_DAYS, TRIAL_DAYS, trialEnd } from '../frontend/src/lib/domain/subscription.ts'
+import { accessState, GRACE_DAYS, MIN_PRICE, readOnlyFrom, TRIAL_DAYS, trialEnd } from '../frontend/src/lib/domain/subscription.ts'
 import { SUPPORT_HOURS } from '../frontend/src/lib/domain/support.ts'
 import { TERMS_VERSION } from '../frontend/src/lib/domain/terms.ts'
 import { COLLECTIONS, TENANT_TYPES } from './migracao.mjs'
@@ -38,6 +40,10 @@ it('a validade do acesso do suporte é a mesma no app e nas regras', () => {
 
 it('a tolerância da assinatura é a mesma no app e nas regras', () => {
   expect(rulesFile('firestore.rules')).toContain(`duration.value(${GRACE_DAYS}, 'd')`)
+})
+
+it('o preço mínimo é o mesmo no app e nas regras', () => {
+  expect(rulesFile('firestore.rules')).toContain(`data.precoMensal >= ${MIN_PRICE})`)
 })
 
 describe('firestore.rules', () => {
@@ -362,10 +368,11 @@ describe('firestore.rules', () => {
       await assertSucceeds(write())
     })
 
-    it('só o suporte define o preço combinado', async () => {
+    it('só o suporte define o preço combinado, e nunca abaixo do mínimo do Asaas', async () => {
       await assertFails(updateDoc(doc(as('ana'), 'users/ana'), { precoMensal: 1 }))
       const account = doc(as('suporte'), 'users/ana')
-      for (const precoMensal of [0, -1, '39,90', null]) await assertFails(updateDoc(account, { precoMensal }))
+      for (const precoMensal of [0, -1, 5, MIN_PRICE - 0.01, '39,90', null]) await assertFails(updateDoc(account, { precoMensal }))
+      await assertSucceeds(updateDoc(account, { precoMensal: MIN_PRICE }))
       await assertSucceeds(updateDoc(account, { precoMensal: 39.9 }))
       await assertSucceeds(updateDoc(account, { precoMensal: deleteField() }))
     })
@@ -387,7 +394,24 @@ describe('firestore.rules', () => {
       await assertSucceeds(updateDoc(account('ana'), { renovaSozinha: true }))
     })
 
-    it('não diminui, não tira, não exagera e não muda mais nada', async () => {
+    it('depois de uma devolução, deixa só para consulta, e a conta para de gravar na hora', async () => {
+      const write = () => updateDoc(doc(as('ana'), 'tenants/esp-ana/clients/1'), { value: 2 })
+      await assertSucceeds(updateDoc(account('ana'), { pagoAte: inDays(30), renovaSozinha: true }))
+      await assertSucceeds(write())
+      const ended = Timestamp.fromDate(readOnlyFrom(new Date()))
+      await assertFails(updateDoc(account('ana'), { pagoAte: ended }))
+      await assertFails(updateDoc(account('ana'), { pagoAte: ended, renovaSozinha: true }))
+      await assertFails(updateDoc(account('ana'), { pagoAte: ended, renovaSozinha: false, precoMensal: 20 }))
+      for (const days of [20, 0, -1, 1 - GRACE_DAYS]) await assertFails(updateDoc(account('ana'), { pagoAte: inDays(days), renovaSozinha: false }))
+      await assertSucceeds(updateDoc(account('ana'), { pagoAte: ended, renovaSozinha: false }))
+      await assertFails(write())
+      await assertSucceeds(getDoc(doc(as('ana'), 'tenants/esp-ana/clients/1')))
+      // Uma assinatura nova libera de novo
+      await assertSucceeds(updateDoc(account('ana'), { pagoAte: inDays(30), renovaSozinha: false }))
+      await assertSucceeds(write())
+    })
+
+    it('não diminui para outra data, não tira, não exagera e não muda mais nada', async () => {
       for (const pagoAte of [inDays(0), inDays(810), '2027-01-10', null, deleteField()]) {
         await assertFails(updateDoc(account('ana'), { pagoAte, renovaSozinha: false }))
       }
@@ -402,7 +426,11 @@ describe('firestore.rules', () => {
     it('conta sem vencimento, do suporte ou dela mesma fica como está', async () => {
       for (const uid of ['bia', 'suporte', 'cobranca']) {
         await assertFails(updateDoc(account(uid), { pagoAte: inDays(30), renovaSozinha: false }))
+        await assertFails(updateDoc(account(uid), { pagoAte: inDays(-30), renovaSozinha: false }))
       }
+      await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), 'users/bia'), { pagoAte: null }))
+      await assertFails(updateDoc(account('bia'), { pagoAte: inDays(-30), renovaSozinha: false }))
+      await assertFails(updateDoc(account('bia'), { renovaSozinha: false }))
     })
 
     it('não vê dados de nenhum espaço, nem lista contas, espaços ou cadastros', async () => {
@@ -501,6 +529,24 @@ describe('firestore.rules', () => {
       expect((await assertSucceeds(getDocs(collection(db, 'tenants/nova/clients')))).size).toBe(0)
       await assertSucceeds(setDoc(doc(db, 'tenants/nova/clients/1'), { value: 1 }))
       await assertFails(getDocs(collection(db, 'tenants/esp-ana/clients')))
+    })
+
+    it('depois de aprovado, o pedido sai da fila, lida direto do servidor como no app', async () => {
+      const db = lite.getFirestore(initializeApp({ projectId: 'demo-regras' }, 'leitura-direta'))
+      lite.connectFirestoreEmulator(db, '127.0.0.1', 8085, { mockUserToken: { sub: 'suporte' } })
+      const queue = async status => (await lite.getDocs(lite.query(lite.collection(db, 'signupRequests'), lite.where('status', '==', status), lite.limit(50)))).docs.map(d => d.id)
+      await send('nova')
+      await send('outra')
+      expect(await queue('pendente')).toEqual(['nova', 'outra'])
+      await approve('suporte', 'nova')
+      expect([await queue('pendente'), await queue('aprovado')]).toEqual([['outra'], ['nova']])
+      expect((await lite.getDocs(lite.collection(db, 'tenants'))).size).toBe(3)
+      // Uma tela velha ainda pode mostrar o pedido: aprovar de novo é recusado, e a conta não muda
+      const account = async () => (await getDoc(doc(as('suporte'), 'users/nova'))).data()
+      await updateDoc(doc(as('suporte'), 'users/nova'), { pagoAte: Timestamp.fromMillis(Date.now() + 300 * 86_400_000), precoMensal: 34.9 })
+      const before = await account()
+      await assertFails(approve('suporte', 'nova'))
+      expect(await account()).toEqual(before)
     })
 
     it('só o suporte aprova ou recusa', async () => {
