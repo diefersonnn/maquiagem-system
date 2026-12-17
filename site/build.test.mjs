@@ -5,8 +5,6 @@ import { configProblems, DOCUMENTS, fill, pages, pageValues } from './build.mjs'
 
 const OWNER = {
   RESPONSAVEL_NOME: 'Pessoa de Exemplo',
-  RESPONSAVEL_DOCUMENTO: '000.000.001-91',
-  RESPONSAVEL_ENDERECO: 'Rua Exemplo, 1, Vila Exemplo - SP, 00000-000',
   RESPONSAVEL_EMAIL: 'contato@exemplo.com.br',
 }
 const ok = { INSTAGRAM: 'conta.exemplo', APP_URL: 'https://app.exemplo.com.br', SITE_URL: 'https://exemplo.com.br', OWNER }
@@ -16,16 +14,15 @@ const sources = ['index.html', 'documento.html', ...Object.keys(DOCUMENTS).map(n
 test('o site só vai ao ar com tudo preenchido', () => {
   const empty = Object.fromEntries(Object.keys(OWNER).map(key => [key, '']))
   assert.deepEqual(configProblems(ok), [])
-  assert.equal(configProblems({ INSTAGRAM: '', APP_URL: '', SITE_URL: '', OWNER: empty }).length, 7)
+  assert.equal(configProblems({ INSTAGRAM: '', APP_URL: '', SITE_URL: '', OWNER: empty }).length, 5)
   assert.equal(configProblems({ ...ok, INSTAGRAM: '@conta' }).length, 1)
   assert.equal(configProblems({ ...ok, SITE_URL: 'https://exemplo.com.br/' }).length, 1)
-  assert.equal(configProblems({ ...ok, OWNER: { ...OWNER, RESPONSAVEL_DOCUMENTO: '123' } }).length, 1)
   assert.equal(configProblems({ ...ok, OWNER: { ...OWNER, RESPONSAVEL_EMAIL: 'sem arroba' } }).length, 1)
 })
 
 test('o aviso do que falta não mostra os dados pessoais', () => {
-  const problems = configProblems({ ...ok, OWNER: { ...OWNER, RESPONSAVEL_DOCUMENTO: '123456', RESPONSAVEL_EMAIL: 'segredo' } }).join()
-  assert.doesNotMatch(problems, /123456|segredo/)
+  const problems = configProblems({ ...ok, OWNER: { ...OWNER, RESPONSAVEL_EMAIL: 'segredo' } }).join()
+  assert.doesNotMatch(problems, /segredo/)
 })
 
 test('preenche todos os campos e recusa um desconhecido', () => {
@@ -35,8 +32,7 @@ test('preenche todos os campos e recusa um desconhecido', () => {
     assert.doesNotMatch(html, /\{\{|undefined|NaN/)
     assert.match(html, /href="\/termos"/)
     assert.match(html, /href="\/privacidade"/)
-    // Exigência do Decreto 7.962/2013
-    for (const value of ['Pessoa de Exemplo', 'CPF 000.000.001-91', OWNER.RESPONSAVEL_ENDERECO, 'mailto:contato@exemplo.com.br']) assert.ok(html.includes(value))
+    for (const value of ['Pessoa de Exemplo', 'mailto:contato@exemplo.com.br']) assert.ok(html.includes(value))
   }
   assert.match(site['index.html'], /https:\/\/ig\.me\/m\/conta\.exemplo/)
   assert.match(site['termos.html'], /Versão de \d+ de [a-zç]+ de \d{4}/)
@@ -57,10 +53,14 @@ test('o preço é o mesmo do app', () => {
   assert.deepEqual([MENSAL, ANUAL, ANUAL_POR_MES], ['R$&nbsp;39,90', 'R$&nbsp;418,80', 'R$&nbsp;34,90'])
 })
 
-test('os dados do responsável entram como texto, e o CNPJ ganha o nome certo', () => {
-  const { RESPONSAVEL, DOCUMENTO } = pageValues({ ...ok, OWNER: { ...OWNER, RESPONSAVEL_NOME: '<b>A & B</b>', RESPONSAVEL_DOCUMENTO: '00.000.000/0001-91' } })
+test('os dados do responsável entram como texto', () => {
+  const { RESPONSAVEL } = pageValues({ ...ok, OWNER: { ...OWNER, RESPONSAVEL_NOME: '<b>A & B</b>' } })
   assert.equal(RESPONSAVEL, '&lt;b&gt;A &amp; B&lt;/b&gt;')
-  assert.equal(DOCUMENTO, 'CNPJ 00.000.000/0001-91')
+})
+
+test('documento e endereço não vão para o site, nem com as variáveis antigas preenchidas', () => {
+  const old = { RESPONSAVEL_DOCUMENTO: '000.000.001-91', RESPONSAVEL_ENDERECO: 'Rua Exemplo, 1' }
+  for (const html of Object.values(pages({ ...ok, OWNER: { ...OWNER, ...old } }))) assert.doesNotMatch(html, /000\.000\.001-91|Rua Exemplo|com endereço em/)
 })
 
 test('os textos prometem o mesmo que o app e as regras fazem', () => {
