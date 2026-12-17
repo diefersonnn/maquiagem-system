@@ -13,13 +13,10 @@ export const SITE_URL = 'https://meubrush.com.br'
 export const SIGNUP_OPEN = process.env.CADASTRO_ABERTO === 'sim'
 
 /**
- * Quem oferece o app. A lei do comércio eletrônico (Decreto 7.962/2013) manda mostrar estes dados no site.
+ * Quem oferece o app e o contato. Aparecem no site, que não mostra documento nem endereço.
  * São dados pessoais, e este repositório é público: preencha só nas variáveis de build da Cloudflare, nunca aqui.
  */
 export const OWNER = {
   RESPONSAVEL_NOME: process.env.RESPONSAVEL_NOME ?? '',
-  /** CPF ou CNPJ */
-  RESPONSAVEL_DOCUMENTO: process.env.RESPONSAVEL_DOCUMENTO ?? '',
-  RESPONSAVEL_ENDERECO: process.env.RESPONSAVEL_ENDERECO ?? '',
   RESPONSAVEL_EMAIL: process.env.RESPONSAVEL_EMAIL ?? '',
 }

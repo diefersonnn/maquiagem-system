@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { PLATFORM_NAME, PLATFORM_TAGLINE } from '../frontend/src/lib/brand.ts'
 import { escapeHtml } from '../frontend/src/lib/domain/publicPageHtml.ts'
-import { cleanDocument, GRACE_DAYS, PLANS, TRIAL_DAYS } from '../frontend/src/lib/domain/subscription.ts'
+import { GRACE_DAYS, PLANS, TRIAL_DAYS } from '../frontend/src/lib/domain/subscription.ts'
 import { TERMS_VERSION } from '../frontend/src/lib/domain/terms.ts'
 import * as config from './config.mjs'
 
@@ -24,8 +24,6 @@ export function configProblems({ INSTAGRAM, APP_URL, SITE_URL, OWNER }) {
   if (!/^https:\/\/[^/]+$/.test(APP_URL)) problems.push('APP_URL: endereço do app, com https:// e sem barra no fim.')
   if (!/^https:\/\/[^/]+$/.test(SITE_URL)) problems.push('SITE_URL: endereço desta página, com https:// e sem barra no fim.')
   if (!OWNER.RESPONSAVEL_NOME.trim()) problems.push('RESPONSAVEL_NOME (variável): nome completo ou razão social.')
-  if (!cleanDocument(OWNER.RESPONSAVEL_DOCUMENTO)) problems.push('RESPONSAVEL_DOCUMENTO (variável): CPF ou CNPJ.')
-  if (!OWNER.RESPONSAVEL_ENDERECO.trim()) problems.push('RESPONSAVEL_ENDERECO (variável): rua, número, cidade, estado e CEP.')
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(OWNER.RESPONSAVEL_EMAIL.trim())) problems.push('RESPONSAVEL_EMAIL (variável): e-mail de contato.')
   return problems
 }
@@ -50,11 +48,8 @@ const money = value => `R$&nbsp;${value.toFixed(2).replace('.', ',')}`
 /** O que a pessoa digitou nas variáveis entra como texto. Na prévia, o que falta aparece entre colchetes. */
 function ownerValues(owner) {
   const text = (key, missing) => escapeHtml(owner[key].trim() || `[${missing}]`)
-  const document = cleanDocument(owner.RESPONSAVEL_DOCUMENTO)
   return {
     RESPONSAVEL: text('RESPONSAVEL_NOME', 'nome'),
-    DOCUMENTO: document ? `${document.length === 11 ? 'CPF' : 'CNPJ'} ${text('RESPONSAVEL_DOCUMENTO')}` : '[CPF ou CNPJ]',
-    ENDERECO: text('RESPONSAVEL_ENDERECO', 'endereço'),
     EMAIL: text('RESPONSAVEL_EMAIL', 'e-mail'),
   }
 }

@@ -420,13 +420,10 @@ Na Cloudflare, as variáveis de build são estas:
 | `NODE_VERSION` | `26` |
 | `CADASTRO_ABERTO` | `sim` mostra os botões de teste grátis. Sem ela, os botões levam ao direct |
 | `RESPONSAVEL_NOME` | nome completo ou razão social de quem oferece o app |
-| `RESPONSAVEL_DOCUMENTO` | CPF ou CNPJ, com pontos e traço |
-| `RESPONSAVEL_ENDERECO` | rua, número, cidade, estado e CEP |
 | `RESPONSAVEL_EMAIL` | e-mail de contato e de assuntos de privacidade |
 
-As quatro `RESPONSAVEL_*` aparecem no site, porque a lei do comércio eletrônico
-([Decreto 7.962/2013](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm)) exige. Ficam só lá, e não
-neste repositório, que é público. Sem elas, o `npm run build` para.
+As duas `RESPONSAVEL_*` aparecem no site. Ficam só lá, e não neste repositório, que é público. Sem elas, o
+`npm run build` para. O site não mostra documento nem endereço.
 
 **Termos e privacidade:** os textos descrevem o que o app faz de verdade. Atualize-os junto quando mudar o que o app guarda,
 as empresas que recebem dados, os prazos, o cancelamento ou a devolução, e troque a data em `frontend/src/lib/domain/terms.ts`.
