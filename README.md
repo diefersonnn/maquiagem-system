@@ -238,14 +238,16 @@ As regras estão nos termos de uso (`site/textos/termos.html`). Os pedidos chega
 - Vale para qualquer cobrança da pessoa, e para qualquer valor. Se a devolução foi por outro motivo (um pagamento em dobro,
   por exemplo) e a pessoa continua, ponha a data de volta na tela do suporte, e peça para ela assinar de novo.
 - Quem assina e paga de novo depois volta a gravar normalmente. No mesmo dia do estorno, vale o aviso que chegar por último.
-- **Contestação no cartão** faz o mesmo. Se você vencer a disputa, o acesso não volta sozinho: ponha a data na tela do suporte.
+- **Contestação no cartão** faz o mesmo. Se você vencer a disputa, o acesso não volta sozinho. Os termos prometem liberar os
+  dias pagos que a pessoa ficou sem usar: ponha a data na tela do suporte.
 - Conta **Sem vencimento** não muda, e a assinatura dela no Asaas também não.
 
 ### Apagar uma conta
 
 A política de privacidade promete apagar em até 15 dias quando a pessoa pede, e 12 meses depois do vencimento de quem
 não renovou, com aviso 30 dias antes. Nada disso é automático: uma vez por mês, veja na primeira tela do suporte quem venceu
-há 11 meses, e avise pelo WhatsApp ou pelo e-mail. Cadastros recusados também são apagados em até 12 meses (passos 5 e 6).
+há 11 meses, e avise pelo WhatsApp ou pelo e-mail. Depois de um estorno ou de uma contestação, a data que aparece é 5 dias
+antes do dia certo: conte os 12 meses a partir do estorno. Cadastros recusados também são apagados em até 12 meses (passos 5 e 6).
 
 **Não dá para desfazer.** Confira se o pedido veio do e-mail da conta, ofereça o backup e anote o UID e o `tenantId` dela em
 `users`. Depois, no projeto Firebase certo:
