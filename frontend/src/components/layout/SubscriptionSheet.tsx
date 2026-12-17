@@ -7,7 +7,7 @@ import { saveSubscription } from '@/lib/support'
 import { formatCurrency } from '@/lib/utils'
 import { parseDateInput, toDateInput } from '@/lib/domain/dates'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
-import { accessLabel, endOfPaidDay, GRACE_DAYS, PLANS, type Subscription } from '@/lib/domain/subscription'
+import { accessLabel, endOfPaidDay, GRACE_DAYS, MIN_PRICE, PLANS, type Subscription } from '@/lib/domain/subscription'
 import type { SupportSpace } from '@/lib/domain/support'
 
 /** O suporte muda até quando vai o acesso, ou tira o vencimento, e o preço combinado. */
@@ -26,6 +26,7 @@ export default function SubscriptionSheet({ space, onSaved, onClose }: {
     if (kind === 'save' && !date) return setError('Informe o dia do vencimento.')
     const monthlyPrice = price.trim() ? parseMoney(price) : null
     if (price.trim() && !monthlyPrice) return setError('Confira o preço combinado, ou deixe vazio.')
+    if (monthlyPrice && monthlyPrice < MIN_PRICE) return setError(`O Asaas não cobra menos que ${formatCurrency(MIN_PRICE)}. Combine um preço maior, ou deixe vazio.`)
     const change = { paidUntil: date && endOfPaidDay(date), monthlyPrice }
     setError('')
     setBusy(kind)
@@ -75,7 +76,7 @@ export default function SubscriptionSheet({ space, onSaved, onClose }: {
         onChange={e => setPrice(e.target.value)}
       />
       <p className="hint">
-        Com preço combinado, só existe o plano mensal. Vale a partir da próxima vez que a pessoa assinar ou trocar de plano.
+        O mínimo é {formatCurrency(MIN_PRICE)}. Com preço combinado, só existe o plano mensal. Vale a partir da próxima vez que a pessoa assinar ou trocar de plano.
       </p>
 
       {space.paidUntil && (

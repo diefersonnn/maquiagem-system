@@ -98,6 +98,9 @@ export const PLANS = {
 
 export type PlanId = keyof typeof PLANS
 
+/** Menor valor que o Asaas cobra. As regras do Firestore têm o mesmo número. */
+export const MIN_PRICE = 10
+
 /** Preço do plano. Quem tem preço mensal combinado só usa o mensal: para o anual, devolve null. */
 export function planPrice(plan: PlanId, monthlyPrice: number | null): number | null {
   if (monthlyPrice === null) return PLANS[plan].price
@@ -148,6 +151,14 @@ export function paidUntilAfter(charge: { dueDay: string; paidDay: string; cycle:
   const limit = toDay(new Date(atNoonUtc(charge.dueDay).getTime() + GRACE_DAYS * DAY))
   const start = charge.paidDay > limit ? charge.paidDay : charge.dueDay
   return new Date(`${addMonths(start, plan.months)}T23:59:59.999-03:00`)
+}
+
+/**
+ * Vencimento que deixa a conta só para consulta na hora, depois de uma devolução: a tolerância já
+ * passou. O minuto a mais cobre a diferença entre o relógio do servidor e o do Firestore.
+ */
+export function readOnlyFrom(now: Date): Date {
+  return new Date(now.getTime() - GRACE_DAYS * DAY - 60_000)
 }
 
 /** Situação de uma conta na lista do suporte. */
