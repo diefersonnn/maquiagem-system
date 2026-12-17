@@ -7,12 +7,13 @@
  * porque o espaço é definido uma vez por carregamento (ver paths.ts).
  */
 import {
-  collection, deleteField, doc, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, waitForPendingWrites,
+  collection, deleteField, doc, limit, orderBy, query, runTransaction, serverTimestamp, waitForPendingWrites,
   type DocumentData, type QueryDocumentSnapshot,
 } from 'firebase/firestore'
 import { clearDeviceCopy } from './auth'
 import { db } from './firebase'
 import { toDate } from './firestore'
+import { readFresh } from './fresh'
 import { tenantRoot } from './paths'
 import type { Subscription } from './domain/subscription'
 import { readSupportChoice, supportSpaces, type SupportChoice, type SupportSpace } from './domain/support'
@@ -32,10 +33,8 @@ export function forgetSupportChoice() {
 
 /** Sempre do servidor: sem internet dá erro, em vez de uma lista vazia. */
 export async function loadSupportSpaces(): Promise<SupportSpace[]> {
-  const [tenants, users] = await Promise.all(
-    ['tenants', 'users'].map(async name => (await getDocsFromServer(collection(db, name))).docs.map(d => ({ id: d.id, data: d.data() }))),
-  )
-  return supportSpaces(tenants, users.map(u => ({ ...u, data: { ...u.data, pagoAte: toDate(u.data.pagoAte) } })))
+  const [tenants, users] = await Promise.all([readFresh('tenants'), readFresh('users')])
+  return supportSpaces(tenants, users)
 }
 
 /** Muda o vencimento (null = não vence) e o preço combinado (null = preço normal). É uma transação para falhar sem internet. */
