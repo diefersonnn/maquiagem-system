@@ -172,6 +172,7 @@ O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do �
 | Anual | R$ 418,80 (R$ 34,90 por mês) |
 
 Os preços ficam em `PLANS`, no `subscription.ts`, e a apresentação mostra os mesmos. Quem tem `precoMensal` paga esse valor e só usa o mensal.
+O Asaas não cobra menos que R$ 10,00: o mínimo (`MIN_PRICE`) vale na tela do suporte, no servidor e nas regras.
 
 A pasta `cobranca/` é um servidor pequeno na Cloudflare. O app não consegue fazer isso sozinho:
 a chave do Asaas não pode ficar no site, e quem avisa que o pagamento caiu é o Asaas.
@@ -181,13 +182,17 @@ a chave do Asaas não pode ficar no site, e quem avisa que o pagamento caiu é o
    digitado lá.
 2. O Asaas avisa o pagamento em `/asaas`. O servidor pergunta ao Asaas se é verdade e aumenta o `pagoAte`.
 3. A primeira cobrança vence no fim do acesso atual. Quem paga antes não perde dias.
+4. Se uma cobrança é estornada, no todo ou em parte, ou contestada no cartão, o servidor confere no Asaas, deixa a conta
+   só para consulta na hora e cancela a assinatura. Estorno pedido ou negado não muda nada. Veja "Devoluções".
 
 - **Cartão:** depois do primeiro pagamento, o Asaas cobra sozinho. **Pix:** a pessoa paga cada cobrança, a não ser que a conta
   do Asaas tenha o Pix Automático, que ele oferece por conta própria.
 - **Aviso repetido** não soma duas vezes: o novo vencimento sai da data da cobrança. **Aviso perdido** volta: o Asaas
   tenta 15 vezes, para a fila e guarda tudo por 14 dias. O servidor religa a fila uma vez por dia.
+- **A fila de avisos é uma só**, para todas as contas. Por isso o servidor só responde erro quando vale a pena tentar de novo
+  (Asaas ou Firestore fora do ar). O resto fica no registro do Worker, com o número da cobrança e o motivo.
 - O servidor não tem chave de administrador do Firebase. Ele entra com uma conta própria, e as regras só deixam essa
-  conta ler um cadastro e aumentar o vencimento. Ela não vê clientes, agenda nem Caixa.
+  conta ler um cadastro, aumentar o vencimento ou deixar a conta só para consulta. Ela não vê clientes, agenda nem Caixa.
 - Cancelar mantém o acesso até o vencimento. Para devolver um pagamento, veja "Devoluções".
 - Ao liberar uma conta de graça (**Sem vencimento**), cancele a assinatura dela no Asaas, se houver.
 
@@ -198,7 +203,8 @@ aviso de vencimento leva ao WhatsApp do suporte. Contas sem vencimento não veem
 `users/{UID}` com um campo só, do tipo string: `role` = `cobranca`.
 
 **No Asaas:** cadastre uma chave Pix (sem ela, a cobrança sai como boleto), crie a chave de API e o webhook para
-`https://cobranca.meubrush.com.br/asaas`, com um token de 32 caracteres ou mais e os eventos `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED`.
+`https://cobranca.meubrush.com.br/asaas`, com um token de 32 caracteres ou mais e estes eventos: `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`,
+`PAYMENT_REFUNDED`, `PAYMENT_PARTIALLY_REFUNDED` e `PAYMENT_CHARGEBACK_REQUESTED`.
 Quem paga vê na fatura o nome, o CPF ou CNPJ e o e-mail da conta do Asaas.
 
 **Na Cloudflare:** no projeto `blush-cobranca`, em Configurações › Variáveis e segredos:
@@ -218,20 +224,30 @@ Testes: `npm test` em `cobranca/` (sem banco) e em `tools/` (o caminho inteiro, 
 
 As regras estão nos termos de uso (`site/textos/termos.html`). Os pedidos chegam pelo e-mail de contato.
 
-1. Confira se o pedido veio do e-mail da conta, e cancele a assinatura (no app ou no Asaas), para não cobrar de novo.
+1. Confira se o pedido veio do e-mail da conta.
 2. Calcule o valor:
    - até 7 dias depois do primeiro pagamento da assinatura: tudo;
    - mensal, depois disso: nada, e o acesso continua até o vencimento;
    - anual, depois disso: o valor pago menos os meses usados, pelo preço do mensal na data da contratação. Mês começado conta
      inteiro. Com 4 meses: 418,80 - 4 x 39,90 = R$ 259,20. A partir do 11º mês, não sobra nada.
-3. No Asaas, abra a cobrança e use **Estornar**, com esse valor.
-4. Na primeira tela do suporte, ajuste o vencimento para o dia da devolução. O estorno não muda a data sozinho.
+3. No Asaas, abra a cobrança e use **Estornar**, com esse valor. O Asaas não devolve as taxas dele: para devolver tudo,
+   a conta precisa ter saldo para cobrir a diferença.
+4. Pronto. Quando o estorno termina, a conta fica só para consulta e a assinatura é cancelada, sozinhas. Confira na
+   primeira tela do suporte.
+
+- Vale para qualquer cobrança da pessoa, e para qualquer valor. Se a devolução foi por outro motivo (um pagamento em dobro,
+  por exemplo) e a pessoa continua, ponha a data de volta na tela do suporte, e peça para ela assinar de novo.
+- Quem assina e paga de novo depois volta a gravar normalmente. No mesmo dia do estorno, vale o aviso que chegar por último.
+- **Contestação no cartão** faz o mesmo. Se você vencer a disputa, o acesso não volta sozinho. Os termos prometem liberar os
+  dias pagos que a pessoa ficou sem usar: ponha a data na tela do suporte.
+- Conta **Sem vencimento** não muda, e a assinatura dela no Asaas também não.
 
 ### Apagar uma conta
 
 A política de privacidade promete apagar em até 15 dias quando a pessoa pede, e 12 meses depois do vencimento de quem
 não renovou, com aviso 30 dias antes. Nada disso é automático: uma vez por mês, veja na primeira tela do suporte quem venceu
-há 11 meses, e avise pelo WhatsApp ou pelo e-mail. Cadastros recusados também são apagados em até 12 meses (passos 5 e 6).
+há 11 meses, e avise pelo WhatsApp ou pelo e-mail. Depois de um estorno ou de uma contestação, a data que aparece é 5 dias
+antes do dia certo: conte os 12 meses a partir do estorno. Cadastros recusados também são apagados em até 12 meses (passos 5 e 6).
 
 **Não dá para desfazer.** Confira se o pedido veio do e-mail da conta, ofereça o backup e anote o UID e o `tenantId` dela em
 `users`. Depois, no projeto Firebase certo:

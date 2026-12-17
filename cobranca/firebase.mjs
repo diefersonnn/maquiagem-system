@@ -1,9 +1,10 @@
 /**
  * Leitura e gravação em users/{uid}, sempre pelas regras do Firestore: não há chave de
  * administrador aqui. O servidor entra com uma conta própria (role "cobranca"), que só lê esse
- * cadastro e aumenta o vencimento. Ela não vê clientes, agenda nem Caixa.
+ * cadastro e muda o vencimento. Ela não vê clientes, agenda nem Caixa.
  */
-import { UserError } from './erro.mjs'
+import { accessState, readOnlyFrom } from '../frontend/src/lib/domain/subscription.ts'
+import { RefusedError, UserError } from './erro.mjs'
 
 const authUrl = env => env.FIREBASE_AUTH_URL ?? 'https://identitytoolkit.googleapis.com'
 const docUrl = (env, ...path) =>
@@ -76,24 +77,22 @@ async function billingToken(env) {
   return idToken
 }
 
+const timestamp = date => ({ timestampValue: date.toISOString() })
+
 /**
- * Aumenta o vencimento e guarda se a renovação é automática. Sem paidUntil, muda só a renovação.
- * Devolve false se não havia o que mudar. Se dois avisos chegarem juntos, as regras recusam o que
- * diminuiria o vencimento, e o Asaas manda esse de novo.
+ * Lê a conta e grava o que `change` devolver, no formato do Firestore. Devolve true se gravou, false
+ * se não havia o que mudar, e null se a conta não paga: o suporte liberou, ou ela não é de uma
+ * profissional. Se outra gravação entrar no meio, as regras podem recusar, e ele lê de novo uma vez.
  */
-export async function saveAccess(env, uid, { paidUntil, autoRenew }) {
+async function updateAccount(env, uid, change, retry = true) {
   const headers = { Authorization: `Bearer ${await billingToken(env)}`, 'Content-Type': 'application/json' }
   const current = await fetch(userUrl(env, uid), { headers })
-  if (current.status === 404) return false
+  if (current.status === 404) return null
   if (!current.ok) throw new Error(`Firestore: a leitura para cobrança respondeu ${current.status}`)
   const account = toAccount(uid, await current.json())
-  // Conta sem vencimento não paga: o suporte liberou
-  if (account.role !== 'admin' || !account.paidUntil) return false
+  if (account.role !== 'admin' || !account.paidUntil) return null
 
-  const fields = {
-    ...(autoRenew !== account.autoRenew && { renovaSozinha: { booleanValue: autoRenew } }),
-    ...(paidUntil > account.paidUntil && { pagoAte: { timestampValue: paidUntil.toISOString() } }),
-  }
+  const fields = change(account)
   const changed = Object.keys(fields)
   if (changed.length === 0) return false
   // A máscara diz quais campos mudam: sem ela, o resto do cadastro seria apagado
@@ -103,6 +102,24 @@ export async function saveAccess(env, uid, { paidUntil, autoRenew }) {
     headers,
     body: JSON.stringify({ fields }),
   })
-  if (!response.ok) throw new Error(`Firestore: a gravação do vencimento respondeu ${response.status}`)
-  return true
+  if (response.ok) return true
+  const message = `Firestore: a gravação do vencimento respondeu ${response.status}`
+  if (response.status !== 403) throw new Error(message)
+  if (retry) return updateAccount(env, uid, change, false)
+  throw new RefusedError(message)
 }
+
+/** Aumenta o vencimento e guarda se a renovação é automática. Sem paidUntil, muda só a renovação. */
+export const saveAccess = (env, uid, { paidUntil, autoRenew }) => updateAccount(env, uid, account => ({
+  ...(autoRenew !== account.autoRenew && { renovaSozinha: { booleanValue: autoRenew } }),
+  ...(paidUntil > account.paidUntil && { pagoAte: timestamp(paidUntil) }),
+}))
+
+/** Deixa a conta só para consulta na hora. Se ela já está, não mexe no vencimento. */
+export const endAccess = (env, uid, now) => updateAccount(env, uid, account => {
+  const open = accessState(account.paidUntil, now) !== 'readOnly'
+  return {
+    ...((open || account.autoRenew) && { renovaSozinha: { booleanValue: false } }),
+    ...(open && { pagoAte: timestamp(readOnlyFrom(now)) }),
+  }
+})

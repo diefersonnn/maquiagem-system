@@ -1,6 +1,7 @@
 /**
  * Servidor de cobrança: cria a assinatura no Asaas e, quando ela é paga, aumenta o vencimento da
- * conta no Firestore. O pagamento acontece na página do Asaas.
+ * conta no Firestore. Se o pagamento é devolvido ou contestado, a conta fica só para consulta.
+ * O pagamento acontece na página do Asaas.
  *
  *   GET    /assinatura  situação da assinatura de quem chamou
  *   POST   /assinatura  assina ou troca de plano: { plano, forma, documento } e devolve a página de pagamento
@@ -8,14 +9,17 @@
  *   POST   /asaas       avisos do Asaas
  */
 import { PLATFORM_NAME } from '../frontend/src/lib/brand.ts'
-import { cleanDocument, firstDueDay, paidUntilAfter, PLANS, planPrice } from '../frontend/src/lib/domain/subscription.ts'
+import { cleanDocument, firstDueDay, MIN_PRICE, paidUntilAfter, PLANS, planPrice } from '../frontend/src/lib/domain/subscription.ts'
 import * as asaas from './asaas.mjs'
 import { configProblem } from './config.mjs'
-import { UserError } from './erro.mjs'
-import { callerAccount, saveAccess } from './firebase.mjs'
+import { RefusedError, UserError } from './erro.mjs'
+import { callerAccount, endAccess, saveAccess } from './firebase.mjs'
+import { endedLater, isPaid, isReversed, paidAgain, paidDay } from './situacao.mjs'
 
 const BILLING_TYPES = { pix: 'PIX', cartao: 'CREDIT_CARD' }
-const PAID = ['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH']
+const PAID_EVENTS = ['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED']
+/** Estorno pedido (PAYMENT_REFUND_IN_PROGRESS) ou negado (PAYMENT_REFUND_DENIED) não muda nada. */
+const REVERSED_EVENTS = ['PAYMENT_REFUNDED', 'PAYMENT_PARTIALLY_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED']
 /** Com mais que isso pago, não há o que assinar. As regras só aceitam vencimentos até 800 dias à frente. */
 const MAX_PAID_DAYS = 400
 
@@ -41,6 +45,7 @@ async function subscribe(env, account, body) {
   const value = plan && planPrice(plan, account.monthlyPrice)
   if (!value || !billingType) throw new UserError(400, 'Escolha o plano e a forma de pagamento.')
   if (!document) throw new UserError(400, 'Confira o CPF ou o CNPJ.')
+  if (value < MIN_PRICE) throw new UserError(400, `O preço combinado é menor que R$ ${MIN_PRICE},00, o mínimo para cobrar. Fale com o suporte.`)
   if (account.paidUntil - Date.now() > MAX_PAID_DAYS * 86_400_000) throw new UserError(400, 'Seu acesso já está pago por mais de um ano.')
 
   const customer = await asaas.saveCustomer(env, { uid: account.uid, name: account.name, email: account.email, document })
@@ -75,29 +80,54 @@ async function sameSecret(a, b) {
   return x.reduce((diff, byte, i) => diff | (byte ^ y[i]), 0) === 0
 }
 
+const log = (payment, text) => { console.log(`Cobrança ${payment.id}: ${text}`); return {} }
+
+async function paymentMade(env, payment) {
+  const uid = payment.externalReference
+  if (!isPaid(payment)) return log(payment, 'não está paga, ou foi devolvida ou contestada')
+  if (endedLater(payment, await asaas.accountPayments(env, uid))) return log(payment, 'houve uma devolução depois dela')
+  const sub = await asaas.subscription(env, payment.subscription)
+  if (!keyOf(PLANS, p => p.cycle === sub?.cycle)) return log(payment, 'a assinatura não é de um plano do app')
+  const paidUntil = paidUntilAfter({ dueDay: payment.dueDate, paidDay: paidDay(payment), cycle: sub.cycle })
+  // Depois do primeiro pagamento, o Asaas guarda o cartão e as próximas cobranças saem sozinhas
+  const autoRenew = (await asaas.activeSubscriptions(env, uid)).some(s => s.creditCard)
+  return log(payment, await saveAccess(env, uid, { paidUntil, autoRenew }) ? 'vencimento atualizado' : 'nada a mudar')
+}
+
+async function paymentReversed(env, payment) {
+  const uid = payment.externalReference
+  if (!isReversed(payment)) return log(payment, 'o Asaas não confirma a devolução nem a contestação')
+  if (paidAgain(payment, await asaas.accountPayments(env, uid))) return log(payment, 'devolvida, mas há um pagamento novo depois')
+  const changed = await endAccess(env, uid, new Date())
+  if (changed === null) return log(payment, 'devolvida, e a conta não tem vencimento')
+  // Sem isto, o cartão seria cobrado de novo. As cobranças não pagas somem junto
+  for (const sub of await asaas.activeSubscriptions(env, uid)) await asaas.deleteSubscription(env, sub.id)
+  return log(payment, `devolvida ou contestada, ${changed ? 'a conta ficou' : 'a conta já estava'} só para consulta`)
+}
+
 /**
- * Aviso do Asaas. Do aviso só se aproveita o id da cobrança: o resto é perguntado ao Asaas.
- * Um erro daqui responde 500, e o Asaas tenta de novo. Receber duas vezes não muda nada.
+ * Aviso do Asaas. Do aviso só se aproveitam o nome e o id da cobrança: o resto é perguntado ao
+ * Asaas. Receber duas vezes não muda nada. A fila é uma só para todas as contas, e um erro daqui
+ * para a fila até dar certo: só responde erro o que pode funcionar na próxima tentativa.
  */
 async function paymentNotice(env, request) {
   if (!await sameSecret(request.headers.get('asaas-access-token') ?? '', env.ASAAS_WEBHOOK_TOKEN)) {
     throw new UserError(401, 'Aviso recusado.')
   }
-  const id = (await request.json().catch(() => null))?.payment?.id
-  const payment = typeof id === 'string' ? await asaas.payment(env, id) : null
-  // Cobranças feitas à mão no painel não têm a conta do app, e são ignoradas
-  if (!payment?.subscription || !payment.externalReference || !PAID.includes(payment.status)) return {}
-  const sub = await asaas.subscription(env, payment.subscription)
-  const paidUntil = paidUntilAfter({
-    dueDay: payment.dueDate,
-    paidDay: payment.clientPaymentDate ?? payment.confirmedDate ?? payment.paymentDate ?? payment.dueDate,
-    cycle: sub.cycle,
-  })
-  // Depois do primeiro pagamento, o Asaas guarda o cartão e as próximas cobranças saem sozinhas
-  const autoRenew = (await asaas.activeSubscriptions(env, payment.externalReference)).some(s => s.creditCard)
-  const changed = await saveAccess(env, payment.externalReference, { paidUntil, autoRenew })
-  console.log(`Cobrança ${payment.id}: ${changed ? 'vencimento atualizado' : 'nada a mudar'}`)
-  return {}
+  const notice = await request.json().catch(() => null)
+  const handle = PAID_EVENTS.includes(notice?.event) ? paymentMade : REVERSED_EVENTS.includes(notice?.event) ? paymentReversed : null
+  const id = notice?.payment?.id
+  if (!handle || typeof id !== 'string') return {}
+  try {
+    const payment = await asaas.payment(env, id)
+    // Cobranças feitas à mão no painel não têm a conta do app, ou têm outra referência, como "pedido/5"
+    if (!payment?.subscription || !/^[\w-]+$/.test(payment.externalReference ?? '')) return log({ id }, 'não é de uma assinatura do app')
+    return await handle(env, payment)
+  } catch (err) {
+    if (!(err instanceof RefusedError || err instanceof UserError)) throw err
+    console.error(`Cobrança ${id}: aviso deixado de lado. ${err.message}`)
+    return {}
+  }
 }
 
 async function route(env, request) {
