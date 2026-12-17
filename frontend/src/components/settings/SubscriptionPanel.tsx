@@ -193,7 +193,7 @@ function CancelSheet({ onDone, onClose }: { onDone: () => void; onClose: () => v
         {paidUntil && paidUntil > new Date() && ` O acesso continua até ${paidUntil.toLocaleDateString('pt-BR')}.`}
       </p>
       <p className="mt-2 text-muted text-[15px]">Depois do vencimento, a conta fica só para consulta, e os dados continuam guardados por 12 meses. Dá para assinar de novo quando quiser.</p>
-      {hasSite && <p className="mt-2 text-muted text-[15px]">Para pedir a devolução de um pagamento, veja como nos <TermsLink />.</p>}
+      {hasSite && <p className="mt-2 text-muted text-[15px]">Para pedir a devolução de um pagamento, veja como nos <TermsLink />. Com a devolução, a conta fica só para consulta na hora.</p>}
       {error && <p role="alert" className="mt-3 text-[15px] text-red-600 dark:text-red-400">{error}</p>}
     </Sheet>
   )
