@@ -396,7 +396,8 @@ de pessoas reais, nem o número do suporte.
   responsável pelo projeto.
 - Passos manuais no Firebase, na Cloudflare ou no GitHub vão num bloco único, pronto para copiar,
   com as autorizações necessárias. Quando precisar de senha ou e-mail, o bloco manda parar e pedir.
-- Os commits têm um único autor, o mesmo dos anteriores (`git log`).
+- Os commits têm um único autor, o mesmo dos anteriores (`git log`), sem linhas de coautoria. A checagem "Autoria"
+  confere isso em cada PR. Branches com nomes em português, sem prefixo de ferramenta.
 - Antes de cada PR, rode no `frontend`: `npm run typecheck && npm run lint && npm test && npm run build`.
   Mexeu no `site/`, na `cobranca/`, na `pagina/` ou nas regras? Rode também o `npm test` da pasta (as regras, em `tools/`).
   No PowerShell do Windows, rode um comando por vez: o `&&` só existe no PowerShell 7.
