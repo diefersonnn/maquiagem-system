@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Valores de exemplo: o CI não acessa o Firebase. Vale para o job todo, porque o
-      # "next lint" também abre o next.config.mjs, que confere as variáveis
+      # "next typegen" (no typecheck) também abre o next.config.mjs, que confere as variáveis
       NEXT_PUBLIC_FIREBASE_API_KEY: ci-placeholder
       NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci-placeholder.firebaseapp.com
       NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-placeholder
@@ -29,6 +29,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      # Falha se aparecer falha de segurança grave ou crítica numa dependência do app
+      - run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

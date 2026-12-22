@@ -561,7 +561,7 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 
 ```
 maquiagem-system/
-├── frontend/                  # Next.js 14 (export estático) + TypeScript + Tailwind
+├── frontend/                  # Next.js 16 (export estático) + TypeScript + Tailwind
 │   ├── env-check.mjs          # trava de ambiente (banco de testes x banco real)
 │   ├── public/                # ícones e service worker
 │   └── src/
