@@ -78,8 +78,8 @@ npm run telas      # faz o build do app sozinho; o relatório de uma falha fica 
 O app só usa o emulador com `NEXT_PUBLIC_FIREBASE_EMULATOR=1` e um projeto `demo-`, e o build da Cloudflare para se essa variável existir.
 
 O GitHub Actions roda tudo isso em cada PR (`.github/workflows/ci.yml`).
-O Dependabot (`.github/dependabot.yml`) abre um PR quando sai correção de segurança e, às segundas, um PR com as
-atualizações pequenas do `frontend` e do `tools`. Versões grandes (Next, React, ESLint, Firebase) ficam para um PR feito à mão.
+Falha conhecida numa dependência aparece de dois jeitos, sem ninguém abrir PR sozinho: o alerta do Dependabot (Security ›
+Dependabot) e o `npm audit` do CI. A correção entra num PR comum, com o autor de sempre (`npm audit fix` ou `npm install pacote@versão`).
 
 ## Espaços
 
