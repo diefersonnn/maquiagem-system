@@ -388,7 +388,7 @@ de pessoas reais, nem o número do suporte.
 
 - Cada mudança tem a própria branch, criada a partir da `main`, e o próprio PR para a `main`.
 - O merge na `main` publica o site: teste antes no computador, com o `blush-testes`.
-- A `plataforma` e a `lancamento` juntaram as etapas até a troca de banco e até o lançamento, e não são mais usadas.
+- Depois do merge, apague a branch.
 
 ## Publicar
 
