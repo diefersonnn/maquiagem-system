@@ -132,6 +132,13 @@ service cloud.firestore {
         && request.resource.data.pagoAte > request.time
         && request.resource.data.pagoAte < request.time + duration.value(16, 'd');
 
+      // A profissional grava a hora do último acesso ao app, que o suporte vê na lista de espaços.
+      // Só esse campo, e só com a hora do servidor.
+      allow update: if request.auth != null && request.auth.uid == uid
+        && resource.data.role == 'admin'
+        && mudaSo(['ultimoAcesso'])
+        && request.resource.data.ultimoAcesso == request.time;
+
       // O suporte muda o vencimento da assinatura e o preço combinado. Sem pagoAte, o acesso não vence.
       // O Asaas não cobra menos que R$ 10,00.
       allow update: if ehSuporte()

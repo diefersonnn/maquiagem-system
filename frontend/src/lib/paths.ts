@@ -31,6 +31,11 @@ export function tenantDoc(name: TenantCollection, id: string): DocumentReference
   return doc(db, tenantPath(currentTenant(), name, id))
 }
 
+/** Cadastro de uma conta: espaço, vencimento e último acesso (fora do espaço). */
+export function userDoc(uid: string): DocumentReference<DocumentData> {
+  return doc(db, 'users', uid)
+}
+
 /** Documento do próprio espaço: nome e tipo. */
 export function tenantRoot(): DocumentReference<DocumentData> {
   return doc(db, 'tenants', currentTenant())

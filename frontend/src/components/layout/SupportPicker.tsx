@@ -9,6 +9,7 @@ import { logout } from '@/lib/auth'
 import { errorMessage } from '@/lib/firestore'
 import { enterTenant, loadSupportSpaces } from '@/lib/support'
 import { addSpace, filterSpaces, SUPPORT_HOURS, type SupportSpace } from '@/lib/domain/support'
+import { lastAccessLabel } from '@/lib/domain/lastAccess'
 import { accessLabel } from '@/lib/domain/subscription'
 import { TENANT_TEXTS } from '@/lib/domain/tenantType'
 import { formatCurrency } from '@/lib/utils'
@@ -52,7 +53,7 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
       <div className="mt-8">
         <SignupQueue
           reviewerUid={uid}
-          onApproved={(r, paidUntil) => setSpaces(list => list && addSpace(list, { id: r.id, name: r.negocio, type: r.type, ownerUid: r.id, ownerName: r.nome, ownerEmail: r.email, paidUntil, monthlyPrice: null }))}
+          onApproved={(r, paidUntil) => setSpaces(list => list && addSpace(list, { id: r.id, name: r.negocio, type: r.type, ownerUid: r.id, ownerName: r.nome, ownerEmail: r.email, paidUntil, monthlyPrice: null, lastAccess: null }))}
         />
       </div>
       <h1 className="font-display font-semibold text-[26px] leading-tight mt-8">Escolher espaço</h1>
@@ -96,6 +97,7 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
                       {entering === s.id ? 'Registrando a entrada…' : [TENANT_TEXTS[s.type].label, s.ownerName].filter(Boolean).join(' · ')}
                     </span>
                     <span className="block text-[14px] text-muted truncate">{s.ownerEmail}</span>
+                    {s.ownerUid && <span className="block text-[14px] text-muted truncate">{lastAccessLabel(s.lastAccess, new Date())}</span>}
                   </span>
                   <ChevronRight size={18} className="text-muted shrink-0" aria-hidden />
                 </button>

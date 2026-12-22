@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import { setProfileName } from '@/hooks/useAuth'
-import { doc, onSnapshot, type FirestoreError } from 'firebase/firestore'
-import { db } from './firebase'
-import { setPaidUntil, toSubscription } from './firestore'
-import { openTenant } from './paths'
+import { onSnapshot, serverTimestamp, updateDoc, type FirestoreError } from 'firebase/firestore'
+import { setPaidUntil, toDate, toSubscription } from './firestore'
+import { openTenant, userDoc } from './paths'
+import { shouldRecordAccess } from './domain/lastAccess'
 import type { Subscription } from './domain/subscription'
 import { resolveTenantAccess } from './domain/tenant'
 import { savedSupportChoice } from './support'
@@ -43,9 +43,17 @@ export function useTenantAccess(uid: string | null): TenantState {
       })
     }
     const timer = setTimeout(() => update({ status: 'offline' }), SERVER_TIMEOUT_MS)
+    // Último acesso, que o suporte vê: uma vez por carregamento, conferido no servidor.
+    // Falhou (sem internet, regras antigas)? Fica para a próxima vez, sem aviso.
+    let recorded = false
+    const recordAccess = (last: Date | null) => {
+      if (recorded || !shouldRecordAccess(last, new Date())) return
+      recorded = true
+      updateDoc(userDoc(uid), { ultimoAcesso: serverTimestamp() }).catch(() => { /* fica para a próxima vez */ })
+    }
 
     const unsub = onSnapshot(
-      doc(db, 'users', uid),
+      userDoc(uid),
       // Sem isto, um "não existe" do aparelho, depois confirmado pelo servidor, não avisaria de novo
       { includeMetadataChanges: true },
       snap => {
@@ -54,7 +62,10 @@ export function useTenantAccess(uid: string | null): TenantState {
         clearTimeout(timer)
         setProfileName(snap.data()?.nome)
         if (access.kind === 'none') return update({ status: 'none' })
-        if (access.kind === 'tenant') return open(access.tenantId, false, toSubscription(snap.data() ?? {}))
+        if (access.kind === 'tenant') {
+          if (!snap.metadata.fromCache) recordAccess(toDate(snap.data()?.ultimoAcesso))
+          return open(access.tenantId, false, toSubscription(snap.data() ?? {}))
+        }
         const choice = savedSupportChoice(uid)
         if (choice) open(choice.tenantId, true, toSubscription({}))
         else update({ status: 'choose', name: access.name })
