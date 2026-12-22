@@ -44,6 +44,9 @@ export function buildProblems(env) {
 
   const project = env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
   const deploy = deployTarget(env)
+  if (deploy && env.NEXT_PUBLIC_FIREBASE_EMULATOR) {
+    return [`A variável NEXT_PUBLIC_FIREBASE_EMULATOR é só para os testes de tela. Tire-a ${deploy.host}.`]
+  }
   if (deploy?.target === 'preview' && REAL_PROJECTS.includes(project)) {
     return [`O Preview ${deploy.host} está apontando para o banco real (${project}). Use o projeto de testes.`]
   }

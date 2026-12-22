@@ -7,10 +7,13 @@
     "node": "26.x"
   },
   "scripts": {
-    "test": "firebase emulators:exec --only firestore,auth --project demo-blush \"vitest run\""
+    "test": "firebase emulators:exec --only firestore,auth --project demo-blush \"vitest run\"",
+    "telas": "firebase emulators:exec --only firestore,auth --project demo-blush \"playwright test -c telas\""
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@firebase/rules-unit-testing": "^5.0.2",
+    "@playwright/test": "^1.66.1",
     "firebase": "^12.15.0",
     "firebase-admin": "^14.6.0",
     "firebase-tools": "^15.40.0",

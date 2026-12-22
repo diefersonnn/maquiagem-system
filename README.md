@@ -65,6 +65,18 @@ npm ci
 npm test
 ```
 
+**Testes de tela**: abrem o app de verdade num navegador de 360 px, ligado ao emulador, com uma conta e um espaço
+fictícios (`tools/exemplo.mjs`) e as regras de `firestore.rules`. Entram, agendam, fecham o dia e conferem a
+acessibilidade (axe) e o console. Ficam em `tools/telas/`. Na primeira vez, baixe o navegador:
+
+```bash
+cd tools
+npx playwright install chromium
+npm run telas      # faz o build do app sozinho; o relatório de uma falha fica em tools/telas/resultados
+```
+
+O app só usa o emulador com `NEXT_PUBLIC_FIREBASE_EMULATOR=1` e um projeto `demo-`, e o build da Cloudflare para se essa variável existir.
+
 O GitHub Actions roda tudo isso em cada PR (`.github/workflows/ci.yml`).
 O Dependabot (`.github/dependabot.yml`) abre um PR quando sai correção de segurança e, às segundas, um PR com as
 atualizações pequenas do `frontend` e do `tools`. Versões grandes (Next, React, ESLint, Firebase) ficam para um PR feito à mão.
