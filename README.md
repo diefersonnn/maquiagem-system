@@ -135,7 +135,6 @@ A conta de suporte não tem espaço. Ao entrar, ela vê **Escolher espaço**, co
 - A profissional vê os 20 acessos mais recentes em **Ajustes › Acessos do suporte**.
 - Na lista de espaços, cada linha mostra o **último acesso** da profissional ao app (`src/lib/domain/lastAccess.ts`).
   O app grava ao abrir, conferido no servidor, no máximo uma vez por hora. O suporte entrando no espaço não conta.
-  Quem ainda usa o endereço antigo aparece como "Sem registro de acesso", porque aquela versão não grava.
 - O histórico cobre o uso do app. Quem tem acesso ao Firebase Console vê os dados sem deixar registro.
 
 **Criar a conta de suporte**, à mão no Firebase Console (o app nunca promove ninguém a suporte):
