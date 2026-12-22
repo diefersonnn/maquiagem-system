@@ -33,7 +33,8 @@ no **plano gratuito (Spark)** do Firebase.
 - **Mensagens prontas**: lembrete, chamar de volta e aniversário pelo WhatsApp (link wa.me, sem custo de API).
   No Instagram e no Facebook a mensagem é copiada para colar na conversa.
 - **Minha página**: um endereço público para cada profissional, com foto, serviços e contatos, para pôr no Instagram.
-  Com **Mostrar horários livres**, a página lista os horários vagos dos próximos 14 dias (de hora em hora, no horário de trabalho);
+  Com **Mostrar horários livres**, a página lista os horários vagos dos próximos 14 dias (de hora em hora, no horário de trabalho), depois dos serviços:
+  os 3 primeiros dias com horário ficam abertos, e o resto em **Ver mais dias**. Só liga depois de salvar o horário de trabalho;
   tocar num deles abre o WhatsApp com o dia e a hora. O app manda só dia e hora (`PUT /api/horarios`, tabela `free_times` no D1).
 - **Cadastro**: qualquer pessoa cria a conta, confirma o e-mail e espera a aprovação do suporte.
 - **Assinatura**: 14 dias grátis e, depois, Pix ou cartão pelo Asaas. O suporte também pode mudar a data.
@@ -130,6 +131,9 @@ As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar
    o suporte pelo WhatsApp. A pessoa não acessa mais nada, e não consegue mudar nem refazer o pedido.
 4. **Aprovar ou recusar**: os pedidos aparecem na primeira tela do suporte. A aprovação cria o espaço vazio, grava
    `users/{uid}` e fecha o pedido de uma vez só: as regras recusam qualquer parte sozinha. Um recusado pode ser aprovado depois.
+5. **Primeira abertura**: num espaço ainda vazio (sem clientes, serviços nem formas de pagamento), o app grava Pix, Dinheiro,
+   Cartão de crédito e Cartão de débito (`domain/starter.ts`). Enquanto não houver serviço ativo, a tela Hoje mostra
+   **Comece pelos seus serviços**, que leva a Ajustes › Serviços.
 
 - O pedido guarda em `termos` a data da versão aceita (`TERMS_VERSION`, em `src/lib/domain/terms.ts`), e as regras recusam
   um pedido sem ela. Os textos ficam no site: sem a variável `NEXT_PUBLIC_SITE_URL`, o cadastro fica fechado. Quem já tinha

@@ -22,6 +22,9 @@ export interface PageContext {
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 /** Tudo o que a profissional escreve passa por aqui: vira texto, nunca código. */
+/** Dias com horários que a página mostra abertos; os outros ficam em "Ver mais dias" */
+export const TIMES_SHOWN_DAYS = 3
+
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => ENTITIES[c])
 
 const money = (value: number) =>
@@ -67,6 +70,10 @@ a.row:hover span{text-decoration:underline}
 .slots{display:flex;flex-wrap:wrap;gap:8px}
 .t{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border-radius:24px;box-shadow:inset 0 0 0 2px var(--line);font-weight:700;text-decoration:none;font-variant-numeric:tabular-nums}
 a.t:hover{background:var(--soft)}
+.more{margin-top:18px}
+.more summary{display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:24px;box-shadow:inset 0 0 0 2px var(--mag);color:var(--mag);font-weight:700;cursor:pointer;list-style:none}
+.more summary::-webkit-details-marker{display:none}
+.more[open] summary{display:none}
 footer{padding:22px 24px;text-align:center;font-size:15px;color:var(--muted);border-top:1px solid var(--soft)}
 footer a{display:inline-block;padding-block:8px}
 .none{display:grid;place-content:center;gap:14px;padding:56px 24px;text-align:center}
@@ -119,13 +126,26 @@ export function renderPage(page: PublicPage, context: PageContext): string {
   const platform = escapeHtml(context.platform)
   // Horário tocado abre a conversa já com o dia e a hora; só pelo Instagram, abre o direct
   const days = page.showTimes && (page.phone || page.instagram) ? context.days ?? [] : []
+  const slots = (d: (typeof days)[number]) => `<div class="day">
+<h3>${escapeHtml(d.label)}</h3>
+<div class="slots">${d.times.map(t => link(page.phone ? whatsapp(page.phone, t.message) : `https://ig.me/m/${page.instagram}`, 't', escapeHtml(t.time))).join('')}</div>
+</div>`
+  // Os primeiros dias à vista; o resto abre em "Ver mais dias", sem JavaScript, para a página não ficar enorme no celular
+  const first = days.slice(0, TIMES_SHOWN_DAYS), rest = days.slice(TIMES_SHOWN_DAYS)
   const timesSection = days.length === 0 ? '' : `<section class="times">
 <h2>Horários livres</h2>
 <p>Toque num horário para pedir. ${page.phone ? 'A conversa abre com o dia e a hora.' : 'Mande o dia e a hora no direct.'}</p>
-${days.map(d => `<div class="day">
-<h3>${escapeHtml(d.label)}</h3>
-<div class="slots">${d.times.map(t => link(page.phone ? whatsapp(page.phone, t.message) : `https://ig.me/m/${page.instagram}`, 't', escapeHtml(t.time))).join('')}</div>
-</div>`).join('\n')}
+${first.map(slots).join('\n')}${rest.length === 0 ? '' : `
+<details class="more"><summary>Ver mais ${rest.length === 1 ? '1 dia' : `${rest.length} dias`}</summary>
+${rest.map(slots).join('\n')}
+</details>`}
+</section>
+`
+  const servicesSection = services.length === 0 ? '' : `<section class="list">
+<h2>Serviços</h2>
+${page.phone ? '<p>Toque em um serviço para pedir o horário.</p>\n' : ''}<ul>
+${services.join('\n')}
+</ul>
 </section>
 `
 
@@ -141,13 +161,7 @@ ${[
   ].filter(Boolean).join('\n')}
 </div>
 </div>
-${timesSection}${services.length === 0 ? '' : `<section class="list">
-<h2>Serviços</h2>
-${page.phone ? '<p>Toque em um serviço para pedir o horário.</p>\n' : ''}<ul>
-${services.join('\n')}
-</ul>
-</section>
-`}</main>
+${servicesSection}${timesSection}</main>
 <footer>Página feita com ${context.platformUrl ? `<a href="${context.platformUrl}">${platform}</a>` : platform}</footer>`, context)
 }
 

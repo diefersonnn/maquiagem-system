@@ -132,10 +132,14 @@ export function ErrorState({ message, onRetry }: { message?: string; onRetry?: (
   )
 }
 
-/** Interruptor: o trilho tem 32 px de altura, a área de toque tem 48 px. */
-export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+/**
+ * Interruptor: o trilho tem 32 px de altura, a área de toque tem 48 px. Com `id`, o texto ao lado
+ * vira um <label htmlFor={id}>, e tocar nele também liga e desliga.
+ */
+export function Switch({ checked, onChange, label, id }: { checked: boolean; onChange: (v: boolean) => void; label: string; id?: string }) {
   return (
     <button
+      id={id}
       type="button"
       role="switch"
       aria-checked={checked}

@@ -12,6 +12,7 @@ import { useAgendaActions } from '@/components/appointments/AgendaActions'
 import MessageButton from '@/components/clients/MessageButton'
 import BackupReminder from '@/components/settings/BackupReminder'
 import LowStockNotice from '@/components/finance/LowStockNotice'
+import StarterNotice from '@/components/layout/StarterNotice'
 import { useAuth } from '@/hooks/useAuth'
 import { useAppointmentsBetween, useOpenAppointments } from '@/lib/live'
 import { syncFromView, useAppointmentViews, useRefData } from '@/lib/refdata'
@@ -94,7 +95,7 @@ export default function TodayPage() {
       <PageHeader eyebrow={<>
         <span className="block truncate font-semibold text-brand lg:hidden">{ref.tenant.name}</span>
         {capitalize(longDay(now))}
-      </>} title={greetingTitle(now, user?.name ?? '')} />
+      </>} title={greetingTitle(now, ref.support ? '' : user?.name ?? '')} />
 
       {/* Números do dia em etiquetas (quebram de linha em vez de sumir da tela) */}
       <div className="flex flex-wrap gap-2">
@@ -110,6 +111,8 @@ export default function TodayPage() {
           </span>
         )}
       </div>
+
+      <StarterNotice />
 
       {pending.count > 0 && (
         <Link href="/close-day" className="card mt-4 p-4 flex items-center gap-3 bg-goldbg text-goldink shadow-none">

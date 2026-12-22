@@ -3,13 +3,13 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
 import { CONTA } from './preparar.mjs'
 
-export async function entrar(page) {
+export async function entrar(page, conta = CONTA) {
   await page.goto('/login')
-  await page.getByLabel('E-mail').fill(CONTA.email)
-  await page.getByLabel('Senha', { exact: true }).fill(CONTA.password)
+  await page.getByLabel('E-mail').fill(conta.email)
+  await page.getByLabel('Senha', { exact: true }).fill(conta.password)
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.waitForURL('**/dashboard')
-  await expect(page.getByRole('main').getByText(CONTA.tenantName)).toBeVisible()
+  await expect(page.getByRole('main').getByText(conta.tenantName)).toBeVisible()
 }
 
 /** Acessibilidade: falha só nos problemas graves e críticos do axe. */

@@ -1,12 +1,14 @@
 // Antes dos testes de tela: cria no emulador uma conta fictícia com o espaço de exemplo.
 import { deleteApp, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
-import { getFirestore } from 'firebase-admin/firestore'
+import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { readFile } from 'node:fs/promises'
 import { exampleBackup } from '../exemplo.mjs'
 import { migrate, readBackup } from '../migracao.mjs'
 
 export const PROJECT = 'demo-blush'
+/** Conta recém-aprovada: espaço sem nada, como sai da aprovação do suporte */
+export const NOVA = { email: 'nova@exemplo.test', password: 'senha-de-teste-123', name: 'Pessoa Nova', tenantName: 'Espaço Novo' }
 export const CONTA = { email: 'profissional@exemplo.test', password: 'senha-de-teste-123', name: 'Profissional Exemplo', tenantName: 'Estúdio Exemplo' }
 
 export default async function preparar() {
@@ -29,6 +31,11 @@ export default async function preparar() {
       email: CONTA.email, name: CONTA.name, tenantName: CONTA.tenantName, type: 'maquiagem',
     })
     if (result.action !== 'copied') throw new Error(`O espaço de exemplo não foi criado: ${result.reason ?? result.action}`)
+
+    const nova = await getAuth(app).createUser({ email: NOVA.email, password: NOVA.password, emailVerified: true, displayName: NOVA.name })
+    const db = getFirestore(app)
+    await db.doc(`tenants/${nova.uid}`).create({ name: NOVA.tenantName, type: 'maquiagem', createdAt: FieldValue.serverTimestamp() })
+    await db.doc(`users/${nova.uid}`).create({ role: 'admin', tenantId: nova.uid, nome: NOVA.name, email: NOVA.email })
   } finally {
     await deleteApp(app)
   }

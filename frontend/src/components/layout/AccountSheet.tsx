@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight, ClipboardCheck, DatabaseBackup, LogOut, Moon, Settings } from 'lucide-react'
 import Sheet from '@/components/ui/Sheet'
@@ -12,6 +12,8 @@ import { initials } from '@/lib/domain/text'
 
 function AccountLinks({ onNavigate }: { onNavigate?: () => void }) {
   const { theme, toggleTheme } = useTheme()
+  // A lista aparece na barra lateral e na folha da conta: cada uma com o próprio id
+  const darkId = useId()
   const { logout } = useAuth()
   const [leaving, setLeaving] = useState(false)
   const row = 'flex items-center gap-3 min-h-14 px-2 rounded-2xl hover:bg-ink/5 active:bg-ink/5 w-full text-left text-[16px] font-medium'
@@ -28,8 +30,8 @@ function AccountLinks({ onNavigate }: { onNavigate?: () => void }) {
         <ClipboardCheck size={20} className="text-muted" /> <span className="flex-1">Fechar o dia</span> <ChevronRight size={18} className="text-muted" />
       </Link>
       <div className={row}>
-        <Moon size={20} className="text-muted" /> <span className="flex-1">Modo escuro</span>
-        <Switch checked={theme === 'dark'} onChange={toggleTheme} label="Modo escuro" />
+        <Moon size={20} className="text-muted" /> <label htmlFor={darkId} className="flex-1 cursor-pointer">Modo escuro</label>
+        <Switch id={darkId} checked={theme === 'dark'} onChange={toggleTheme} label="Modo escuro" />
       </div>
       <button
         type="button"

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, ExternalLink, ImagePlus } from 'lucide-react'
+import Link from 'next/link'
 import { useToast } from '@/app/providers'
 import Sheet from '@/components/ui/Sheet'
 import { ErrorState, Loading, Switch } from '@/components/ui/bits'
@@ -52,6 +53,7 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
   const [shown, setShown] = useState(() => new Set((saved?.services ?? activeServices).map(s => s.id)))
   const [prices, setPrices] = useState(saved?.services.some(s => s.price !== null) ?? false)
   const [showTimes, setShowTimes] = useState(saved?.showTimes ?? false)
+  const [needHours, setNeedHours] = useState(false)
   const [busy, setBusy] = useState<'publish' | 'offline' | 'photo' | null>(null)
   const [error, setError] = useState('')
   const [preview, setPreview] = useState('')
@@ -187,8 +189,8 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
               ))}
             </div>
             <div className="flex items-center gap-3 border-t border-line mt-4 pt-3">
-              <span className="flex-1">Mostrar os preços</span>
-              <Switch checked={prices} onChange={setPrices} label="Mostrar os preços" />
+              <label htmlFor="pagina-precos" className="flex-1 cursor-pointer">Mostrar os preços</label>
+              <Switch id="pagina-precos" checked={prices} onChange={setPrices} label="Mostrar os preços" />
             </div>
           </>
         )}
@@ -196,15 +198,22 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
 
       <section className="card p-4 sm:p-5">
         <div className="flex items-center gap-3">
-          <span className="flex-1">
+          <label htmlFor="pagina-horarios" className="flex-1 cursor-pointer">
             <span className="block font-semibold text-[17px]">Mostrar horários livres</span>
             <span className="block text-[15px] text-muted">
               Os próximos {TIMES_DAYS} dias, de hora em hora, dentro do horário de trabalho (Ajustes › Agenda). Tocar num horário abre a
               conversa com o dia e a hora; quem confirma é você. Vai só dia e hora, nunca o nome de quem está marcado.
             </span>
-          </span>
-          <Switch checked={showTimes} onChange={setShowTimes} label="Mostrar horários livres" />
+          </label>
+          <Switch id="pagina-horarios" checked={showTimes} onChange={v => (v && !settings.hasWorkingHours ? setNeedHours(true) : setShowTimes(v))} label="Mostrar horários livres" />
         </div>
+        {!settings.hasWorkingHours && (needHours || showTimes) && (
+          <p role="alert" className="text-[15px] text-goldink bg-goldbg rounded-2xl px-4 py-3 mt-3">
+            Antes, salve o seu horário de trabalho em{' '}
+            <Link href="/settings?tab=agenda" className="font-semibold underline">Ajustes › Agenda</Link>.
+            Sem ele, a página mostraria todos os dias, das 6h às 21h.
+          </p>
+        )}
       </section>
 
       <div className="space-y-2">

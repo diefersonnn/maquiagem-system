@@ -34,6 +34,7 @@ import { cleanQuantity } from './domain/stock'
 import type { ImportRow } from './domain/importContacts'
 import { addNote, cleanNotes, removeNote, type ClientNote } from './domain/notes'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
+import { STARTER_PAYMENT_METHODS } from './domain/starter'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
@@ -199,6 +200,7 @@ export function settingsFrom(entries: { id: string; value: string }[], defaults:
     birthdayTemplate: map.get(SETTING_KEYS.birthday)?.trim() || defaults.birthday,
     workingHours: parseWorkingHours(map.get(SETTING_KEYS.workingHours)),
     publicTimes: map.get(SETTING_KEYS.publicTimes) === '1',
+    hasWorkingHours: !!map.get(SETTING_KEYS.workingHours)?.trim(),
   }
 }
 
@@ -439,6 +441,17 @@ export function savePaymentMethod(name: string, id?: string) {
   if (!clean) throw new Error('Informe o nome da forma de pagamento')
   if (id) return commit(() => updateDoc(tenantDoc('paymentMethods', id), { name: clean, updatedAt: serverTimestamp() }))
   return commit(() => setDoc(doc(col('paymentMethods')), { name: clean, active: true, createdAt: serverTimestamp() }))
+}
+
+/** Espaço novo: grava as formas de pagamento iniciais de uma vez (ids fixos, sem repetir). */
+export function createStarterPaymentMethods() {
+  return commit(() => {
+    const batch = writeBatch(db)
+    for (const pm of STARTER_PAYMENT_METHODS) {
+      batch.set(tenantDoc('paymentMethods', pm.id), { name: pm.name, active: true, createdAt: serverTimestamp() })
+    }
+    return batch.commit()
+  })
 }
 
 /** Antes era excluída de vez e o histórico perdia o nome; agora só é desativada. */
