@@ -95,7 +95,7 @@ export default function TodayPage() {
       <PageHeader eyebrow={<>
         <span className="block truncate font-semibold text-brand lg:hidden">{ref.tenant.name}</span>
         {capitalize(longDay(now))}
-      </>} title={greetingTitle(now, user?.name ?? '')} />
+      </>} title={greetingTitle(now, ref.support ? '' : user?.name ?? '')} />
 
       {/* Números do dia em etiquetas (quebram de linha em vez de sumir da tela) */}
       <div className="flex flex-wrap gap-2">
