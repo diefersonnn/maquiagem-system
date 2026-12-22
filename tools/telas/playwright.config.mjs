@@ -24,6 +24,8 @@ export default defineConfig({
     viewport: { width: 360, height: 780 },
     locale: 'pt-BR',
     timezoneId: 'America/Sao_Paulo',
+    // Sem animação: o axe não mede o contraste no meio de um fade-in
+    contextOptions: { reducedMotion: 'reduce' },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     // Opcional: um Chromium já instalado no computador (CHROMIUM_PATH), em vez do baixado pelo Playwright
