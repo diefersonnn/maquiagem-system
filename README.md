@@ -130,6 +130,9 @@ As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar
    o suporte pelo WhatsApp. A pessoa não acessa mais nada, e não consegue mudar nem refazer o pedido.
 4. **Aprovar ou recusar**: os pedidos aparecem na primeira tela do suporte. A aprovação cria o espaço vazio, grava
    `users/{uid}` e fecha o pedido de uma vez só: as regras recusam qualquer parte sozinha. Um recusado pode ser aprovado depois.
+5. **Primeira abertura**: num espaço ainda vazio (sem clientes, serviços nem formas de pagamento), o app grava Pix, Dinheiro,
+   Cartão de crédito e Cartão de débito (`domain/starter.ts`). Enquanto não houver serviço ativo, a tela Hoje mostra
+   **Comece pelos seus serviços**, que leva a Ajustes › Serviços.
 
 - O pedido guarda em `termos` a data da versão aceita (`TERMS_VERSION`, em `src/lib/domain/terms.ts`), e as regras recusam
   um pedido sem ela. Os textos ficam no site: sem a variável `NEXT_PUBLIC_SITE_URL`, o cadastro fica fechado. Quem já tinha
