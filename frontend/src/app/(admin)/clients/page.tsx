@@ -3,7 +3,7 @@
 import { Suspense, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Cake, ChevronLeft, ChevronRight, Search, UserPlus, Users, X } from 'lucide-react'
+import { Cake, ChevronLeft, ChevronRight, Search, Tag, UserPlus, Users, X } from 'lucide-react'
 import type { Client } from '@/types'
 import PageHeader from '@/components/layout/PageHeader'
 import { Avatar, EmptyState, ErrorState, Loading } from '@/components/ui/bits'
@@ -19,8 +19,9 @@ import {
 } from '@/lib/domain/clients'
 import { fillTemplate } from '@/lib/domain/messages'
 import { normalizeText, onlyDigits, plural } from '@/lib/domain/text'
+import { hasTag, sameTag, tagCounts } from '@/lib/domain/tags'
 
-type Filter = 'todas' | 'voltar' | 'aniversario'
+type Filter = 'todas' | 'voltar' | 'aniversario' | 'etiqueta'
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 
@@ -126,6 +127,35 @@ function WinBack({ query, now }: { query: string; now: Date }) {
   )
 }
 
+/** Quem tem a etiqueta, com a mesma mensagem pronta para mandar uma pessoa por vez. */
+function Tagged({ tag, query }: { tag: string; query: string }) {
+  const ref = useRefData()
+  const [message, setMessage] = useState('Oi, {nome}! ')
+  const list = useMemo(() => ref.clients.filter(c => hasTag(c, tag) && matchesClient(c, query)), [ref.clients, tag, query])
+
+  return (
+    <>
+      <div className="card p-4 mb-3 space-y-2">
+        <label htmlFor="tag-message" className="font-semibold block">Mensagem para quem tem “{tag}”</label>
+        <textarea id="tag-message" className="input py-3 min-h-[88px]" value={message} onChange={e => setMessage(e.target.value)} />
+        <p className="hint mt-0">{'{nome}'} vira o primeiro nome de cada pessoa. O app abre uma conversa por vez: nada é enviado sozinho.</p>
+      </div>
+      {list.length === 0 ? (
+        <div className="card"><EmptyState icon={Tag} title="Ninguém com esta etiqueta" text="Ponha etiquetas em Editar, no cadastro de cada pessoa." /></div>
+      ) : (
+        <div className="card divide-y divide-line">
+          {list.map(c => (
+            <div key={c.id} className="flex items-center gap-2 px-4">
+              <ClientLink client={c} />
+              <MessageButton client={c} message={fillTemplate(message, { nome: c.firstName })} label="Enviar" className="px-4 shrink-0" />
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
 /** "É hoje", "Amanhã", "Daqui a 5 dias" ou "Já passou" (só no mês atual). */
 function birthdayHint(day: number, month: number, now: Date): string | null {
   if (month !== now.getMonth() + 1) return null
@@ -200,8 +230,12 @@ function ClientsPage() {
   const query = useDebounced(search, 300)
 
   const raw = params.get('filtro')
-  const filter: Filter = raw === 'voltar' || raw === 'aniversario' ? raw : 'todas'
+  const tags = useMemo(() => tagCounts(ref.clients), [ref.clients])
+  const tagParam = params.get('etiqueta')
+  const tag = tagParam ? tags.find(t => sameTag(t.tag, tagParam))?.tag ?? tagParam : null
+  const filter: Filter = tag ? 'etiqueta' : raw === 'voltar' || raw === 'aniversario' ? raw : 'todas'
   const setFilter = (f: Filter) => router.replace(f === 'todas' ? pathname : `${pathname}?filtro=${f}`, { scroll: false })
+  const setTag = (t: string) => router.replace(`${pathname}?etiqueta=${encodeURIComponent(t)}`, { scroll: false })
   const month = now.getMonth() + 1
   const birthdayCount = useMemo(() => birthdaysInMonth(ref.clients, month).length, [ref.clients, month])
 
@@ -248,6 +282,17 @@ function ClientsPage() {
             {c.label}
           </button>
         ))}
+        {tags.map(t => (
+          <button
+            key={t.tag}
+            type="button"
+            className="chip shrink-0"
+            aria-pressed={filter === 'etiqueta' && sameTag(t.tag, tag ?? '')}
+            onClick={() => (filter === 'etiqueta' && sameTag(t.tag, tag ?? '') ? setFilter('todas') : setTag(t.tag))}
+          >
+            <Tag size={16} aria-hidden /> {t.tag} · {t.count}
+          </button>
+        ))}
       </div>
 
       {!ref.clientsReady ? (
@@ -263,6 +308,8 @@ function ClientsPage() {
         </div>
       ) : filter === 'voltar' ? (
         <WinBack query={query} now={now} />
+      ) : filter === 'etiqueta' && tag ? (
+        <Tagged tag={tag} query={query} />
       ) : filter === 'aniversario' ? (
         <Birthdays query={query} now={now} />
       ) : (

@@ -29,6 +29,7 @@ import { DEFAULT_INTERVAL_MINUTES, SETTING_KEYS } from './domain/messages'
 import { cleanDuration, findConflict } from './domain/slots'
 import { BLOCK_REASON_MAX, parseWorkingHours, type Block } from './domain/workingHours'
 import { fullName, healthConsent } from './domain/clients'
+import { cleanTags } from './domain/tags'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
 
@@ -83,6 +84,7 @@ export function toClient(snap: Snap): Client | null {
     anonymizedAt: toDate(d.anonymizedAt),
     preferences: optional(d.preferences),
     notes: optional(d.notes),
+    tags: cleanTags(d.tags),
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
   }
@@ -291,6 +293,8 @@ export interface ClientInput {
   notes: string
   /** A pessoa autorizou anotar as alergias (obrigatório quando há alergia) */
   healthConsent: boolean
+  /** Ausente: não mexe nas etiquetas (cadastro rápido) */
+  tags?: string[]
 }
 
 function clientFields(input: ClientInput, previousConsent: Date | null = null) {
@@ -311,6 +315,7 @@ function clientFields(input: ClientInput, previousConsent: Date | null = null) {
     allergies: input.allergies.trim(),
     preferences: input.preferences.trim(),
     notes: input.notes.trim(),
+    ...(input.tags && { tags: cleanTags(input.tags) }),
     ...(consent === 'clear' && { healthConsentAt: null }),
     ...(consent === 'now' && { healthConsentAt: serverTimestamp() }),
   }

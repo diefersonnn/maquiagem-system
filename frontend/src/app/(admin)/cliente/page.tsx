@@ -104,6 +104,17 @@ function ClientProfile() {
       <PageHeader before={backButton} title={fullName(client) || 'Cliente'} />
       <div className="-mt-3 mb-4">
         <ClientContact client={client} className="text-[16px] text-muted" iconSize={18} />
+        {!!client.tags?.length && (
+          <ul className="flex flex-wrap gap-1.5 mt-2" aria-label="Etiquetas">
+            {client.tags.map(t => (
+              <li key={t}>
+                <Link href={`/clients?etiqueta=${encodeURIComponent(t)}`} className="inline-flex items-center min-h-8 px-3 rounded-full bg-soft text-brand text-[14px] font-semibold">
+                  {t}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="grid grid-cols-3 gap-2">

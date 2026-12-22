@@ -17,6 +17,8 @@ export interface Client {
   healthConsentAt?: Date | null // quando a cliente autorizou anotar alergias (informação de saúde)
   preferences?: string
   notes?: string
+  /** Etiquetas para filtrar e mandar mensagem em grupo ('noiva 2027', 'indicação') */
+  tags?: string[]
   createdAt: Date | null
   updatedAt: Date | null
 }

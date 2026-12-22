@@ -35,6 +35,7 @@ export function clientDataText(client: Client, visits: ClientDataVisit[], busine
     ...(client.allergies?.trim() && client.healthConsentAt ? [`Autorização para anotar alergias: ${day(client.healthConsentAt)}`] : []),
     ...line('Preferências', client.preferences),
     ...line('Observações', client.notes),
+    ...line('Etiquetas', (client.tags ?? []).join(', ')),
   ]
   const history = [...visits]
     .sort((a, b) => b.date.getTime() - a.date.getTime())
