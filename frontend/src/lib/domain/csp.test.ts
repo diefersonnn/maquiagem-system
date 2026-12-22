@@ -35,8 +35,15 @@ describe('buildPolicy', () => {
   it('libera o Firebase e os dois servidores, e nada além', () => {
     const policy = buildPolicy({ NEXT_PUBLIC_BILLING_URL: 'https://cobranca.exemplo', NEXT_PUBLIC_PAGES_URL: 'https://paginas.exemplo/' }, [])
     const connect = policy.split('; ').find(d => d.startsWith('connect-src'))
-    expect(connect).toBe("connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://cobranca.exemplo https://paginas.exemplo")
+    expect(connect).toBe("connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://cobranca.exemplo https://paginas.exemplo https://cloudflareinsights.com/cdn-cgi/rum")
     expect(policy).toContain("img-src 'self' data: blob: https://paginas.exemplo")
+  })
+  it('libera só o script e o envio do Cloudflare Web Analytics', () => {
+    const policy = buildPolicy({}, [])
+    // A Cloudflare põe <script src="https://static.cloudflareinsights.com/beacon.min.js/v..."> em cada página
+    expect(policy).toMatch(/script-src [^;]*https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/(?= |;|$)/)
+    expect(policy).toMatch(/connect-src [^;]*https:\/\/cloudflareinsights\.com\/cdn-cgi\/rum(?= |;|$)/)
+    expect(policy).not.toMatch(/script-src [^;]*https:\/\/static\.cloudflareinsights\.com(?= |;|$)/)
   })
   it('sem servidores, não sobra endereço vazio', () => {
     const policy = buildPolicy({}, [])

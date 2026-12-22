@@ -39,6 +39,15 @@ export interface CspEnv {
 /** Login e banco do emulador, só no build dos testes de tela (projeto demo-, que não existe no Firebase). */
 const EMULATOR = ['http://127.0.0.1:9095', 'http://127.0.0.1:8085', 'ws://127.0.0.1:8085']
 
+/**
+ * Cloudflare Web Analytics: a Cloudflare põe sozinha o script beacon.min.js no fim de cada página, e ele manda
+ * a contagem de visitas (sem cookies). Só o script e o envio; mais nada desse endereço.
+ */
+const ANALYTICS = {
+  script: ['https://static.cloudflareinsights.com/beacon.min.js', 'https://static.cloudflareinsights.com/beacon.min.js/'],
+  connect: ['https://cloudflareinsights.com/cdn-cgi/rum'],
+}
+
 /** O que o App Check (Fraud Defense, em google.com/recaptcha/enterprise) carrega: o script, o quadro invisível e a troca do token. */
 const RECAPTCHA = {
   script: ['https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/'],
@@ -55,13 +64,13 @@ export function buildPolicy(env: CspEnv, scriptHashes: string[]): string {
   const captcha = env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY?.trim() ? RECAPTCHA : { script: [], frame: [], connect: [] }
   const directives: [string, string[]][] = [
     ['default-src', ["'self'"]],
-    ['script-src', ["'self'", ...scriptHashes.map(h => `'${h}'`), ...captcha.script]],
+    ['script-src', ["'self'", ...scriptHashes.map(h => `'${h}'`), ...ANALYTICS.script, ...captcha.script]],
     // Os componentes usam style="" em poucos lugares, e a prévia de Minha página tem <style> próprio
     ['style-src', ["'self'", "'unsafe-inline'"]],
     // A foto de Minha página é lida no aparelho (data: e blob:); a prévia usa os arquivos do servidor das páginas
     ['img-src', ["'self'", 'data:', 'blob:', ...(pages ? [pages] : [])]],
     ['font-src', ["'self'", ...(pages ? [pages] : [])]],
-    ['connect-src', ["'self'", ...FIREBASE, ...servers, ...captcha.connect, ...emulator]],
+    ['connect-src', ["'self'", ...FIREBASE, ...servers, ...ANALYTICS.connect, ...captcha.connect, ...emulator]],
     ['frame-src', ["'self'", ...captcha.frame]],
     ['worker-src', ["'self'"]],
     ['manifest-src', ["'self'"]],
