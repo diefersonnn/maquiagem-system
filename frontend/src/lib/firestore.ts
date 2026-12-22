@@ -30,6 +30,7 @@ import { cleanDuration, findConflict } from './domain/slots'
 import { BLOCK_REASON_MAX, parseWorkingHours, type Block } from './domain/workingHours'
 import { fullName, healthConsent } from './domain/clients'
 import { cleanTags } from './domain/tags'
+import { cleanQuantity } from './domain/stock'
 import type { ImportRow } from './domain/importContacts'
 import { addNote, cleanNotes, removeNote, type ClientNote } from './domain/notes'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
@@ -168,6 +169,8 @@ export function toInventoryItem(snap: Snap): InventoryItem | null {
     category: textOrNull(d.category),
     financialId: idOrNull(d.financialId),
     createdAt: toDate(d.createdAt),
+    quantity: cleanQuantity(d.quantity),
+    minQuantity: cleanQuantity(d.minQuantity),
   }
 }
 
@@ -663,6 +666,9 @@ export interface PurchaseInput {
   day: Date
   category: string | null
   notes: string | null
+  /** Unidades (na compra nova: quantas vieram; na edição: quantas restam). null = sem estoque */
+  quantity?: number | null
+  minQuantity?: number | null
 }
 
 export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
@@ -679,7 +685,10 @@ export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
   const batch = writeBatch(db)
   const itemRef = item ? tenantDoc('inventory', item.id) : doc(col('inventory'))
   const finRef = item?.financialId ? tenantDoc('financials', item.financialId) : doc(col('financials'))
-  const fields = { name, value, purchaseDate: date, category: input.category, notes: input.notes?.trim() || null, financialId: finRef.id }
+  const fields = {
+    name, value, purchaseDate: date, category: input.category, notes: input.notes?.trim() || null, financialId: finRef.id,
+    quantity: cleanQuantity(input.quantity), minQuantity: cleanQuantity(input.minQuantity),
+  }
   if (item) batch.update(itemRef, { ...fields, updatedAt: serverTimestamp() })
   else batch.set(itemRef, { ...fields, createdAt: serverTimestamp() })
   if (item?.financialId) {
@@ -689,6 +698,12 @@ export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
     batch.set(finRef, { ...expense, inventoryId: itemRef.id, createdAt: serverTimestamp() })
   }
   return commit(() => batch.commit())
+}
+
+/** "Usei 1": baixa uma unidade da compra (nunca abaixo de zero). */
+export function takeOneUnit(item: Pick<InventoryItem, 'id' | 'quantity'>) {
+  if (!item.quantity || item.quantity <= 0) return Promise.reject(new Error('Este produto já acabou'))
+  return commit(() => updateDoc(tenantDoc('inventory', item.id), { quantity: item.quantity! - 1, updatedAt: serverTimestamp() }))
 }
 
 export function deletePurchase(item: InventoryItem) {

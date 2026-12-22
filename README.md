@@ -26,6 +26,8 @@ no **plano gratuito (Spark)** do Firebase.
   ou planilha com nome e telefone), mostra quem entra e deixa de fora quem já está cadastrado. Perfil com ações, visitas, ficha (pele, alergias, preferências, aniversário), anotações com data e histórico.
 - **Caixa**: recebido no mês, a receber, saídas e saldo; entradas e saídas por dia, todas editáveis;
   **Compras** (antigo Estoque) e **Resumo** (antigos Relatórios) com exportação CSV para o contador.
+  Compra com unidades entra no **Estoque** (compras do mesmo produto somam), com **Usei 1** e aviso na tela Hoje
+  quando chega no número escolhido.
 - **Ajustes**: serviços, formas de pagamento, intervalo entre atendimentos, mensagens prontas,
   perfil e senha, backup em arquivo e modo escuro.
 - **Mensagens prontas**: lembrete, chamar de volta e aniversário pelo WhatsApp (link wa.me, sem custo de API).

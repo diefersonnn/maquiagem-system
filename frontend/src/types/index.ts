@@ -101,6 +101,10 @@ export interface InventoryItem {
   category: string | null
   financialId: string | null
   createdAt: Date | null
+  /** Unidades que ainda restam desta compra; null = compra sem controle de estoque */
+  quantity: number | null
+  /** Avisar quando o produto chegar nesta quantidade */
+  minQuantity: number | null
 }
 
 export interface AppSettings {
