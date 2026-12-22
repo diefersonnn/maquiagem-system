@@ -27,6 +27,7 @@ import { isAppointmentStatus, isOpen } from './domain/status'
 import { planAppointmentFinancials, type FinancialOp, type LinkedFinancial, type SyncAppointment } from './domain/finance'
 import { DEFAULT_INTERVAL_MINUTES, SETTING_KEYS } from './domain/messages'
 import { findConflict } from './domain/slots'
+import { healthConsent } from './domain/clients'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
@@ -76,6 +77,7 @@ export function toClient(snap: Snap): Client | null {
     birthday: optional(d.birthday),
     skinType: optional(d.skinType),
     allergies: optional(d.allergies),
+    healthConsentAt: toDate(d.healthConsentAt),
     preferences: optional(d.preferences),
     notes: optional(d.notes),
     createdAt: toDate(d.createdAt),
@@ -269,9 +271,13 @@ export interface ClientInput {
   allergies: string
   preferences: string
   notes: string
+  /** A pessoa autorizou anotar as alergias (obrigatório quando há alergia) */
+  healthConsent: boolean
 }
 
-function clientFields(input: ClientInput) {
+function clientFields(input: ClientInput, previousConsent: Date | null = null) {
+  const consent = healthConsent(input.allergies, input.healthConsent, previousConsent)
+  if (consent === 'missing') throw new Error('Marque que a pessoa autorizou anotar as alergias, ou deixe o campo vazio')
   const firstName = input.firstName.trim().replace(/\s+/g, ' ')
   const lastName = input.lastName.trim().replace(/\s+/g, ' ')
   if (!firstName) throw new Error('Informe o nome')
@@ -287,6 +293,8 @@ function clientFields(input: ClientInput) {
     allergies: input.allergies.trim(),
     preferences: input.preferences.trim(),
     notes: input.notes.trim(),
+    ...(consent === 'clear' && { healthConsentAt: null }),
+    ...(consent === 'now' && { healthConsentAt: serverTimestamp() }),
   }
 }
 
@@ -307,8 +315,8 @@ export async function createClient(input: ClientInput): Promise<{ id: string; re
   return { id: ref.id, result }
 }
 
-export function updateClient(id: string, input: ClientInput) {
-  return commit(() => updateDoc(tenantDoc('clients', id), { ...clientFields(input), updatedAt: serverTimestamp() }))
+export function updateClient(id: string, input: ClientInput, previousConsent: Date | null = null) {
+  return commit(() => updateDoc(tenantDoc('clients', id), { ...clientFields(input, previousConsent), updatedAt: serverTimestamp() }))
 }
 
 /** Só exclui quem não tem atendimento: assim o histórico nunca fica sem dona. */

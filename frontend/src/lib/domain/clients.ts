@@ -9,6 +9,18 @@ export const SKIN_TYPES = ['Seca', 'Normal', 'Mista', 'Oleosa', 'Sensível']
 /** Dias sem vir a partir dos quais vale chamar a cliente de volta. */
 export const WIN_BACK_DAYS = 60
 
+/**
+ * Data da autorização para anotar alergias, que é informação de saúde (dado sensível na LGPD).
+ * - Sem alergia anotada: não guarda autorização ('clear').
+ * - Com alergia e sem a marcação: não salva ('missing').
+ * - Já autorizada antes: mantém a data antiga ('keep'); primeira vez: grava agora ('now').
+ */
+export function healthConsent(allergies: string, authorized: boolean, previous: Date | null | undefined): 'clear' | 'missing' | 'keep' | 'now' {
+  if (!allergies.trim()) return 'clear'
+  if (!authorized) return 'missing'
+  return previous ? 'keep' : 'now'
+}
+
 export function fullName(c: { firstName?: string | null; lastName?: string | null } | null | undefined): string {
   return [c?.firstName, c?.lastName].map(s => (s ?? '').trim()).filter(Boolean).join(' ')
 }
