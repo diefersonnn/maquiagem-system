@@ -27,7 +27,8 @@ import { isAppointmentStatus, isOpen } from './domain/status'
 import { planAppointmentFinancials, type FinancialOp, type LinkedFinancial, type SyncAppointment } from './domain/finance'
 import { DEFAULT_INTERVAL_MINUTES, SETTING_KEYS } from './domain/messages'
 import { findConflict } from './domain/slots'
-import { healthConsent } from './domain/clients'
+import { fullName, healthConsent } from './domain/clients'
+import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
@@ -78,6 +79,7 @@ export function toClient(snap: Snap): Client | null {
     skinType: optional(d.skinType),
     allergies: optional(d.allergies),
     healthConsentAt: toDate(d.healthConsentAt),
+    anonymizedAt: toDate(d.anonymizedAt),
     preferences: optional(d.preferences),
     notes: optional(d.notes),
     createdAt: toDate(d.createdAt),
@@ -317,6 +319,29 @@ export async function createClient(input: ClientInput): Promise<{ id: string; re
 
 export function updateClient(id: string, input: ClientInput, previousConsent: Date | null = null) {
   return commit(() => updateDoc(tenantDoc('clients', id), { ...clientFields(input, previousConsent), updatedAt: serverTimestamp() }))
+}
+
+/**
+ * Pedido de exclusão de uma cliente com histórico (LGPD): tira o nome, o contato e a ficha do cadastro,
+ * o nome dos atendimentos e lançamentos dela e as observações dos atendimentos. Os valores ficam.
+ * Tudo numa gravação só: ou muda tudo, ou nada.
+ */
+export async function anonymizeClient(client: Client) {
+  const [apts, fins] = await Promise.all([
+    readQuery(query(col('appointments'), where('clientId', '==', client.id))),
+    readQuery(query(col('financials'), where('clientId', '==', client.id))),
+  ])
+  const names = [fullName(client), client.firstName, client.instagram ?? '', client.facebook ?? '']
+  const plan = planAnonymize(
+    names,
+    apts.docs.map(d => ({ id: d.id })),
+    fins.docs.map(d => ({ id: d.id, description: String(d.data().description ?? '') })),
+  )
+  const batch = writeBatch(db)
+  batch.update(tenantDoc('clients', client.id), { ...anonymizedClientFields(), anonymizedAt: serverTimestamp(), updatedAt: serverTimestamp() })
+  for (const a of plan.appointments) batch.update(tenantDoc('appointments', a.id), { ...a.fields, updatedAt: serverTimestamp() })
+  for (const f of plan.financials) batch.update(tenantDoc('financials', f.id), f.fields)
+  return commit(() => batch.commit())
 }
 
 /** Só exclui quem não tem atendimento: assim o histórico nunca fica sem dona. */

@@ -12,6 +12,7 @@ export interface Client {
   birthday?: string           // 'MM-DD', sem ano
   skinType?: string
   allergies?: string
+  anonymizedAt?: Date | null   // cadastro anonimizado a pedido da cliente (LGPD)
   healthConsentAt?: Date | null // quando a cliente autorizou anotar alergias (informação de saúde)
   preferences?: string
   notes?: string
