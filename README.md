@@ -425,21 +425,6 @@ e as do site, em "Página de apresentação". As do app são de build:
 | `NEXT_PUBLIC_BILLING_URL` | `https://cobranca.meubrush.com.br` |
 | `NODE_VERSION` | `26` |
 
-### Endereço antigo, na Vercel
-
-O https://blush-system.vercel.app continua no ar com a versão de dezembro de 2026, para quem já usava, até a mudança de endereço.
-A publicação automática está desligada lá: um merge na `main` não chega nele. Os dois endereços usam o `blush-producao`, então o que é
-gravado em um aparece no outro, e não há dados para transferir. Só o cadastro de contas novas não funciona no antigo.
-
-**Mudança de cada profissional:**
-
-1. Abre o endereço antigo com internet e espera um minuto. O que foi salvo sem conexão fica só no aparelho, guardado
-   naquele endereço, até ser enviado.
-2. Entra no endereço novo, com o mesmo e-mail e a mesma senha, refaz o ícone na tela inicial e apaga o antigo.
-
-Depois que todas mudarem, espere um mês e apague o projeto na Vercel. Até lá, ele serve de plano B. Mudou alguma regra do banco ou o
-formato de um dado nesse tempo? Confira antes se a versão antiga continua funcionando.
-
 ### Página de apresentação
 
 A pasta `site/` tem a página que apresenta o app, os termos de uso (`/termos`) e a política de privacidade (`/privacidade`).
@@ -523,7 +508,7 @@ node migrar.mjs --backup "C:\caminho\backup.json" --projeto ID_DO_PROJETO --chav
 
 ## Dia da troca de banco
 
-Foi feita em 15/12/2026. Os passos ficam aqui para consulta e para voltar atrás. O banco antigo
+Foi feita em 15/12/2026. Os passos ficam aqui para consulta. O banco antigo
 (`amaquiagem-system`) está só para leitura e fica como cópia de segurança.
 
 **Dias antes**
@@ -541,7 +526,7 @@ Foi feita em 15/12/2026. Os passos ficam aqui para consulta e para voltar atrás
 2. No `amaquiagem-system`, publique `firestore-antigo.rules` com o UID dela. O banco antigo fica só para leitura.
 3. Ela (ou você, na conta dela) baixa o backup em Ajustes › Backup.
 4. Gere a chave do `blush-producao` e rode o script: primeiro sem `--gravar`, depois com `--gravar`.
-5. Na Vercel, troque as seis variáveis de **Production** pelas do `blush-producao`, crie a `NEXT_PUBLIC_SUPPORT_WHATSAPP`
+5. Na Vercel, que hospedava o site na época, troque as seis variáveis de **Production** pelas do `blush-producao`, crie a `NEXT_PUBLIC_SUPPORT_WHATSAPP`
    e faça o merge da `plataforma` na `main`.
 6. Ela abre o site novo e usa **Esqueci minha senha** para escolher a senha. O e-mail pode cair no spam.
 7. Confira as quantidades e os totais do Caixa com os que o script mostrou.
@@ -549,13 +534,6 @@ Foi feita em 15/12/2026. Os passos ficam aqui para consulta e para voltar atrás
 9. Só depois de tudo conferido, ligue a criação de contas no `blush-producao`.
 
 As regras novas entram antes do site porque o banco novo precisa nascer fechado.
-
-**Como voltar atrás**
-
-1. Vercel › Deployments › publicação anterior › Instant Rollback. O site volta junto com o banco antigo.
-2. No `amaquiagem-system`, libere a gravação: em `firestore-antigo.rules`, troque `allow write: if false;`
-   por `allow write: if ehDona();` e publique.
-3. O que foi lançado no banco novo depois da troca precisa ser digitado de novo. Por isso, confira tudo no mesmo dia.
 
 ## Backup
 
