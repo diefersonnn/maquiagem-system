@@ -49,6 +49,8 @@ export interface Appointment {
   notes: string | null
   value: number
   deposit: number               // sinal já pago (0 quando não há)
+  /** Quando há mais de um serviço: a lista, com o preço e a duração de cada um no dia */
+  services?: { id: string; name: string; price: number; duration: number | null }[] | null
   duration?: number | null      // minutos que ocupa, gravado no agendamento (antigos: sem, vale o intervalo)
   clientName: string | null     // gravado no atendimento a partir de agora (os antigos não têm)
   serviceName: string | null

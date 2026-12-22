@@ -115,6 +115,9 @@ export function toAppointment(snap: Snap): Appointment | null {
     value: num(d.value),
     deposit: num(d.deposit),
     duration: cleanDuration(d.duration),
+    services: Array.isArray(d.services) && d.services.length > 1
+      ? d.services.map((s: Record<string, unknown>) => ({ id: text(s?.id), name: text(s?.name), price: num(s?.price), duration: cleanDuration(s?.duration) }))
+      : null,
     clientName: textOrNull(d.clientName),
     serviceName: textOrNull(d.serviceName),
     createdAt: toDate(d.createdAt),
@@ -412,6 +415,8 @@ export interface AppointmentInput {
   deposit: number
   /** Minutos que ocupa (null: vale o intervalo de Ajustes) */
   duration: number | null
+  /** Mais de um serviço (null: só o serviceId) */
+  services: { id: string; name: string; price: number; duration: number | null }[] | null
   notes: string | null
   status: AppointmentStatus
 }
@@ -506,6 +511,7 @@ export async function saveAppointment(
     paymentMethodId: input.paymentMethodId,
     date: ts(input.date),
     duration: cleanDuration(input.duration),
+    services: input.services && input.services.length > 1 ? input.services.map(s => ({ ...s, price: round2(s.price) })) : null,
     value: round2(input.value),
     deposit: round2(input.deposit),
     notes: input.notes?.trim() || null,
