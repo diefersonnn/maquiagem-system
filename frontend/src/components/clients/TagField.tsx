@@ -5,11 +5,15 @@ import { Plus } from 'lucide-react'
 import { useRefData } from '@/lib/refdata'
 import { cleanTag, sameTag, tagCounts, TAG_MAX_LENGTH, TAGS_PER_CLIENT, toggleTag } from '@/lib/domain/tags'
 
+const SUGGESTED_TAGS = ['Noiva', 'Madrinha', 'Pacote', 'Indicação']
+
 /** Escolher etiquetas: as que já existem viram botões, e dá para criar uma nova. */
 export default function TagField({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
   const ref = useRefData()
   const [draft, setDraft] = useState('')
-  const existing = tagCounts(ref.clients).map(t => t.tag)
+  const used = tagCounts(ref.clients).map(t => t.tag)
+  // Sugestões para começar, até a pessoa criar as dela
+  const existing = [...used, ...SUGGESTED_TAGS.filter(t => !used.some(u => sameTag(u, t)))]
   const options = [...tags, ...existing.filter(t => !tags.some(x => sameTag(x, t)))]
   const full = tags.length >= TAGS_PER_CLIENT
 
