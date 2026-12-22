@@ -113,7 +113,7 @@ function PlanForm({ current, onDone, onBack }: { current: BillingPlan | null; on
         {error && <p role="alert" className="mb-2 text-[15px] text-red-600 dark:text-red-400">{error}</p>}
         <div className="flex gap-2">
           {current && <button type="button" className="btn-soft flex-1" disabled={busy} onClick={onBack}>Voltar</button>}
-          <button type="submit" className="btn-primary flex-1" disabled={busy}>{busy ? 'Preparando…' : 'Continuar'}</button>
+          <button type="submit" aria-busy={!!busy} className="btn-primary flex-1" disabled={busy}>{busy ? 'Preparando…' : 'Continuar'}</button>
         </div>
         <p className="hint">
           {due > brazilDay(now) ? `A primeira cobrança vence em ${dayText(due)}. Pagando antes, você não perde nenhum dia.` : 'A primeira cobrança vence hoje.'}
@@ -184,7 +184,7 @@ function CancelSheet({ onDone, onClose }: { onDone: () => void; onClose: () => v
       footer={(
         <div className="flex gap-2">
           <button type="button" className="btn-soft flex-1" disabled={busy} onClick={onClose}>Manter</button>
-          <button type="button" className="btn-danger flex-1" disabled={busy} onClick={confirm}>{busy ? 'Cancelando…' : 'Cancelar assinatura'}</button>
+          <button type="button" aria-busy={!!busy} className="btn-danger flex-1" disabled={busy} onClick={confirm}>{busy ? 'Cancelando…' : 'Cancelar assinatura'}</button>
         </div>
       )}
     >

@@ -9,6 +9,7 @@ import { useWrite } from '@/lib/useWrite'
 import { parseDateInput, toDateInput } from '@/lib/domain/dates'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, withCurrent } from './categories'
+import { HoldButton } from '@/components/ui/HoldButton'
 
 /** Lançamento avulso do Caixa (entrada ou saída), criado ou editado à mão. */
 export default function EntrySheet({
@@ -60,19 +61,19 @@ export default function EntrySheet({
           {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
           <div className="flex gap-2">
             {entry && (
-              <button
-                type="button"
+              <HoldButton
                 className="btn-danger"
                 disabled={!!busy}
-                onClick={async () => {
-                  if (!confirm('Excluir este lançamento?')) return
+                busy={busy === 'delete'}
+                hint="Segure o botão para excluir o lançamento."
+                onConfirm={async () => {
                   if (await run('delete', () => deleteEntry(entry.id), 'Lançamento excluído')) onClose()
                 }}
               >
                 Excluir
-              </button>
+              </HoldButton>
             )}
-            <button type="button" className="btn-primary flex-1" onClick={submit} disabled={!!busy}>
+            <button type="button" aria-busy={busy === 'save'} className="btn-primary flex-1" onClick={submit} disabled={!!busy}>
               {busy === 'save' ? 'Salvando…' : 'Salvar'}
             </button>
           </div>

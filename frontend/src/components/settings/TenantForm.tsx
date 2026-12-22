@@ -46,7 +46,7 @@ export default function TenantForm() {
           </div>
         </>
       )}
-      <button type="submit" className="btn-primary w-full" disabled={!!busy || !clean || (clean === tenant.name && type === tenant.type)}>
+      <button type="submit" aria-busy={!!busy} className="btn-primary w-full" disabled={!!busy || !clean || (clean === tenant.name && type === tenant.type)}>
         {busy ? 'Salvando…' : support ? 'Salvar espaço' : 'Salvar nome do espaço'}
       </button>
     </form>

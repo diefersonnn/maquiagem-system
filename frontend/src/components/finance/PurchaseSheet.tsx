@@ -11,6 +11,7 @@ import { parseDateInput, toDateInput } from '@/lib/domain/dates'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
 import { useRefData } from '@/lib/refdata'
 import { withCurrent } from './categories'
+import { HoldButton } from '@/components/ui/HoldButton'
 
 function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => void }) {
   const { texts } = useRefData()
@@ -46,19 +47,19 @@ function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => 
           {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
           <div className="flex gap-2">
             {item && (
-              <button
-                type="button"
+              <HoldButton
                 className="btn-danger"
                 disabled={!!busy}
-                onClick={async () => {
-                  if (!confirm('Excluir esta compra? A saída dela também sai do Caixa.')) return
+                busy={busy === 'delete'}
+                hint="Segure o botão para excluir a compra. A saída dela também sai do Caixa."
+                onConfirm={async () => {
                   if (await run('delete', () => deletePurchase(item), 'Compra excluída')) onClose()
                 }}
               >
                 Excluir
-              </button>
+              </HoldButton>
             )}
-            <button type="button" className="btn-primary flex-1" onClick={submit} disabled={!!busy}>
+            <button type="button" aria-busy={busy === 'save'} className="btn-primary flex-1" onClick={submit} disabled={!!busy}>
               {busy === 'save' ? 'Salvando…' : 'Salvar'}
             </button>
           </div>

@@ -76,11 +76,11 @@ function ReviewSheet({ request, reviewerUid, onReviewed, onClose }: {
       ) : (
         <div className="flex gap-2">
           {request.status === 'pendente' && (
-            <button type="button" className="btn-danger flex-1" disabled={busy !== null} onClick={() => decide('recusado')}>
+            <button type="button" aria-busy={busy === 'recusado'} className="btn-danger flex-1" disabled={busy !== null} onClick={() => decide('recusado')}>
               {busy === 'recusado' ? 'Recusando…' : 'Recusar'}
             </button>
           )}
-          <button type="button" className="btn-primary flex-1" disabled={busy !== null} onClick={() => decide('aprovado')}>
+          <button type="button" aria-busy={busy === 'aprovado'} className="btn-primary flex-1" disabled={busy !== null} onClick={() => decide('aprovado')}>
             {busy === 'aprovado' ? 'Aprovando…' : 'Aprovar'}
           </button>
         </div>

@@ -228,7 +228,7 @@ export default function BookingSheet({
             </div>
           )}
           {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
-          <button type="button" className="btn-primary w-full" onClick={() => submit(false)} disabled={saving}>
+          <button type="button" aria-busy={saving} className="btn-primary w-full" onClick={() => submit(false)} disabled={saving}>
             {saving ? 'Salvando…' : submitLabel}
           </button>
         </div>

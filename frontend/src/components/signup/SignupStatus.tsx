@@ -76,7 +76,7 @@ function VerifyEmail({ email, onVerified }: { email: string | null; onVerified: 
       email={email}
     >
       {message && <p role="alert" className={ERROR_TEXT}>{message}</p>}
-      <button type="button" className="btn-primary w-full" onClick={() => check(true)} disabled={checking}>{checking ? 'Conferindo…' : 'Já confirmei'}</button>
+      <button type="button" aria-busy={checking} className="btn-primary w-full" onClick={() => check(true)} disabled={checking}>{checking ? 'Conferindo…' : 'Já confirmei'}</button>
       <button type="button" className="btn-soft w-full" onClick={resend} disabled={resent}>{resent ? 'E-mail enviado' : 'Enviar de novo'}</button>
     </AccountGate>
   )
