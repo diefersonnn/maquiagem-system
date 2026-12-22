@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  combineDateTime, effectiveDay, greeting, isUtcMidnight, longDay, nextSaturdayAfterTomorrow,
+  combineDateTime, effectiveDay, greeting, greetingTitle, isUtcMidnight, longDay, nextSaturdayAfterTomorrow,
   parseDateInput, relativeDay, toDateInput, toTimeInput, untilLabel,
 } from './dates'
 
@@ -78,6 +78,22 @@ describe('textos de data', () => {
     expect(greeting(new Date(2026, 11, 12, 8))).toBe('Bom dia')
     expect(greeting(new Date(2026, 11, 12, 14))).toBe('Boa tarde')
     expect(greeting(new Date(2026, 11, 12, 19))).toBe('Boa noite')
+  })
+})
+
+describe('greetingTitle', () => {
+  const tarde = new Date(2026, 11, 12, 14)
+
+  it('mostra o nome inteiro, não só a primeira palavra', () => {
+    expect(greetingTitle(tarde, 'Ana Paula')).toBe('Boa tarde, Ana Paula')
+  })
+
+  it('tira os espaços sobrando', () => {
+    expect(greetingTitle(tarde, '  Ana   Paula ')).toBe('Boa tarde, Ana Paula')
+  })
+
+  it('sem nome, só a saudação', () => {
+    expect(greetingTitle(tarde, '   ')).toBe('Boa tarde')
   })
 })
 

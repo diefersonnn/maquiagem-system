@@ -14,7 +14,7 @@ export default function PageHeader({
       {before}
       <div className="flex-1 min-w-0">
         {eyebrow && <p className="text-[15px] text-muted">{eyebrow}</p>}
-        <h1 className="font-display font-semibold text-[30px] leading-[1.1] tracking-[-0.01em]">{title}</h1>
+        <h1 className="font-display font-semibold text-[30px] leading-[1.1] tracking-[-0.01em] break-words">{title}</h1>
       </div>
       <div className="flex items-center gap-1 shrink-0">
         {actions}

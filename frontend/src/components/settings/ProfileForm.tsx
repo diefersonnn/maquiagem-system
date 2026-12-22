@@ -70,7 +70,7 @@ export default function ProfileForm() {
     <div className="space-y-4">
       <form className="card p-4 sm:p-5 space-y-3" onSubmit={e => { e.preventDefault(); saveName() }}>
         <h3 className="font-semibold text-[17px]">Seu nome</h3>
-        <p className="text-[15px] text-muted -mt-2">Aparece na saudação da tela Hoje.</p>
+        <p className="text-[15px] text-muted -mt-2">Aparece assim na saudação da tela Hoje.</p>
         <input className="input" value={name} onChange={e => setName(e.target.value)} aria-label="Seu nome" autoComplete="name" />
         <p className="text-[14px] text-muted">E-mail de acesso: {user?.email}</p>
         <button type="submit" className="btn-primary w-full" disabled={saving !== null || !name.trim() || name.trim() === (user?.displayName ?? '')}>
