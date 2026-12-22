@@ -11,6 +11,7 @@ import AppointmentRow from '@/components/appointments/AppointmentRow'
 import { useAgendaActions } from '@/components/appointments/AgendaActions'
 import MessageButton from '@/components/clients/MessageButton'
 import BackupReminder from '@/components/settings/BackupReminder'
+import LowStockNotice from '@/components/finance/LowStockNotice'
 import { useAuth } from '@/hooks/useAuth'
 import { useAppointmentsBetween, useOpenAppointments } from '@/lib/live'
 import { syncFromView, useAppointmentViews, useRefData } from '@/lib/refdata'
@@ -233,6 +234,7 @@ export default function TodayPage() {
       )}
 
       <div className="mt-6">
+        <LowStockNotice />
         {!ref.support && <BackupReminder />}
       </div>
     </>

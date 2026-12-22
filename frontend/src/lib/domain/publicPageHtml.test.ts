@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cleanPage } from './publicPage'
 import { renderMissing, renderPage, type PageContext } from './publicPageHtml'
+import { pageDays } from './publicTimes'
 
 const page = cleanPage({
   slug: 'ana', name: 'Ana Exemplo', city: 'São Paulo', about: 'Maquiagem para festas.', phone: '00900000000', instagram: 'ana.exemplo',
@@ -41,5 +42,15 @@ describe('página pública', () => {
 
   it('endereço sem página não aparece nas buscas', () => {
     expect(renderMissing('')).toContain('noindex')
+  })
+
+  it('horários livres só quando a página mostra, com a conversa pronta', () => {
+    const times = pageDays(['2026-12-24T09:00-03:00', '2026-12-24T14:00-03:00'])
+    expect(renderPage(page, { ...context, days: times })).not.toContain('Horários livres')
+    const html = renderPage({ ...page, showTimes: true }, { ...context, days: times })
+    expect(text(html)).toMatch(/Horários livres[\s\S]*Qui, 24\/12\s+09:0014:00/)
+    expect(html).toContain(encodeURIComponent('para quinta, 24/12, às 14:00'))
+    const insta = renderPage({ ...page, phone: '', showTimes: true }, { ...context, days: times })
+    expect(insta).toContain('href="https://ig.me/m/ana.exemplo"')
   })
 })

@@ -6,10 +6,12 @@ import { useToast } from '@/app/providers'
 import Sheet from '@/components/ui/Sheet'
 import { ErrorState, Loading, Switch } from '@/components/ui/bits'
 import { maskPhone, normalizeInstagram } from '@/lib/contact'
-import { errorMessage } from '@/lib/firestore'
+import { errorMessage, saveSetting } from '@/lib/firestore'
 import { loadPage, photoSrc, previewHtml, publishPage, readPhoto, takePageOffline, type PageState } from '@/lib/pages'
 import { useRefData } from '@/lib/refdata'
 import { cleanPage, PAGE_LIMITS, toSlug } from '@/lib/domain/publicPage'
+import { TIMES_DAYS } from '@/lib/domain/publicTimes'
+import { SETTING_KEYS } from '@/lib/domain/messages'
 
 const RETRY = 'O servidor não respondeu. Tente de novo daqui a pouco.'
 
@@ -36,7 +38,7 @@ function OnlineCard({ link }: { link: string }) {
 }
 
 function PageForm({ state, onChange }: { state: PageState; onChange: (state: PageState) => void }) {
-  const { tenant, activeServices, texts } = useRefData()
+  const { tenant, activeServices, texts, settings } = useRefData()
   const { addToast } = useToast()
   const { pagina: saved, molde } = state
   const [slug, setSlug] = useState(saved?.slug ?? toSlug(tenant.name))
@@ -49,6 +51,7 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
   /** Serviços que aparecem. Na primeira vez, todos; depois, só os que já estavam */
   const [shown, setShown] = useState(() => new Set((saved?.services ?? activeServices).map(s => s.id)))
   const [prices, setPrices] = useState(saved?.services.some(s => s.price !== null) ?? false)
+  const [showTimes, setShowTimes] = useState(saved?.showTimes ?? false)
   const [busy, setBusy] = useState<'publish' | 'offline' | 'photo' | null>(null)
   const [error, setError] = useState('')
   const [preview, setPreview] = useState('')
@@ -57,7 +60,8 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
   const draft = useMemo(() => ({
     slug: toSlug(slug), name, city, about, phone, instagram,
     services: activeServices.filter(s => shown.has(s.id)).map(s => ({ id: s.id, name: s.name, price: prices ? s.price : null })),
-  }), [slug, name, city, about, phone, instagram, activeServices, shown, prices])
+    showTimes,
+  }), [slug, name, city, about, phone, instagram, activeServices, shown, prices, showTimes])
 
   /** Há algo aqui, ou em Ajustes › Serviços, que ainda não está no ar */
   const changed = useMemo(() => {
@@ -83,12 +87,16 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
   }
 
   const publish = () => attempt('publish', async () => {
-    onChange(await publishPage(cleanPage(draft), photo))
+    const page = cleanPage(draft)
+    // Antes de publicar, já começa a mandar os horários (ou para de mandar)
+    if (page.showTimes !== settings.publicTimes) await saveSetting(SETTING_KEYS.publicTimes, page.showTimes ? '1' : '')
+    onChange(await publishPage(page, photo))
     addToast('success', 'Página publicada')
     window.scrollTo({ top: 0, behavior: 'smooth' }) // o link fica no alto
   })
   const offline = () => attempt('offline', async () => {
     onChange(await takePageOffline())
+    if (settings.publicTimes) await saveSetting(SETTING_KEYS.publicTimes, '')
     addToast('success', 'Página fora do ar')
   })
   const choosePhoto = (file: File | undefined) => file && attempt('photo', async () => setPhoto(await readPhoto(file)))
@@ -184,6 +192,19 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
             </div>
           </>
         )}
+      </section>
+
+      <section className="card p-4 sm:p-5">
+        <div className="flex items-center gap-3">
+          <span className="flex-1">
+            <span className="block font-semibold text-[17px]">Mostrar horários livres</span>
+            <span className="block text-[15px] text-muted">
+              Os próximos {TIMES_DAYS} dias, de hora em hora, dentro do horário de trabalho (Ajustes › Agenda). Tocar num horário abre a
+              conversa com o dia e a hora; quem confirma é você. Vai só dia e hora, nunca o nome de quem está marcado.
+            </span>
+          </span>
+          <Switch checked={showTimes} onChange={setShowTimes} label="Mostrar horários livres" />
+        </div>
       </section>
 
       <div className="space-y-2">

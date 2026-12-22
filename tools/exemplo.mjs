@@ -77,7 +77,7 @@ export function exampleBackup(now = new Date(), type = 'maquiagem') {
     },
   }
 
-  const collections = { clients, appointments, financials, inventory, services, paymentMethods, settings }
+  const collections = { clients, appointments, financials, inventory, services, paymentMethods, settings, blocks: {} }
   return {
     format: 'blush-firestore-backup',
     version: 1,

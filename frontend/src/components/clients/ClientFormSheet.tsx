@@ -12,6 +12,7 @@ import { SKIN_TYPES, fullName, healthConsent, parseBirthday, toBirthday } from '
 import { formatDate } from '@/lib/utils'
 import ContactField, { useContactInput } from './ContactField'
 import { findDuplicate } from './duplicates'
+import TagField from './TagField'
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 
@@ -39,6 +40,7 @@ export default function ClientFormSheet({
   const [consent, setConsent] = useState(!!client?.healthConsentAt)
   const [preferences, setPreferences] = useState(client?.preferences ?? '')
   const [notes, setNotes] = useState(client?.notes ?? '')
+  const [tags, setTags] = useState<string[]>(client?.tags ?? [])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -60,7 +62,7 @@ export default function ClientFormSheet({
 
     const input: ClientInput = {
       firstName, lastName, ...contact.fields(),
-      birthday: birthdayValue, skinType, allergies, preferences, notes, healthConsent: consent,
+      birthday: birthdayValue, skinType, allergies, preferences, notes, healthConsent: consent, tags,
     }
     setSaving(true)
     try {
@@ -170,6 +172,8 @@ export default function ClientFormSheet({
               <label className="label" htmlFor="client-notes">Observações</label>
               <textarea id="client-notes" className="input py-3 min-h-[88px]" value={notes} onChange={e => setNotes(e.target.value)} />
             </div>
+
+            <TagField tags={tags} onChange={setTags} />
           </div>
         </div>
       </div>

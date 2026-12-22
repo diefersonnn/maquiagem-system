@@ -13,10 +13,22 @@ const TABLE = `CREATE TABLE IF NOT EXISTS pages (
   updated_at INTEGER NOT NULL
 )`
 
-/** Uma vez a cada vez que o servidor liga. É o que dispensa criar a tabela à mão. */
+/** Horários livres de cada espaço: só dia e hora, nunca nome de ninguém. */
+const TIMES_TABLE = `CREATE TABLE IF NOT EXISTS free_times (
+  space TEXT PRIMARY KEY,
+  times TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+)`
+
+/** Uma vez a cada vez que o servidor liga. É o que dispensa criar as tabelas à mão. */
 const ready = new WeakMap()
 async function open(db) {
-  if (!ready.has(db)) ready.set(db, db.prepare(TABLE).run().catch(err => { ready.delete(db); throw err }))
+  if (!ready.has(db)) {
+    ready.set(db, (async () => {
+      await db.prepare(TABLE).run()
+      await db.prepare(TIMES_TABLE).run()
+    })().catch(err => { ready.delete(db); throw err }))
+  }
   await ready.get(db)
   return db
 }
@@ -26,8 +38,8 @@ const toPage = row => row && { ...JSON.parse(row.content), slug: row.slug, onlin
 /** Página no ar, sem a foto. Lê uma linha só. */
 export async function publicPage(db, slug) {
   const row = await (await open(db))
-    .prepare('SELECT slug, content, online, updated_at, photo IS NOT NULL AS has_photo FROM pages WHERE slug = ? AND online = 1').bind(slug).first()
-  return row && { ...toPage(row), hasPhoto: row.has_photo === 1 }
+    .prepare('SELECT slug, space, content, online, updated_at, photo IS NOT NULL AS has_photo FROM pages WHERE slug = ? AND online = 1').bind(slug).first()
+  return row && { ...toPage(row), space: row.space, hasPhoto: row.has_photo === 1 }
 }
 
 export async function publicPhoto(db, slug) {
@@ -56,4 +68,15 @@ export async function publish(db, space, { slug, ...content }, photo, now) {
 /** Tira do ar sem apagar: o endereço continua reservado para o espaço. */
 export async function takeOffline(db, space) {
   await (await open(db)).prepare('UPDATE pages SET online = 0 WHERE space = ?').bind(space).run()
+}
+
+/** Troca os horários livres do espaço pela lista nova. */
+export async function saveTimes(db, space, times, now) {
+  await (await open(db)).prepare(`INSERT INTO free_times (space, times, updated_at) VALUES (?1, ?2, ?3)
+    ON CONFLICT (space) DO UPDATE SET times = ?2, updated_at = ?3`).bind(space, JSON.stringify(times), now).run()
+}
+
+export async function timesOf(db, space) {
+  const row = await (await open(db)).prepare('SELECT times FROM free_times WHERE space = ?').bind(space).first()
+  return row ? JSON.parse(row.times) : []
 }

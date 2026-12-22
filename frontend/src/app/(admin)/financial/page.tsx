@@ -19,6 +19,9 @@ import { monthLabel, relativeDay, toDateInput } from '@/lib/domain/dates'
 import { receivable, sumValues } from '@/lib/domain/finance'
 import { round2 } from '@/lib/domain/money'
 import { normalizeText, plural } from '@/lib/domain/text'
+import { isLow, products } from '@/lib/domain/stock'
+import { takeOneUnit } from '@/lib/firestore'
+import { useWrite } from '@/lib/useWrite'
 
 type Tab = 'entradas' | 'saidas' | 'compras' | 'resumo'
 const TABS: { value: Tab; label: string }[] = [
@@ -97,6 +100,43 @@ function DayGroups({ items, now, expense, onOpen }: { items: Financial[]; now: D
   )
 }
 
+/** Produtos com unidades: quanto resta, "Usei 1" e o aviso de que está acabando. */
+function Stock({ items }: { items: InventoryItem[] }) {
+  const { busy, run } = useWrite()
+  const list = useMemo(() => products(items), [items])
+  const byId = useMemo(() => new Map(items.map(i => [i.id, i])), [items])
+  if (list.length === 0) return null
+  return (
+    <section aria-labelledby="stock-title" className="mb-2">
+      <h2 id="stock-title" className="eyebrow px-1 mb-1.5">Estoque</h2>
+      <div className="card overflow-hidden divide-y divide-line">
+        {list.map(p => {
+          const next = p.nextId ? byId.get(p.nextId) : undefined
+          return (
+            <div key={p.key} className="flex items-center gap-3 px-4 py-2 min-h-[60px]">
+              <span className="flex-1 min-w-0">
+                <span className="block font-semibold truncate">{p.name}</span>
+                <span className={cn('block text-[14px]', isLow(p) ? 'text-goldink font-semibold' : 'text-muted')}>
+                  {p.quantity === 0 ? 'Acabou' : `${plural(p.quantity, 'unidade', 'unidades')}`}{isLow(p) && p.quantity > 0 ? ' · acabando' : ''}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn-soft min-h-12 px-4 shrink-0"
+                disabled={!next || !!busy}
+                aria-label={`Usei 1 de ${p.name}`}
+                onClick={() => next && run(`use-${p.key}`, () => takeOneUnit(next), `${p.name}: ${plural(p.quantity - 1, 'unidade', 'unidades')}`)}
+              >
+                Usei 1
+              </button>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
 function Purchases({ month, onOpen, onNew }: { month: Date; onOpen: (item: InventoryItem) => void; onNew: () => void }) {
   const query = useInventory()
   const { purchaseCategories } = useRefData().texts
@@ -120,6 +160,7 @@ function Purchases({ month, onOpen, onNew }: { month: Date; onOpen: (item: Inven
 
   return (
     <div className="space-y-3">
+      {all && <Stock items={all} />}
       <div className="flex gap-2">
         <Segmented<'mes' | 'todas'>
           label="Quais compras"

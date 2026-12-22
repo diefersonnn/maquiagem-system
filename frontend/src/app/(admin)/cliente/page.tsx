@@ -8,6 +8,7 @@ import PageHeader from '@/components/layout/PageHeader'
 import { EmptyState, ErrorState, Loading, SectionTitle } from '@/components/ui/bits'
 import AppointmentRow from '@/components/appointments/AppointmentRow'
 import { useAgendaActions } from '@/components/appointments/AgendaActions'
+import ClientNotes from '@/components/clients/ClientNotes'
 import ClientContact from '@/components/clients/ClientContact'
 import ClientFormSheet from '@/components/clients/ClientFormSheet'
 import MessageButton from '@/components/clients/MessageButton'
@@ -104,6 +105,17 @@ function ClientProfile() {
       <PageHeader before={backButton} title={fullName(client) || 'Cliente'} />
       <div className="-mt-3 mb-4">
         <ClientContact client={client} className="text-[16px] text-muted" iconSize={18} />
+        {!!client.tags?.length && (
+          <ul className="flex flex-wrap gap-1.5 mt-2" aria-label="Etiquetas">
+            {client.tags.map(t => (
+              <li key={t}>
+                <Link href={`/clients?etiqueta=${encodeURIComponent(t)}`} className="inline-flex items-center min-h-8 px-3 rounded-full bg-soft text-brand text-[14px] font-semibold">
+                  {t}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="grid grid-cols-3 gap-2">
@@ -170,6 +182,8 @@ function ClientProfile() {
         </p>
       )}
 
+      {!client.anonymizedAt && <ClientNotes client={client} />}
+
       <SectionTitle>Histórico</SectionTitle>
       {query.error ? (
         <ErrorState />
@@ -225,7 +239,7 @@ function ClientProfile() {
             <EyeOff size={18} /> Anonimizar cadastro
           </HoldButton>
           <p className="hint">
-            Para quando a cliente pede para apagar os dados dela. Saem o nome, o contato, a ficha e as observações,
+            Para quando a cliente pede para apagar os dados dela. Saem o nome, o contato, a ficha, as anotações e as observações,
             também dos atendimentos. Os valores continuam no Caixa, como &quot;{REMOVED_NAME}&quot;.
           </p>
         </section>

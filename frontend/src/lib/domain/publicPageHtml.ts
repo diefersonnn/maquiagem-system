@@ -16,6 +16,8 @@ export interface PageContext {
   photo: string
   /** De onde vêm as fontes: vazio é o próprio endereço */
   assets: string
+  /** Horários livres que ainda vão acontecer, por dia, já com a mensagem (ver publicTimes.ts) */
+  days?: { label: string; times: { time: string; message: string }[] }[]
 }
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -58,10 +60,18 @@ ul{list-style:none;margin:18px 0 0;padding:0}
 .row i{flex:1;min-width:20px;border-bottom:2px dotted var(--line)}
 .row b{flex:none;font-weight:700;color:var(--mag);white-space:nowrap}
 a.row:hover span{text-decoration:underline}
+.times{padding:48px 24px 0}
+.times p{color:var(--muted);margin-top:6px}
+.day{margin-top:18px}
+.day h3{margin:0 0 8px;font-size:16px;font-weight:700}
+.slots{display:flex;flex-wrap:wrap;gap:8px}
+.t{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border-radius:24px;box-shadow:inset 0 0 0 2px var(--line);font-weight:700;text-decoration:none;font-variant-numeric:tabular-nums}
+a.t:hover{background:var(--soft)}
 footer{padding:22px 24px;text-align:center;font-size:15px;color:var(--muted);border-top:1px solid var(--soft)}
 footer a{display:inline-block;padding-block:8px}
 .none{display:grid;place-content:center;gap:14px;padding:56px 24px;text-align:center}
 @media(min-width:820px){
+.times{padding:52px 0 0}
 main.page{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:72px;padding:64px 32px}
 .pic,.pic.letter{grid-row:1/3;height:auto;padding:0 0 8px;background:none}
 .pic>*{width:calc(100% - 16px);height:auto;margin-top:8px}
@@ -107,6 +117,17 @@ export function renderPage(page: PublicPage, context: PageContext): string {
       : `<div class="row">${content}</div>`}</li>`
   })
   const platform = escapeHtml(context.platform)
+  // Horário tocado abre a conversa já com o dia e a hora; só pelo Instagram, abre o direct
+  const days = page.showTimes && (page.phone || page.instagram) ? context.days ?? [] : []
+  const timesSection = days.length === 0 ? '' : `<section class="times">
+<h2>Horários livres</h2>
+<p>Toque num horário para pedir. ${page.phone ? 'A conversa abre com o dia e a hora.' : 'Mande o dia e a hora no direct.'}</p>
+${days.map(d => `<div class="day">
+<h3>${escapeHtml(d.label)}</h3>
+<div class="slots">${d.times.map(t => link(page.phone ? whatsapp(page.phone, t.message) : `https://ig.me/m/${page.instagram}`, 't', escapeHtml(t.time))).join('')}</div>
+</div>`).join('\n')}
+</section>
+`
 
   return document(`<title>${title}</title>
 <meta name="description" content="${summary}">${share}`, `<main class="page">
@@ -120,7 +141,7 @@ ${[
   ].filter(Boolean).join('\n')}
 </div>
 </div>
-${services.length === 0 ? '' : `<section class="list">
+${timesSection}${services.length === 0 ? '' : `<section class="list">
 <h2>Serviços</h2>
 ${page.phone ? '<p>Toque em um serviço para pedir o horário.</p>\n' : ''}<ul>
 ${services.join('\n')}

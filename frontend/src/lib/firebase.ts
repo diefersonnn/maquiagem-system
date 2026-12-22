@@ -1,4 +1,5 @@
 import { initializeApp, getApps, getApp } from 'firebase/app'
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check'
 import { connectAuthEmulator, getAuth } from 'firebase/auth'
 import {
   connectFirestoreEmulator, getFirestore, initializeFirestore, memoryLocalCache, persistentLocalCache, persistentMultipleTabManager,
@@ -15,6 +16,22 @@ const firebaseConfig = {
 }
 
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp()
+
+const emulator = process.env.NEXT_PUBLIC_FIREBASE_EMULATOR === '1' && firebaseConfig.projectId.startsWith('demo-')
+
+/**
+ * App Check: cada pedido ao Firebase leva a prova de que veio deste app (reCAPTCHA v3, invisível).
+ * Só liga com NEXT_PUBLIC_RECAPTCHA_SITE_KEY, no navegador e fora dos testes. No Console, o Authentication
+ * exige a prova e o Firestore só mede: os servidores da Cloudflare leem o Firestore sem ela.
+ */
+const recaptchaKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY?.trim()
+if (recaptchaKey && typeof window !== 'undefined' && !emulator) {
+  try {
+    initializeAppCheck(app, { provider: new ReCaptchaV3Provider(recaptchaKey), isTokenAutoRefreshEnabled: true })
+  } catch {
+    // Já ligado (recarga do módulo durante o desenvolvimento)
+  }
+}
 
 /**
  * Cache local do Firestore no aparelho (IndexedDB): o app abre sem internet e, ao voltar
@@ -42,7 +59,7 @@ export const db = createDb()
  * Testes de tela: com NEXT_PUBLIC_FIREBASE_EMULATOR=1 e um projeto demo-, o app usa o emulador deste
  * computador. Projeto demo- não existe no Firebase, então nunca toca num banco de verdade.
  */
-if (process.env.NEXT_PUBLIC_FIREBASE_EMULATOR === '1' && firebaseConfig.projectId.startsWith('demo-')) {
+if (emulator) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9095', { disableWarnings: true })
   connectFirestoreEmulator(db, '127.0.0.1', 8085)
 }

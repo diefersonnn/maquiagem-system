@@ -13,19 +13,28 @@ no **plano gratuito (Spark)** do Firebase.
   e o mês como mapa de calor (tocar num dia abre a lista).
 - **Duração por serviço** (Ajustes › Serviços): cada atendimento ocupa a agenda do início até o fim da duração. Sem duração
   (e nos atendimentos antigos), vale o intervalo entre atendimentos. Horários livres, Encaixar e o aviso de conflito usam o fim real.
+- **Horário de trabalho e bloqueios** (Ajustes › Agenda e botão **Bloquear horário** na Agenda): dias de atendimento,
+  começo e fim de cada dia, almoço e bloqueios avulsos (dia todo ou uma faixa, com motivo). O app só sugere horários dentro
+  do expediente e avisa antes de agendar fora dele, mas deixa agendar. Sem horário salvo, vale todo dia das 6h às 21h.
 - **Novo agendamento** (botão **+**): busca de cliente com as recentes, cadastro rápido, um ou mais serviços (preço e duração somam),
   só horários livres, sinal já pago e forma de pagamento. Data passada já registra como **Feito** ou **Faltou**.
 - **Fechar o dia**: Feito, Faltou e forma de pagamento de cada atendimento, com o total recebido do dia.
   Também lista os atendimentos de outros dias que ficaram como Agendado.
 - **Clientes**: uma busca só (nome, @ ou telefone), **Chamar de volta** (sem visita há 60 dias ou mais)
-  e **Aniversariantes**. Perfil com ações, visitas, ficha (pele, alergias, preferências, aniversário) e histórico.
+  e **Aniversariantes**. **Etiquetas** ("noiva 2027", "indicação") filtram a lista e montam uma mensagem para o grupo,
+  enviada uma pessoa por vez. **Importar contatos** (Ajustes) lê um .vcf do celular ou um .csv (Google Contatos, Outlook
+  ou planilha com nome e telefone), mostra quem entra e deixa de fora quem já está cadastrado. Perfil com ações, visitas, ficha (pele, alergias, preferências, aniversário), anotações com data e histórico.
 - **Caixa**: recebido no mês, a receber, saídas e saldo; entradas e saídas por dia, todas editáveis;
   **Compras** (antigo Estoque) e **Resumo** (antigos Relatórios) com exportação CSV para o contador.
+  Compra com unidades entra no **Estoque** (compras do mesmo produto somam), com **Usei 1** e aviso na tela Hoje
+  quando chega no número escolhido.
 - **Ajustes**: serviços, formas de pagamento, intervalo entre atendimentos, mensagens prontas,
   perfil e senha, backup em arquivo e modo escuro.
 - **Mensagens prontas**: lembrete, chamar de volta e aniversário pelo WhatsApp (link wa.me, sem custo de API).
   No Instagram e no Facebook a mensagem é copiada para colar na conversa.
 - **Minha página**: um endereço público para cada profissional, com foto, serviços e contatos, para pôr no Instagram.
+  Com **Mostrar horários livres**, a página lista os horários vagos dos próximos 14 dias (de hora em hora, no horário de trabalho);
+  tocar num deles abre o WhatsApp com o dia e a hora. O app manda só dia e hora (`PUT /api/horarios`, tabela `free_times` no D1).
 - **Cadastro**: qualquer pessoa cria a conta, confirma o e-mail e espera a aprovação do suporte.
 - **Assinatura**: 14 dias grátis e, depois, Pix ou cartão pelo Asaas. O suporte também pode mudar a data.
   O app avisa antes de vencer e, passada a tolerância, a conta fica só para consulta, com o backup liberado.
@@ -483,7 +492,16 @@ Mudança que afete direitos ou preço precisa de aviso a quem já usa, com 30 di
 Outra alternativa sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
 (`firebase deploy --only hosting --project producao`).
 
-## Segurança: duas configurações feitas à mão no Console
+## Segurança: cabeçalhos e política de conteúdo
+
+- Cada página do app leva uma política de segurança de conteúdo (CSP) numa `<meta>`, gravada pelo `frontend/csp.mjs` logo
+  depois do `next build`. Ela só aceita os scripts do próprio site e os que o Next escreve na página (pelo hash de cada um),
+  e só deixa o app falar com o Firebase e com os dois servidores (`NEXT_PUBLIC_BILLING_URL` e `NEXT_PUBLIC_PAGES_URL`).
+  As contas ficam em `src/lib/domain/csp.ts`. Endereço novo para o app buscar dados? Inclua lá, ou o navegador recusa.
+- Os outros cabeçalhos ficam em `frontend/public/_headers` (Cloudflare) e no `firebase.json`: nosniff, Referrer-Policy,
+  X-Frame-Options, Permissions-Policy (sem câmera, microfone e localização), HSTS e Cross-Origin-Opener-Policy.
+
+## Segurança: três configurações feitas à mão no Console
 
 Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem você ver.
 
@@ -495,6 +513,15 @@ Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem 
 2. **Criação de contas**: em Authentication › Configurações › Ações do usuário. Fica desligada no `amaquiagem-system`,
    sempre. No `blush-producao`, só é ligada depois que o site novo estiver no ar e conferido. A exclusão de contas
    fica desligada em todos os projetos.
+3. **App Check** (prova de que o pedido veio do app, com reCAPTCHA v3 invisível):
+   1. Crie uma chave reCAPTCHA v3 (baseada em pontuação) para o domínio do app, em console.cloud.google.com › Security › reCAPTCHA,
+      no projeto `blush-producao`. Guarde a chave do site e a chave secreta.
+   2. Em Firebase › App Check › Apps, registre o app da Web com o provedor reCAPTCHA v3 e a **chave secreta**.
+   3. Na Cloudflare (build do site), crie a variável `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` com a **chave do site** e publique de novo.
+      Sem ela, o app funciona como antes, sem App Check.
+   4. Em App Check › APIs, espere alguns dias com as métricas e então: **Authentication: Aplicar (Enforce)**.
+      **Cloud Firestore: deixe só monitorando, nunca Aplicar**: os servidores da Cloudflare (cobrança e páginas)
+      leem o Firestore com o login da pessoa e não têm como mandar a prova; aplicar ali derruba a assinatura e a Minha página.
 
 ## Migração
 

@@ -27,7 +27,12 @@ import { isAppointmentStatus, isOpen } from './domain/status'
 import { planAppointmentFinancials, type FinancialOp, type LinkedFinancial, type SyncAppointment } from './domain/finance'
 import { DEFAULT_INTERVAL_MINUTES, SETTING_KEYS } from './domain/messages'
 import { cleanDuration, findConflict } from './domain/slots'
+import { BLOCK_REASON_MAX, parseWorkingHours, type Block } from './domain/workingHours'
 import { fullName, healthConsent } from './domain/clients'
+import { cleanTags } from './domain/tags'
+import { cleanQuantity } from './domain/stock'
+import type { ImportRow } from './domain/importContacts'
+import { addNote, cleanNotes, removeNote, type ClientNote } from './domain/notes'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
 
@@ -82,6 +87,8 @@ export function toClient(snap: Snap): Client | null {
     anonymizedAt: toDate(d.anonymizedAt),
     preferences: optional(d.preferences),
     notes: optional(d.notes),
+    tags: cleanTags(d.tags),
+    log: cleanNotes(d.log, toDate),
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
   }
@@ -162,7 +169,17 @@ export function toInventoryItem(snap: Snap): InventoryItem | null {
     category: textOrNull(d.category),
     financialId: idOrNull(d.financialId),
     createdAt: toDate(d.createdAt),
+    quantity: cleanQuantity(d.quantity),
+    minQuantity: cleanQuantity(d.minQuantity),
   }
+}
+
+export function toBlock(snap: Snap): Block | null {
+  const d = dataOf(snap)
+  if (!d) return null
+  const start = toDate(d.start), end = toDate(d.end)
+  if (!start || !end || end <= start) return null
+  return { id: snap.id, start, end, reason: textOrNull(d.reason) }
 }
 
 export function toSettingEntry(snap: Snap): { id: string; value: string } | null {
@@ -180,6 +197,8 @@ export function settingsFrom(entries: { id: string; value: string }[], defaults:
     reminderTemplate: map.get(SETTING_KEYS.reminder)?.trim() || defaults.reminder,
     winBackTemplate: map.get(SETTING_KEYS.winBack)?.trim() || defaults.winBack,
     birthdayTemplate: map.get(SETTING_KEYS.birthday)?.trim() || defaults.birthday,
+    workingHours: parseWorkingHours(map.get(SETTING_KEYS.workingHours)),
+    publicTimes: map.get(SETTING_KEYS.publicTimes) === '1',
   }
 }
 
@@ -192,6 +211,8 @@ export const queries = {
   services: (): Query<DocumentData> => col('services'),
   paymentMethods: (): Query<DocumentData> => col('paymentMethods'),
   settings: (): Query<DocumentData> => col('settings'),
+  /** Bloqueios que terminam depois de `from` (os passados não interessam à agenda). */
+  blocksFrom: (from: Date) => query(col('blocks'), where('end', '>', ts(from))),
   appointmentsBetween: (start: Date, end: Date) =>
     query(col('appointments'), where('date', '>=', ts(start)), where('date', '<=', ts(end)), orderBy('date', 'asc')),
   /** Agendados e confirmados de qualquer data: pendentes, de hoje e próximos. */
@@ -279,6 +300,8 @@ export interface ClientInput {
   notes: string
   /** A pessoa autorizou anotar as alergias (obrigatório quando há alergia) */
   healthConsent: boolean
+  /** Ausente: não mexe nas etiquetas (cadastro rápido) */
+  tags?: string[]
 }
 
 function clientFields(input: ClientInput, previousConsent: Date | null = null) {
@@ -299,6 +322,7 @@ function clientFields(input: ClientInput, previousConsent: Date | null = null) {
     allergies: input.allergies.trim(),
     preferences: input.preferences.trim(),
     notes: input.notes.trim(),
+    ...(input.tags && { tags: cleanTags(input.tags) }),
     ...(consent === 'clear' && { healthConsentAt: null }),
     ...(consent === 'now' && { healthConsentAt: serverTimestamp() }),
   }
@@ -348,6 +372,44 @@ export async function anonymizeClient(client: Client) {
   return commit(() => batch.commit())
 }
 
+// ─── Importar contatos ───────────────────────────────────────────────────────
+
+/** Grava os contatos em lotes de até 450 (o limite do Firestore é 500 por gravação). */
+export async function importClients(rows: ImportRow[], onProgress?: (done: number) => void): Promise<'saved' | 'queued'> {
+  let result: 'saved' | 'queued' = 'saved'
+  for (let i = 0; i < rows.length; i += 450) {
+    const batch = writeBatch(db)
+    for (const r of rows.slice(i, i + 450)) {
+      batch.set(doc(col('clients')), {
+        firstName: r.firstName, lastName: r.lastName, contactType: 'whatsapp', phone: r.phone, instagram: '', facebook: '',
+        birthday: r.birthday, skinType: '', allergies: '', preferences: '', notes: '',
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      })
+    }
+    if (await commit(() => batch.commit(), 20000) === 'queued') result = 'queued'
+    onProgress?.(Math.min(rows.length, i + 450))
+  }
+  return result
+}
+
+// ─── Anotações com data ──────────────────────────────────────────────────────
+
+function writeLog(clientId: string, log: ClientNote[]) {
+  return commit(() => updateDoc(tenantDoc('clients', clientId), {
+    log: log.map(n => ({ id: n.id, at: Timestamp.fromDate(n.at), text: n.text })),
+    updatedAt: serverTimestamp(),
+  }))
+}
+
+/** Anota no topo da lista (a data é a do aparelho, para funcionar sem internet). */
+export function addClientNote(client: Client, text: string) {
+  return writeLog(client.id, addNote(client.log ?? [], text, new Date(), doc(col('clients')).id))
+}
+
+export function deleteClientNote(client: Client, noteId: string) {
+  return writeLog(client.id, removeNote(client.log ?? [], noteId))
+}
+
 /** Só exclui quem não tem atendimento: assim o histórico nunca fica sem dona. */
 export async function deleteClient(id: string) {
   const apts = await readQuery(query(col('appointments'), where('clientId', '==', id), limit(1)))
@@ -391,10 +453,25 @@ const SETTING_LABELS: Record<string, string> = {
   [SETTING_KEYS.reminder]: 'Mensagem de lembrete (WhatsApp)',
   [SETTING_KEYS.winBack]: 'Mensagem para chamar de volta (WhatsApp)',
   [SETTING_KEYS.birthday]: 'Mensagem de aniversário (WhatsApp)',
+  [SETTING_KEYS.workingHours]: 'Horário de trabalho e almoço',
+  [SETTING_KEYS.publicTimes]: 'Minha página mostra os horários livres',
 }
 
 export function saveSetting(key: string, value: string) {
   return commit(() => setDoc(tenantDoc('settings', key), { value, label: SETTING_LABELS[key] ?? null }, { merge: true }))
+}
+
+// ─── Bloqueios da agenda ─────────────────────────────────────────────────────
+
+export function saveBlock(input: { start: Date; end: Date; reason: string | null }) {
+  const reason = input.reason?.trim().slice(0, BLOCK_REASON_MAX) || null
+  return commit(() => setDoc(doc(col('blocks')), {
+    start: Timestamp.fromDate(input.start), end: Timestamp.fromDate(input.end), reason, createdAt: serverTimestamp(),
+  }))
+}
+
+export function deleteBlock(id: string) {
+  return commit(() => deleteDoc(tenantDoc('blocks', id)))
 }
 
 /** Nome do espaço. O tipo vai só quando é o suporte: as regras recusam a profissional mudando o dela. */
@@ -591,6 +668,9 @@ export interface PurchaseInput {
   day: Date
   category: string | null
   notes: string | null
+  /** Unidades (na compra nova: quantas vieram; na edição: quantas restam). null = sem estoque */
+  quantity?: number | null
+  minQuantity?: number | null
 }
 
 export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
@@ -607,7 +687,10 @@ export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
   const batch = writeBatch(db)
   const itemRef = item ? tenantDoc('inventory', item.id) : doc(col('inventory'))
   const finRef = item?.financialId ? tenantDoc('financials', item.financialId) : doc(col('financials'))
-  const fields = { name, value, purchaseDate: date, category: input.category, notes: input.notes?.trim() || null, financialId: finRef.id }
+  const fields = {
+    name, value, purchaseDate: date, category: input.category, notes: input.notes?.trim() || null, financialId: finRef.id,
+    quantity: cleanQuantity(input.quantity), minQuantity: cleanQuantity(input.minQuantity),
+  }
   if (item) batch.update(itemRef, { ...fields, updatedAt: serverTimestamp() })
   else batch.set(itemRef, { ...fields, createdAt: serverTimestamp() })
   if (item?.financialId) {
@@ -617,6 +700,12 @@ export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
     batch.set(finRef, { ...expense, inventoryId: itemRef.id, createdAt: serverTimestamp() })
   }
   return commit(() => batch.commit())
+}
+
+/** "Usei 1": baixa uma unidade da compra (nunca abaixo de zero). */
+export function takeOneUnit(item: Pick<InventoryItem, 'id' | 'quantity'>) {
+  if (!item.quantity || item.quantity <= 0) return Promise.reject(new Error('Este produto já acabou'))
+  return commit(() => updateDoc(tenantDoc('inventory', item.id), { quantity: item.quantity! - 1, updatedAt: serverTimestamp() }))
 }
 
 export function deletePurchase(item: InventoryItem) {

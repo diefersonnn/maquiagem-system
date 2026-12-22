@@ -1,3 +1,5 @@
+import type { ClientNote } from '@/lib/domain/notes'
+import type { WorkingHours } from '@/lib/domain/workingHours'
 export type ContactType = 'whatsapp' | 'instagram' | 'facebook'
 
 export interface Client {
@@ -16,6 +18,10 @@ export interface Client {
   healthConsentAt?: Date | null // quando a cliente autorizou anotar alergias (informação de saúde)
   preferences?: string
   notes?: string
+  /** Etiquetas para filtrar e mandar mensagem em grupo ('noiva 2027', 'indicação') */
+  tags?: string[]
+  /** Anotações com data, da mais nova para a mais antiga */
+  log?: ClientNote[]
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -95,6 +101,10 @@ export interface InventoryItem {
   category: string | null
   financialId: string | null
   createdAt: Date | null
+  /** Unidades que ainda restam desta compra; null = compra sem controle de estoque */
+  quantity: number | null
+  /** Avisar quando o produto chegar nesta quantidade */
+  minQuantity: number | null
 }
 
 export interface AppSettings {
@@ -102,4 +112,8 @@ export interface AppSettings {
   reminderTemplate: string
   winBackTemplate: string
   birthdayTemplate: string
+  /** Horário de trabalho e almoço (Ajustes > Agenda) */
+  workingHours: WorkingHours
+  /** A página pública mostra os horários livres: o app mantém a lista atualizada */
+  publicTimes: boolean
 }

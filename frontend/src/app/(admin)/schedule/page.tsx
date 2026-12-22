@@ -1,19 +1,22 @@
 'use client'
 
-import { Suspense, useCallback, useMemo } from 'react'
+import { Suspense, useCallback, useMemo, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   addDays, addMonths, addWeeks, endOfMonth, endOfWeek, format, getDay, isSameDay,
   startOfDay, startOfMonth, startOfWeek,
 } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { Ban, CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import type { AppointmentView } from '@/types'
 import PageHeader from '@/components/layout/PageHeader'
 import { EmptyState, ErrorState, Loading, Segmented } from '@/components/ui/bits'
 import AppointmentRow from '@/components/appointments/AppointmentRow'
 import { useAgendaActions } from '@/components/appointments/AgendaActions'
-import { useAppointmentsBetween } from '@/lib/live'
+import BlockSheet from '@/components/appointments/BlockSheet'
+import { useAppointmentsBetween, useBlocksFrom } from '@/lib/live'
+import { deleteBlock } from '@/lib/firestore'
+import { useWrite } from '@/lib/useWrite'
 import { useAppointmentViews, useRefData } from '@/lib/refdata'
 import { useNow } from '@/lib/hooks'
 import { cn, formatCurrency, formatTime } from '@/lib/utils'
@@ -22,6 +25,7 @@ import { expectedTotal } from '@/lib/domain/finance'
 import { dayGaps, heatLevel, loadDots } from '@/lib/domain/slots'
 import { isActive } from '@/lib/domain/status'
 import { capitalize, plural } from '@/lib/domain/text'
+import { blockLabel, blocksOnDay, dayHoursLabel, unavailableAsBusy, type Block } from '@/lib/domain/workingHours'
 
 type View = 'semana' | 'mes'
 
@@ -66,22 +70,33 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
   const weekEnd = endOfWeek(selected, WEEK_OPTS)
   const query = useAppointmentsBetween(weekStart, weekEnd)
   const week = useAppointmentViews(query.data)
+  const blocks = useBlocksFrom(weekStart)
+  const { busy: removing, run } = useWrite()
+  const [blocking, setBlocking] = useState(false)
   const counts = useMemo(() => countByDay(week), [week])
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
 
   const dayList = useMemo(() => (week ?? []).filter(a => isSameDay(a.date, selected)), [week, selected])
   const active = dayList.filter(a => isActive(a.status))
   const expected = expectedTotal(dayList)
+  const hours = ref.settings.workingHours
+  const dayBlocks = useMemo(() => blocksOnDay(blocks.data ?? [], selected), [blocks.data, selected])
 
-  // Horários livres entre atendimentos, só daqui para frente
+  // Horários livres entre atendimentos (o almoço e os bloqueios não contam como livres), só daqui para frente
   const rows = useMemo(() => {
-    const gaps = dayGaps(dayList, ref.settings.intervalMinutes).filter(g => g.start.getTime() >= now.getTime())
-    const items: ({ kind: 'apt'; at: number; apt: AppointmentView } | { kind: 'gap'; at: number; start: Date; minutes: number })[] = [
+    const taken = [...dayList, ...unavailableAsBusy(selected, hours, dayBlocks)]
+    const gaps = dayGaps(taken, ref.settings.intervalMinutes).filter(g => g.start.getTime() >= now.getTime())
+    type Row =
+      | { kind: 'apt'; at: number; apt: AppointmentView }
+      | { kind: 'gap'; at: number; start: Date; minutes: number }
+      | { kind: 'block'; at: number; block: Block }
+    const items: Row[] = [
       ...dayList.map(apt => ({ kind: 'apt' as const, at: apt.date.getTime(), apt })),
       ...gaps.map(g => ({ kind: 'gap' as const, at: g.start.getTime(), start: g.start, minutes: g.minutes })),
+      ...dayBlocks.map(block => ({ kind: 'block' as const, at: Math.max(block.start.getTime(), selected.getTime()), block })),
     ]
     return items.sort((a, b) => a.at - b.at)
-  }, [dayList, ref.settings.intervalMinutes, now])
+  }, [dayList, dayBlocks, hours, selected, ref.settings.intervalMinutes, now])
 
   return (
     <>
@@ -104,16 +119,16 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
               type="button"
               onClick={() => go(d)}
               aria-pressed={isSel}
-              aria-label={`${longDay(d)}: ${plural(count, 'atendimento', 'atendimentos')}`}
               className={cn(
                 'flex flex-col items-center justify-center gap-0.5 min-h-[72px] rounded-2xl transition-colors',
                 isSel ? 'bg-brand text-onbrand' : isToday ? 'text-brand bg-soft' : 'hover:bg-ink/5',
               )}
             >
-              <span className={cn('text-[13px] font-semibold uppercase', !isSel && 'text-muted', isToday && !isSel && 'text-brand')}>
+              <span className="sr-only">{longDay(d)}: {plural(count, 'atendimento', 'atendimentos')}</span>
+              <span aria-hidden className={cn('text-[13px] font-semibold uppercase', !isSel && 'text-muted', isToday && !isSel && 'text-brand')}>
                 {format(d, 'EEEEE', { locale: ptBR })}
               </span>
-              <span className="text-[18px] font-bold num leading-tight">{format(d, 'd')}</span>
+              <span aria-hidden className="text-[18px] font-bold num leading-tight">{format(d, 'd')}</span>
               <span className="flex gap-0.5 h-1.5" aria-hidden>
                 {Array.from({ length: loadDots(count) }, (_, i) => (
                   <span key={i} className={cn('w-1.5 h-1.5 rounded-full', isSel ? 'bg-onbrand' : 'bg-brand')} />
@@ -129,6 +144,7 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
           <h2 className="font-display text-[22px] font-semibold leading-tight">{capitalize(longDay(selected))}</h2>
           <p className="text-[15px] text-muted">
             {plural(active.length, 'atendimento', 'atendimentos')}{expected > 0 && ` · ${formatCurrency(expected)}`}
+            {' · '}{hours.days[selected.getDay()] ? `Atende ${dayHoursLabel(hours, selected.getDay())}` : 'Folga'}
           </p>
         </div>
         {!isSameDay(selected, now) && (
@@ -140,7 +156,7 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
         <ErrorState />
       ) : week === undefined ? (
         <Loading className="py-10" />
-      ) : dayList.length === 0 ? (
+      ) : dayList.length === 0 && dayBlocks.length === 0 ? (
         <div className="card">
           <EmptyState
             icon={CalendarPlus}
@@ -154,6 +170,23 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
           <div className="card overflow-hidden divide-y divide-line">
             {rows.map(row => row.kind === 'apt' ? (
               <AppointmentRow key={row.apt.id} apt={row.apt} now={now} onOpen={() => showAppointment(row.apt.id)} />
+            ) : row.kind === 'block' ? (
+              <div key={`block-${row.block.id}`} className="flex items-center gap-3 px-4 py-2 min-h-[60px] bg-ink/[.04]">
+                <span className="w-[60px] shrink-0 text-muted" aria-hidden><Ban size={20} /></span>
+                <span className="flex-1 min-w-0 text-[15px]">
+                  <span className="block font-semibold">Bloqueado · {blockLabel(row.block, selected)}</span>
+                  {row.block.reason && <span className="block text-muted truncate">{row.block.reason}</span>}
+                </span>
+                <button
+                  type="button"
+                  className="btn-ghost min-h-12 px-3"
+                  disabled={!!removing}
+                  aria-label={`Liberar o bloqueio ${blockLabel(row.block, selected)}`}
+                  onClick={() => run(`unblock-${row.block.id}`, () => deleteBlock(row.block.id), 'Horário liberado')}
+                >
+                  Liberar
+                </button>
+              </div>
             ) : (
               <div key={`gap-${row.at}`} className="flex items-center gap-3 px-4 py-2 min-h-[60px] bg-soft/40">
                 <span className="w-[60px] shrink-0 font-display text-[19px] font-semibold num text-muted">{formatTime(row.start)}</span>
@@ -169,6 +202,12 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
           </button>
         </>
       )}
+      {week !== undefined && !query.error && (
+        <button type="button" className="btn-ghost text-muted mt-1 -ml-3 flex" onClick={() => setBlocking(true)}>
+          <Ban size={20} /> Bloquear horário
+        </button>
+      )}
+      {blocking && <BlockSheet day={selected} onClose={() => setBlocking(false)} />}
     </>
   )
 }

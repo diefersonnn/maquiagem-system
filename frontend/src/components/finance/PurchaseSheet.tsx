@@ -11,6 +11,7 @@ import { parseDateInput, toDateInput } from '@/lib/domain/dates'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
 import { useRefData } from '@/lib/refdata'
 import { withCurrent } from './categories'
+import { cleanQuantity } from '@/lib/domain/stock'
 import { HoldButton } from '@/components/ui/HoldButton'
 
 function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => void }) {
@@ -22,6 +23,8 @@ function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => 
   const [day, setDay] = useState(toDateInput(item?.day ?? new Date()))
   const [category, setCategory] = useState<string | null>(item?.category ?? null)
   const [notes, setNotes] = useState(item?.notes ?? '')
+  const [quantity, setQuantity] = useState(item?.quantity != null ? String(item.quantity) : '')
+  const [minQuantity, setMinQuantity] = useState(item?.minQuantity != null ? String(item.minQuantity) : '')
   const [error, setError] = useState('')
 
   const submit = async () => {
@@ -31,7 +34,11 @@ function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => 
     if (!name.trim()) return setError('Informe o produto')
     if (amount === null || amount <= 0) return setError('Informe um valor maior que zero')
     if (!date) return setError('Informe a data da compra')
-    const ok = await run('save', () => savePurchase({ name, value: amount, day: date, category, notes: notes || null }, item),
+    const qty = cleanQuantity(quantity), min = cleanQuantity(minQuantity)
+    if (quantity.trim() && qty === null) return setError('Unidades: use um número inteiro de 0 a 9999')
+    if (minQuantity.trim() && min === null) return setError('Aviso: use um número inteiro de 0 a 9999')
+    if (min !== null && qty === null) return setError('Para avisar, informe as unidades')
+    const ok = await run('save', () => savePurchase({ name, value: amount, day: date, category, notes: notes || null, quantity: qty, minQuantity: min }, item),
       item ? 'Compra atualizada' : 'Compra lançada, com a saída no Caixa')
     if (ok) onClose()
   }
@@ -83,6 +90,19 @@ function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => 
             <label className="label" htmlFor="purchase-day">Data</label>
             <input id="purchase-day" type="date" className="input" value={day} onChange={e => setDay(e.target.value)} />
           </div>
+        </div>
+        <div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="label" htmlFor="purchase-qty">{item ? 'Unidades que restam' : 'Unidades'}</label>
+              <input id="purchase-qty" className="input num" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)} placeholder="Opcional" />
+            </div>
+            <div>
+              <label className="label" htmlFor="purchase-min">Avisar com</label>
+              <input id="purchase-min" className="input num" inputMode="numeric" value={minQuantity} onChange={e => setMinQuantity(e.target.value)} placeholder="Ex.: 1" />
+            </div>
+          </div>
+          <p className="hint">Com unidades, o produto entra no estoque e o botão “Usei 1” vai baixando. A tela Hoje avisa quando chegar no número de aviso.</p>
         </div>
         <div>
           <span className="label">Categoria</span>

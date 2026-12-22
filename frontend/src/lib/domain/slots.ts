@@ -50,20 +50,30 @@ export function findConflict<T extends Busy>(
     const bEnd = endOf(b, intervalMinutes).getTime()
     // Sem tempo nenhum dos dois lados (intervalo 0 e sem duração), nada conflita
     if (end === start && bEnd === bStart) return false
-    return start < bEnd && bStart < end
+    // Um horário sem tempo (intervalo 0, sem duração) ainda conflita se cair dentro do outro
+    return start < bEnd && bStart < Math.max(end, start + 1)
   }) ?? null
 }
 
-/** Horários sugeridos para um dia: de 30 em 30 min, sem os que conflitam. */
+/**
+ * Horários sugeridos para um dia: de 30 em 30 min, sem os que conflitam.
+ * Com `range` (minutos desde a meia-noite, como o horário de trabalho), só sugere quem começa
+ * depois da abertura e termina até o fim do expediente.
+ */
 export function freeSlots(
   day: Date,
   busy: Busy[],
   intervalMinutes: number,
-  opts: { fromHour?: number; toHour?: number; stepMinutes?: number; excludeId?: string; duration?: number | null } = {},
+  opts: {
+    fromHour?: number; toHour?: number; stepMinutes?: number; excludeId?: string; duration?: number | null
+    range?: { start: number; end: number }
+  } = {},
 ): Date[] {
-  const { fromHour = 6, toHour = 21, stepMinutes = 30, excludeId, duration } = opts
+  const { fromHour = 6, toHour = 21, stepMinutes = 30, excludeId, duration, range } = opts
+  const first = range ? Math.ceil(range.start / stepMinutes) * stepMinutes : fromHour * 60
+  const last = range ? range.end - occupiedMinutes(duration, intervalMinutes) : toHour * 60
   const slots: Date[] = []
-  for (let minutes = fromHour * 60; minutes <= toHour * 60; minutes += stepMinutes) {
+  for (let minutes = first; minutes <= last; minutes += stepMinutes) {
     const slot = withTime(day, Math.floor(minutes / 60), minutes % 60)
     if (!findConflict(slot, busy, intervalMinutes, excludeId, duration)) slots.push(slot)
   }
