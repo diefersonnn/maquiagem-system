@@ -10,7 +10,7 @@ test('anonimiza uma cliente com histórico e o nome some do Caixa', async ({ pag
   await page.waitForURL('**/cliente**')
 
   const botao = page.getByRole('button', { name: /Anonimizar cadastro/ })
-  await botao.scrollIntoViewIfNeeded()
+  await botao.evaluate(el => el.scrollIntoView({ block: 'center' }))
   const caixa = await botao.boundingBox()
   await page.mouse.move(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2)
   await page.mouse.down()

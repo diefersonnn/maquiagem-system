@@ -31,3 +31,19 @@ test('alergia só salva com a autorização marcada, e a data fica', async ({ pa
   await expect(page.getByRole('dialog').getByText(/^Desde \d{2}\/\d{2}\/\d{4}$/)).toBeVisible()
   conferir()
 })
+
+test('baixa os dados de uma pessoa num arquivo de texto', async ({ page }) => {
+  await entrar(page)
+  await abrirCliente(page, 'Cliente Exemplo Três')
+  const [arquivo] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: /Baixar os dados desta pessoa/ }).click(),
+  ])
+  expect(arquivo.suggestedFilename()).toMatch(/^dados-cliente-exemplo-tres-\d{4}-\d{2}-\d{2}\.txt$/)
+  const texto = await (await arquivo.createReadStream()).toArray().then(partes => Buffer.concat(partes).toString('utf8'))
+  expect(texto).toContain('Dados de Cliente Exemplo Três guardados por Estúdio Exemplo')
+  expect(texto).toContain('Facebook: Exemplo Três')
+  expect(texto).toContain('ATENDIMENTOS (2)')
+  expect(texto).toContain('Observação: Chega 30 min antes')
+})
+
