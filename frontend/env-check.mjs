@@ -27,9 +27,6 @@ export const REQUIRED_VARS = [
  * @returns {{ host: string, target: 'production' | 'preview' } | null}
  */
 export function deployTarget(env) {
-  if (env.VERCEL_ENV === 'production' || env.VERCEL_ENV === 'preview') {
-    return { host: 'da Vercel', target: env.VERCEL_ENV }
-  }
   if (env.WORKERS_CI === '1') {
     return { host: 'da Cloudflare', target: env.WORKERS_CI_BRANCH === 'main' ? 'production' : 'preview' }
   }
@@ -63,7 +60,7 @@ export function buildProblems(env) {
  */
 export function devWarnings(env) {
   const warnings = []
-  if (buildProblems({ ...env, VERCEL_ENV: undefined, WORKERS_CI: undefined }).length > 0) {
+  if (buildProblems({ ...env, WORKERS_CI: undefined }).length > 0) {
     warnings.push('Configure o frontend/.env.local a partir do .env.example.')
   }
   const project = env.NEXT_PUBLIC_FIREBASE_PROJECT_ID

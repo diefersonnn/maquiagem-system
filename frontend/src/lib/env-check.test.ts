@@ -9,7 +9,6 @@ const envFor = (project: string, extra: Record<string, string> = {}): Record<str
 
 // O que cada hospedagem informa no build
 const HOSTS = {
-  Vercel: { production: { VERCEL_ENV: 'production' }, preview: { VERCEL_ENV: 'preview' } },
   Cloudflare: {
     production: { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main' },
     preview: { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'uma-branch' },
