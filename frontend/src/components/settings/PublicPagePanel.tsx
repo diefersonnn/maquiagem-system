@@ -112,7 +112,7 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
             {photo ? <img src={photoSrc(photo)} alt="Foto da página" className="w-full h-full object-cover" style={{ objectPosition: '50% 25%' }} /> : <ImagePlus size={28} aria-hidden />}
           </span>
           <div className="flex-1 flex flex-col gap-2">
-            <button type="button" className="btn-soft px-3" disabled={busy !== null} onClick={() => fileRef.current?.click()}>
+            <button type="button" aria-busy={busy === 'photo'} className="btn-soft px-3" disabled={busy !== null} onClick={() => fileRef.current?.click()}>
               {busy === 'photo' ? 'Abrindo…' : photo ? 'Trocar foto' : 'Escolher foto'}
             </button>
             {photo && <button type="button" className="btn-ghost px-3" disabled={busy !== null} onClick={() => setPhoto(null)}>Tirar foto</button>}
@@ -191,12 +191,12 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
         {changed && <p className="text-[15px] text-goldink bg-goldbg rounded-2xl px-4 py-3">Há mudanças que ainda não estão no ar.</p>}
         <div className="flex gap-2">
           <button type="button" className="btn-soft flex-1 px-3" disabled={busy !== null} onClick={showPreview}>Ver como fica</button>
-          <button type="submit" className="btn-primary flex-1 px-3" disabled={busy !== null || (saved?.online && !changed)}>
+          <button type="submit" aria-busy={busy === 'publish'} className="btn-primary flex-1 px-3" disabled={busy !== null || (saved?.online && !changed)}>
             {busy === 'publish' ? 'Publicando…' : 'Publicar'}
           </button>
         </div>
         {saved?.online && (
-          <button type="button" className="btn-danger w-full" disabled={busy !== null} onClick={offline}>
+          <button type="button" aria-busy={busy === 'offline'} className="btn-danger w-full" disabled={busy !== null} onClick={offline}>
             {busy === 'offline' ? 'Tirando…' : 'Tirar do ar'}
           </button>
         )}

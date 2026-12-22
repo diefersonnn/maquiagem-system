@@ -49,11 +49,11 @@ export default function SubscriptionSheet({ space, onSaved, onClose }: {
       footer={(
         <div className="flex gap-2">
           {space.paidUntil && (
-            <button type="button" className="btn-soft flex-1" disabled={busy !== null} onClick={() => save('clear')}>
+            <button type="button" aria-busy={busy === 'clear'} className="btn-soft flex-1" disabled={busy !== null} onClick={() => save('clear')}>
               {busy === 'clear' ? 'Salvando…' : 'Sem vencimento'}
             </button>
           )}
-          <button type="button" className="btn-primary flex-1" disabled={busy !== null} onClick={() => save('save')}>
+          <button type="button" aria-busy={busy === 'save'} className="btn-primary flex-1" disabled={busy !== null} onClick={() => save('save')}>
             {busy === 'save' ? 'Salvando…' : 'Salvar'}
           </button>
         </div>

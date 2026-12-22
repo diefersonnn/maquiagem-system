@@ -6,7 +6,7 @@ import { addDays, endOfDay, startOfDay } from 'date-fns'
 import { AlertTriangle, Cake, CalendarPlus, Check, ChevronRight, ClipboardCheck, Sun } from 'lucide-react'
 import type { AppointmentView } from '@/types'
 import PageHeader from '@/components/layout/PageHeader'
-import { EmptyState, Loading, SectionTitle } from '@/components/ui/bits'
+import { EmptyState, ListSkeleton, SectionTitle } from '@/components/ui/bits'
 import AppointmentRow from '@/components/appointments/AppointmentRow'
 import { useAgendaActions } from '@/components/appointments/AgendaActions'
 import MessageButton from '@/components/clients/MessageButton'
@@ -29,7 +29,7 @@ const HOUR = 3_600_000
 
 function List({ items, now, onOpen, showDay }: { items: AppointmentView[]; now: Date; onOpen: (id: string) => void; showDay?: boolean }) {
   return (
-    <div className="card overflow-hidden divide-y divide-line">
+    <div className="card overflow-hidden divide-y divide-line animate-fade-in">
       {items.map(a => <AppointmentRow key={a.id} apt={a} now={now} onOpen={() => onOpen(a.id)} showDay={showDay} />)}
     </div>
   )
@@ -124,7 +124,7 @@ export default function TodayPage() {
       )}
 
       {todayQuery.loading ? (
-        <Loading className="py-12" />
+        <ListSkeleton className="mt-4" />
       ) : day.list.length === 0 ? (
         <div className="card mt-4">
           <EmptyState
@@ -137,7 +137,7 @@ export default function TodayPage() {
       ) : (
         <>
           {next && (
-            <section className="card mt-4 p-5" aria-label="Próximo atendimento">
+            <section className="card mt-4 p-5 animate-fade-in" aria-label="Próximo atendimento">
               <p className="eyebrow text-brand">Próximo · {untilLabel(next.date, now)}</p>
               <button type="button" className="flex items-start gap-4 w-full text-left mt-2" onClick={() => showAppointment(next.id)}>
                 <span className="font-display text-[34px] font-semibold num leading-none pt-0.5">{formatTime(next.date)}</span>
@@ -226,7 +226,7 @@ export default function TodayPage() {
         Próximos dias
       </SectionTitle>
       {openQuery.loading ? (
-        <Loading className="py-8" />
+        <ListSkeleton rows={2} />
       ) : upcoming.length === 0 ? (
         <p className="card p-5 text-muted text-[15px]">Nenhum atendimento marcado para os próximos dias.</p>
       ) : (

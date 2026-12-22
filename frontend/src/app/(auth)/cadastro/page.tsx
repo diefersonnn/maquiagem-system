@@ -77,7 +77,7 @@ export default function SignupPage() {
           </div>
           <TermsCheck checked={form.aceite} onChange={aceite => { setForm({ ...form, aceite }); setError('') }} />
           {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
-          <button type="submit" className="btn-primary w-full" disabled={saving}>{saving ? 'Criando…' : 'Criar conta'}</button>
+          <button type="submit" aria-busy={saving} className="btn-primary w-full" disabled={saving}>{saving ? 'Criando…' : 'Criar conta'}</button>
         </form>
         <p className="text-center mt-4 text-[15px] text-muted">
           Já tem conta? <Link href="/login" className="inline-flex items-center min-h-12 px-1 font-semibold text-brand">Entrar</Link>

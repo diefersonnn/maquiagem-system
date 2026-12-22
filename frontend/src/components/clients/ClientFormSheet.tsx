@@ -85,7 +85,7 @@ export default function ClientFormSheet({
       footer={
         <div className="space-y-2">
           {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
-          <button type="button" className="btn-primary w-full" onClick={submit} disabled={saving}>
+          <button type="button" aria-busy={saving} className="btn-primary w-full" onClick={submit} disabled={saving}>
             {saving ? 'Salvando…' : editing ? 'Salvar alterações' : 'Cadastrar'}
           </button>
         </div>

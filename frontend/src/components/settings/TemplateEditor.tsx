@@ -91,7 +91,7 @@ export default function TemplateEditor({
         >
           <RotateCcw size={18} /> Padrão
         </button>
-        <button type="button" className="btn-primary flex-1" onClick={save} disabled={!dirty || !!busy}>
+        <button type="button" aria-busy={!!busy} className="btn-primary flex-1" onClick={save} disabled={!dirty || !!busy}>
           {busy ? 'Salvando…' : 'Salvar mensagem'}
         </button>
       </div>

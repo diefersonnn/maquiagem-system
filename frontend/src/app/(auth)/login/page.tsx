@@ -90,7 +90,7 @@ export default function LoginPage() {
             <PasswordInput id="login-password" value={password} onChange={setPassword} autoComplete="current-password" />
           </div>
           {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
-          <button type="submit" className="btn-primary w-full" disabled={loading || !email || !password}>
+          <button type="submit" aria-busy={loading} className="btn-primary w-full" disabled={loading || !email || !password}>
             {loading ? 'Um instante…' : 'Entrar'}
           </button>
           {notice && <p className="text-[15px] text-muted" role="status">{notice}</p>}

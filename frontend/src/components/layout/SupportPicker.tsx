@@ -125,6 +125,7 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
       )}
 
       <button
+        aria-busy={leaving}
         type="button"
         className="btn-ghost w-full mt-6"
         disabled={leaving}

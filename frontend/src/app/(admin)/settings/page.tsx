@@ -140,6 +140,7 @@ function AgendaSection() {
       </div>
       {!valid && <p className="text-[14px] text-red-600 dark:text-red-400">Use de 0 a 480 minutos.</p>}
       <button
+        aria-busy={!!busy}
         type="button"
         className="btn-primary w-full"
         disabled={!valid || minutes === saved || !!busy}
@@ -275,6 +276,7 @@ function Settings() {
         ))}
       </nav>
       <button
+        aria-busy={leaving}
         type="button"
         className="btn-danger w-full mt-6"
         disabled={leaving}

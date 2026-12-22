@@ -27,6 +27,7 @@ export default function AccountGate({
           <div className="px-6 space-y-2">
             {children}
             <button
+              aria-busy={leaving}
               type="button"
               className="btn-ghost w-full"
               disabled={leaving}

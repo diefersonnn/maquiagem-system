@@ -21,6 +21,7 @@ import { appointmentMessage } from '@/lib/domain/messages'
 import { isOpen } from '@/lib/domain/status'
 import { capitalize } from '@/lib/domain/text'
 import StatusTag from './StatusTag'
+import { HoldButton } from '@/components/ui/HoldButton'
 
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -75,17 +76,17 @@ export default function AppointmentSheet({
       footer={
         <div className="flex gap-2">
           <button type="button" className="btn-outline flex-1" onClick={() => onEdit(view)}>Editar</button>
-          <button
-            type="button"
+          <HoldButton
             className="btn-danger"
             disabled={!!busy}
-            onClick={async () => {
-              if (!confirm('Excluir este atendimento? A receita dele também sai do Caixa.')) return
+            busy={busy === 'delete'}
+            hint="Segure o botão para excluir o atendimento. A receita dele também sai do Caixa."
+            onConfirm={async () => {
               if (await run('delete', () => deleteAppointment(view.id), 'Atendimento excluído')) onClose()
             }}
           >
             Excluir
-          </button>
+          </HoldButton>
         </div>
       }
     >
@@ -167,14 +168,14 @@ export default function AppointmentSheet({
               <button type="button" className="btn-outline" onClick={() => onEdit(view, 'date')}>
                 <CalendarClock size={20} /> Remarcar
               </button>
-              <button
-                type="button"
+              <HoldButton
                 className="btn-outline"
                 disabled={!!busy}
-                onClick={() => { if (confirm('Cancelar este atendimento?')) changeStatus('CANCELLED', 'Atendimento cancelado', true) }}
+                hint="Segure o botão para cancelar o atendimento."
+                onConfirm={() => changeStatus('CANCELLED', 'Atendimento cancelado', true)}
               >
                 <Ban size={20} /> Cancelar
-              </button>
+              </HoldButton>
             </div>
           </div>
         ) : (
