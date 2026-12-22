@@ -23,6 +23,7 @@ export function anonymizedClientFields() {
     preferences: '',
     notes: '',
     tags: [] as string[],
+    log: [] as never[],
     healthConsentAt: null,
   }
 }

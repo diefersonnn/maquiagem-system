@@ -1,3 +1,4 @@
+import type { ClientNote } from '@/lib/domain/notes'
 import type { WorkingHours } from '@/lib/domain/workingHours'
 export type ContactType = 'whatsapp' | 'instagram' | 'facebook'
 
@@ -19,6 +20,8 @@ export interface Client {
   notes?: string
   /** Etiquetas para filtrar e mandar mensagem em grupo ('noiva 2027', 'indicação') */
   tags?: string[]
+  /** Anotações com data, da mais nova para a mais antiga */
+  log?: ClientNote[]
   createdAt: Date | null
   updatedAt: Date | null
 }

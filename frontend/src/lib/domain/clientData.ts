@@ -36,6 +36,7 @@ export function clientDataText(client: Client, visits: ClientDataVisit[], busine
     ...line('Preferências', client.preferences),
     ...line('Observações', client.notes),
     ...line('Etiquetas', (client.tags ?? []).join(', ')),
+    ...(client.log ?? []).map(n => `Anotação de ${day(n.at)}: ${n.text}`),
   ]
   const history = [...visits]
     .sort((a, b) => b.date.getTime() - a.date.getTime())

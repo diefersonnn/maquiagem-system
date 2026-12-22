@@ -30,6 +30,7 @@ import { cleanDuration, findConflict } from './domain/slots'
 import { BLOCK_REASON_MAX, parseWorkingHours, type Block } from './domain/workingHours'
 import { fullName, healthConsent } from './domain/clients'
 import { cleanTags } from './domain/tags'
+import { addNote, cleanNotes, removeNote, type ClientNote } from './domain/notes'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
 
@@ -85,6 +86,7 @@ export function toClient(snap: Snap): Client | null {
     preferences: optional(d.preferences),
     notes: optional(d.notes),
     tags: cleanTags(d.tags),
+    log: cleanNotes(d.log, toDate),
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
   }
@@ -363,6 +365,24 @@ export async function anonymizeClient(client: Client) {
   for (const a of plan.appointments) batch.update(tenantDoc('appointments', a.id), { ...a.fields, updatedAt: serverTimestamp() })
   for (const f of plan.financials) batch.update(tenantDoc('financials', f.id), f.fields)
   return commit(() => batch.commit())
+}
+
+// ─── Anotações com data ──────────────────────────────────────────────────────
+
+function writeLog(clientId: string, log: ClientNote[]) {
+  return commit(() => updateDoc(tenantDoc('clients', clientId), {
+    log: log.map(n => ({ id: n.id, at: Timestamp.fromDate(n.at), text: n.text })),
+    updatedAt: serverTimestamp(),
+  }))
+}
+
+/** Anota no topo da lista (a data é a do aparelho, para funcionar sem internet). */
+export function addClientNote(client: Client, text: string) {
+  return writeLog(client.id, addNote(client.log ?? [], text, new Date(), doc(col('clients')).id))
+}
+
+export function deleteClientNote(client: Client, noteId: string) {
+  return writeLog(client.id, removeNote(client.log ?? [], noteId))
 }
 
 /** Só exclui quem não tem atendimento: assim o histórico nunca fica sem dona. */
