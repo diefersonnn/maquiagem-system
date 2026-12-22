@@ -16,6 +16,8 @@ export interface SupportSpace extends TenantInfo {
   paidUntil: Date | null
   /** Preço mensal combinado, ou null para o preço normal */
   monthlyPrice: number | null
+  /** Último acesso da profissional ao app (ver lastAccess.ts) */
+  lastAccess: Date | null
 }
 
 type Row = { id: string; data: Record<string, unknown> }
@@ -38,6 +40,7 @@ export function supportSpaces(tenants: Row[], users: Row[]): SupportSpace[] {
         ownerEmail: text(owner?.data.email),
         paidUntil: owner?.data.pagoAte instanceof Date ? owner.data.pagoAte : null,
         monthlyPrice: isValidMoney(owner?.data.precoMensal) && owner.data.precoMensal > 0 ? owner.data.precoMensal : null,
+        lastAccess: owner?.data.ultimoAcesso instanceof Date ? owner.data.ultimoAcesso : null,
       }
     })
     .sort(byName)
