@@ -342,11 +342,53 @@ guarda: gere uma quando precisar e apague depois.
 - **Ao começar:** `git pull` e `node preparar.mjs`, que só reinstala se as dependências mudaram.
 - **Ao terminar:** faça commit e push da branch, para continuar no outro computador.
 
+## Regras do projeto
+
+Este repositório é **público**. Nunca coloque nele chaves, senhas, `.env`, backups, UIDs, e-mails ou telefones
+de pessoas reais, nem o número do suporte.
+
+**Bancos**
+
+| Projeto Firebase | O que pode |
+|---|---|
+| `blush-testes` | usar no desenvolvimento |
+| `blush-producao` | nada é gravado, alterado ou apagado sem autorização explícita para aquela ação |
+| `amaquiagem-system` | nunca alterar nem apagar |
+
+- O `frontend/.env.local` aponta sempre para o `blush-testes`. Testes que gravam rodam no emulador, com o projeto `demo-blush`.
+- Chaves de conta de serviço ficam fora do repositório, nunca são mostradas e são apagadas depois do uso.
+
+**Como trabalhar**
+
+- Uma mudança por vez, cada uma na própria branch e no próprio PR. Antes de algo maior, combine o plano
+  (arquivos, modelo de dados, regras).
+- O merge na `main`, a publicação das regras do Firestore e as mudanças na Cloudflare ficam com o
+  responsável pelo projeto.
+- Passos manuais no Firebase, na Cloudflare ou no GitHub vão num bloco único, pronto para copiar,
+  com as autorizações necessárias. Quando precisar de senha ou e-mail, o bloco manda parar e pedir.
+- Os commits têm um único autor, o mesmo dos anteriores (`git log`).
+- Antes de cada PR, rode no `frontend`: `npm run typecheck && npm run lint && npm test && npm run build`.
+  Mexeu no `site/`, na `cobranca/`, na `pagina/` ou nas regras? Rode também o `npm test` da pasta (as regras, em `tools/`).
+  No PowerShell do Windows, rode um comando por vez: o `&&` só existe no PowerShell 7.
+
+**Código**
+
+- Plano grátis do Firebase: sem Cloud Functions. A lógica fica no app e nas regras, com dois servidores pequenos
+  na Cloudflare: cobrança (`cobranca/`) e páginas públicas (`pagina/`). A chave do Asaas fica só no de cobrança.
+  Dados de clientes nunca vão para o de páginas.
+- A cota de leituras é do projeto inteiro: leia por período ou por cliente, nunca a coleção toda.
+- Todo caminho do banco sai de `frontend/src/lib/paths.ts`. Contas e decisões são funções puras em
+  `frontend/src/lib/domain`, com testes.
+- Código simples, sem dependência nova sem necessidade. O app é usado no celular: confira em 360 px de largura.
+- Textos em português, neutros quanto ao gênero de quem usa e das clientes. Use hífen (-), nunca travessão.
+- Mudou o que o app guarda, quem recebe dados, um prazo ou a devolução? Atualize junto os termos e a privacidade, em `site/textos`.
+- O nome da plataforma fica só em `frontend/src/lib/brand.ts`.
+
 ## Branches
 
 - Cada mudança tem a própria branch, criada a partir da `main`, e o próprio PR para a `main`.
 - O merge na `main` publica o site: teste antes no computador, com o `blush-testes`.
-- A `plataforma` e a `lancamento` juntaram as etapas até a troca de banco e até o lançamento, e não são mais usadas.
+- Depois do merge, apague a branch.
 
 ## Publicar
 
