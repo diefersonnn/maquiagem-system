@@ -7,10 +7,12 @@
  *   POST   /assinatura  assina ou troca de plano: { plano, forma, documento } e devolve a página de pagamento
  *   DELETE /assinatura  cancela; o acesso vale até o vencimento
  *   POST   /asaas       avisos do Asaas
+ *   POST   /cadastro    e-mail para o dono quando chega um pedido de cadastro (cadastro.mjs)
  */
 import { PLATFORM_NAME } from '../frontend/src/lib/brand.ts'
 import { cleanDocument, firstDueDay, MIN_PRICE, paidUntilAfter, PLANS, planPrice } from '../frontend/src/lib/domain/subscription.ts'
 import * as asaas from './asaas.mjs'
+import { signupNotice } from './cadastro.mjs'
 import { configProblem } from './config.mjs'
 import { RefusedError, UserError } from './erro.mjs'
 import { callerAccount, endAccess, saveAccess } from './firebase.mjs'
@@ -135,6 +137,7 @@ async function route(env, request) {
   const path = `${request.method} ${new URL(request.url).pathname}`
   if (path === 'POST /asaas') return paymentNotice(env, request)
   if (path === 'POST /erro') return appError(env, request)
+  if (path === 'POST /cadastro') return signupNotice(env, request)
   if (!/^(GET|POST|DELETE) \/assinatura$/.test(path)) throw new UserError(404, 'Endereço não encontrado.')
   const account = await callerAccount(env, request.headers.get('Authorization'))
   if (account.role !== 'admin' || !account.paidUntil) throw new UserError(403, 'Esta conta não precisa de assinatura.')
