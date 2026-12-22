@@ -3,6 +3,7 @@ import { Figtree, Fraunces } from 'next/font/google'
 import './globals.css'
 import { Providers } from './providers'
 import { PLATFORM_NAME, PLATFORM_TAGLINE } from '@/lib/brand'
+import { staleReloadScript } from '@/lib/staleReload'
 
 // Fontes baixadas no build e servidas pelo próprio app (sem @import do Google na abertura)
 const ui = Figtree({ subsets: ['latin'], display: 'swap', variable: '--font-ui' })
@@ -40,6 +41,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="pt-BR" className={`${ui.variable} ${display.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {/* Recarrega se faltar um arquivo da versão anterior logo depois de uma publicação */}
+        <script dangerouslySetInnerHTML={{ __html: staleReloadScript }} />
       </head>
       <body>
         <Providers>{children}</Providers>
