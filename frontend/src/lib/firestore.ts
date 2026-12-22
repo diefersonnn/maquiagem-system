@@ -271,13 +271,13 @@ export interface ClientInput {
   allergies: string
   preferences: string
   notes: string
-  /** A cliente autorizou anotar as alergias (obrigatório quando há alergia) */
+  /** A pessoa autorizou anotar as alergias (obrigatório quando há alergia) */
   healthConsent: boolean
 }
 
 function clientFields(input: ClientInput, previousConsent: Date | null = null) {
   const consent = healthConsent(input.allergies, input.healthConsent, previousConsent)
-  if (consent === 'missing') throw new Error('Marque que a cliente autorizou anotar as alergias, ou deixe o campo vazio')
+  if (consent === 'missing') throw new Error('Marque que a pessoa autorizou anotar as alergias, ou deixe o campo vazio')
   const firstName = input.firstName.trim().replace(/\s+/g, ' ')
   const lastName = input.lastName.trim().replace(/\s+/g, ' ')
   if (!firstName) throw new Error('Informe o nome')
