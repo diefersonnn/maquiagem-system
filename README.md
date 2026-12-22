@@ -27,6 +27,8 @@ no **plano gratuito (Spark)** do Firebase.
 - **Cadastro**: qualquer pessoa cria a conta, confirma o e-mail e espera a aprovação do suporte.
 - **Assinatura**: 14 dias grátis e, depois, Pix ou cartão pelo Asaas. O suporte também pode mudar a data.
   O app avisa antes de vencer e, passada a tolerância, a conta fica só para consulta, com o backup liberado.
+- **Aviso de versão nova**: quem deixa o app aberto vê "Tem versão nova do app" ao voltar para ele (o app compara a própria versão,
+  o commit do build, com `/versao.json`). Nunca recarrega sozinho.
 - **Instalável na tela inicial** e abre sem internet (o Firestore guarda uma cópia no aparelho; gravações
   feitas sem internet sobem quando a conexão volta).
 

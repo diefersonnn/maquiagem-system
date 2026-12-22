@@ -16,6 +16,7 @@ import BottomNav from '@/components/layout/BottomNav'
 import NoTenant from '@/components/layout/NoTenant'
 import SupportBanner from '@/components/layout/SupportBanner'
 import SupportPicker from '@/components/layout/SupportPicker'
+import UpdateNotice from '@/components/layout/UpdateNotice'
 import { Loading } from '@/components/ui/bits'
 
 function RefDataError() {
@@ -67,6 +68,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </main>
         </div>
         <BottomNav />
+        <UpdateNotice />
       </AgendaActionsProvider>
     </RefDataProvider>
   )
