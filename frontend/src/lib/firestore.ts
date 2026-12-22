@@ -200,6 +200,7 @@ export function settingsFrom(entries: { id: string; value: string }[], defaults:
     birthdayTemplate: map.get(SETTING_KEYS.birthday)?.trim() || defaults.birthday,
     workingHours: parseWorkingHours(map.get(SETTING_KEYS.workingHours)),
     publicTimes: map.get(SETTING_KEYS.publicTimes) === '1',
+    hasWorkingHours: !!map.get(SETTING_KEYS.workingHours)?.trim(),
   }
 }
 

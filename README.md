@@ -33,7 +33,8 @@ no **plano gratuito (Spark)** do Firebase.
 - **Mensagens prontas**: lembrete, chamar de volta e aniversário pelo WhatsApp (link wa.me, sem custo de API).
   No Instagram e no Facebook a mensagem é copiada para colar na conversa.
 - **Minha página**: um endereço público para cada profissional, com foto, serviços e contatos, para pôr no Instagram.
-  Com **Mostrar horários livres**, a página lista os horários vagos dos próximos 14 dias (de hora em hora, no horário de trabalho);
+  Com **Mostrar horários livres**, a página lista os horários vagos dos próximos 14 dias (de hora em hora, no horário de trabalho), depois dos serviços:
+  os 3 primeiros dias com horário ficam abertos, e o resto em **Ver mais dias**. Só liga depois de salvar o horário de trabalho;
   tocar num deles abre o WhatsApp com o dia e a hora. O app manda só dia e hora (`PUT /api/horarios`, tabela `free_times` no D1).
 - **Cadastro**: qualquer pessoa cria a conta, confirma o e-mail e espera a aprovação do suporte.
 - **Assinatura**: 14 dias grátis e, depois, Pix ou cartão pelo Asaas. O suporte também pode mudar a data.
