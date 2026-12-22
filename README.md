@@ -11,6 +11,8 @@ no **plano gratuito (Spark)** do Firebase.
   Avisa atendimentos de outros dias que ficaram sem desfecho e lembra do backup semanal.
 - **Agenda**: faixa da semana com a carga de cada dia, lista do dia com horários livres (**Encaixar**)
   e o mês como mapa de calor (tocar num dia abre a lista).
+- **Duração por serviço** (Ajustes › Serviços): cada atendimento ocupa a agenda do início até o fim da duração. Sem duração
+  (e nos atendimentos antigos), vale o intervalo entre atendimentos. Horários livres, Encaixar e o aviso de conflito usam o fim real.
 - **Novo agendamento** (botão **+**): busca de cliente com as recentes, cadastro rápido, serviço com preço,
   só horários livres, sinal já pago e forma de pagamento. Data passada já registra como **Feito** ou **Faltou**.
 - **Fechar o dia**: Feito, Faltou e forma de pagamento de cada atendimento, com o total recebido do dia.

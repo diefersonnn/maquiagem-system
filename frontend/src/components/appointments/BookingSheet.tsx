@@ -20,7 +20,7 @@ import {
   combineDateTime, longDay, nextSaturdayAfterTomorrow, parseDateInput, toDateInput, toTimeInput,
 } from '@/lib/domain/dates'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
-import { freeSlots } from '@/lib/domain/slots'
+import { cleanDuration, endOf, formatDuration, freeSlots } from '@/lib/domain/slots'
 import { ALL_STATUSES, STATUS_LABEL } from '@/lib/domain/status'
 import { capitalize } from '@/lib/domain/text'
 
@@ -61,6 +61,8 @@ export default function BookingSheet({
   const [time, setTime] = useState(start && (editing || prefill?.withTime) ? toTimeInput(start) : '')
   const [value, setValue] = useState(appointment ? moneyInput(appointment.value) : '')
   const [valueEdited, setValueEdited] = useState(editing)
+  const [duration, setDuration] = useState(appointment?.duration ? String(appointment.duration) : '')
+  const [durationEdited, setDurationEdited] = useState(editing)
   const [paymentMethodId, setPaymentMethodId] = useState<string | null>(appointment?.paymentMethodId ?? null)
   const [hasDeposit, setHasDeposit] = useState((appointment?.deposit ?? 0) > 0)
   const [deposit, setDeposit] = useState(appointment?.deposit ? moneyInput(appointment.deposit) : '')
@@ -77,6 +79,7 @@ export default function BookingSheet({
   const dayDate = parseDateInput(day)
   const when = time ? combineDateTime(day, time) : null
   const isPast = !!when && when.getTime() < Date.now()
+  const parsedDuration = duration.trim() ? cleanDuration(Number(duration)) : null
 
   // Dias rápidos: hoje, amanhã e o próximo sábado (74% dos atendimentos são aos sábados)
   const dayChips = useMemo(() => {
@@ -93,9 +96,9 @@ export default function BookingSheet({
   // Atendimentos do dia escolhido, para sugerir só horários livres
   const dayApts = useAppointmentsBetween(dayDate ? startOfDay(dayDate) : null, dayDate ? endOfDay(dayDate) : null)
   const slots = useMemo(
-    () => (dayDate && dayApts.data ? freeSlots(dayDate, dayApts.data, ref.settings.intervalMinutes, { excludeId: appointment?.id }) : []),
+    () => (dayDate && dayApts.data ? freeSlots(dayDate, dayApts.data, ref.settings.intervalMinutes, { excludeId: appointment?.id, duration: parsedDuration }) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [day, dayApts.data, ref.settings.intervalMinutes, appointment?.id],
+    [day, dayApts.data, ref.settings.intervalMinutes, appointment?.id, parsedDuration],
   )
 
   // Leva a faixa de horários até o primeiro horário útil (agora, se for hoje; senão 9h)
@@ -120,6 +123,7 @@ export default function BookingSheet({
     setServiceId(id)
     const s = ref.servicesById.get(id)
     if (s && !valueEdited) setValue(moneyInput(s.price))
+    if (s && !durationEdited) setDuration(s.duration ? String(s.duration) : '')
   }
 
   const parsedValue = parseMoney(value)
@@ -133,6 +137,7 @@ export default function BookingSheet({
     if (!dayDate) return setError('Escolha o dia')
     if (!when) return setError('Escolha o horário')
     if (parsedValue === null) return setError('Informe o valor (pode ser 0)')
+    if (duration.trim() && parsedDuration === null) return setError('A duração vai de 5 a 720 minutos')
     const depositValue = hasDeposit ? parseMoney(deposit) : 0
     if (depositValue === null) return setError('Informe o valor do sinal')
     if (depositValue > parsedValue) return setError('O sinal não pode ser maior que o valor')
@@ -142,7 +147,7 @@ export default function BookingSheet({
       const { result } = await saveAppointment(
         {
           clientId, clientName: fullName(client), serviceId, serviceName: service.name,
-          paymentMethodId, date: when, value: parsedValue, deposit: depositValue,
+          paymentMethodId, date: when, value: parsedValue, deposit: depositValue, duration: parsedDuration,
           notes: notes.trim() || null, status: finalStatus,
         },
         { id: appointment?.id, force, intervalMinutes: ref.settings.intervalMinutes },
@@ -218,7 +223,7 @@ export default function BookingSheet({
               <p className="flex gap-2">
                 <AlertTriangle size={20} className="shrink-0" />
                 <span>
-                  {conflict.clientLabel} já está às {formatTime(conflict.date)}, a menos de {ref.settings.intervalMinutes} min deste horário.
+                  {conflict.clientLabel} já está das {formatTime(conflict.date)} às {formatTime(endOf(conflict, ref.settings.intervalMinutes))}.
                 </span>
               </p>
               <div className="flex gap-2">
@@ -282,6 +287,22 @@ export default function BookingSheet({
             />
           </div>
           {value !== '' && parsedValue === null && <p className="text-[14px] text-red-600 dark:text-red-400">Valor inválido</p>}
+        </Section>
+
+        <Section title="Duração">
+          <div className="flex items-center gap-3">
+            <input
+              className="input w-28 num"
+              inputMode="numeric"
+              value={duration}
+              onChange={e => { setDuration(e.target.value.replace(/\D/g, '').slice(0, 3)); setDurationEdited(true) }}
+              placeholder={String(ref.settings.intervalMinutes || '')}
+              aria-label="Duração em minutos"
+            />
+            <span className="text-[15px] text-muted">
+              {parsedDuration ? `min · ${formatDuration(parsedDuration)}` : `min · sem duração, vale o intervalo de Ajustes`}
+            </span>
+          </div>
         </Section>
 
         <Section title="Pagamento">
