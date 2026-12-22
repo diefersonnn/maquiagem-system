@@ -3,6 +3,9 @@ import { PLATFORM_NAME, PLATFORM_TAGLINE } from '@/lib/brand'
 
 const icon192 = [{ src: '/icons/icon-192.png', sizes: '192x192' }]
 
+// Gerado uma vez no build (site estático)
+export const dynamic = 'force-static'
+
 /** Dados do app instalado na tela inicial (vira /manifest.webmanifest no build). */
 export default function manifest(): MetadataRoute.Manifest {
   return {

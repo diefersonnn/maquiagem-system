@@ -6,6 +6,8 @@ node_modules/
 dist/
 .next/
 out/
+# O Next 16 recria a cada build, apontando para .next/types
+next-env.d.ts
 .wrangler/
 *.tsbuildinfo
 

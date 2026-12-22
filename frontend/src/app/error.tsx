@@ -17,6 +17,8 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
         <p className="text-muted mt-1">O que já foi salvo continua salvo. Tente de novo; se continuar, feche e abra o app.</p>
         <div className="flex flex-col gap-2 mt-6">
           <button type="button" className="btn-primary" onClick={reset}>Tentar de novo</button>
+          {/* Recarga inteira de propósito: limpa o estado que quebrou a tela */}
+          {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination */}
           <button type="button" className="btn-outline" onClick={() => window.location.assign('/dashboard')}>Ir para Hoje</button>
         </div>
       </div>
