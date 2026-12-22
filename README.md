@@ -513,15 +513,19 @@ Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem 
 2. **Criação de contas**: em Authentication › Configurações › Ações do usuário. Fica desligada no `amaquiagem-system`,
    sempre. No `blush-producao`, só é ligada depois que o site novo estiver no ar e conferido. A exclusão de contas
    fica desligada em todos os projetos.
-3. **App Check** (prova de que o pedido veio do app, com reCAPTCHA v3 invisível):
-   1. Crie uma chave reCAPTCHA v3 (baseada em pontuação) para o domínio do app, em console.cloud.google.com › Security › reCAPTCHA,
-      no projeto `blush-producao`. Guarde a chave do site e a chave secreta.
-   2. Em Firebase › App Check › Apps, registre o app da Web com o provedor reCAPTCHA v3 e a **chave secreta**.
-   3. Na Cloudflare (build do site), crie a variável `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` com a **chave do site** e publique de novo.
+3. **App Check** (prova de que o pedido veio do app, com o Fraud Defense do Google, o antigo reCAPTCHA Enterprise, invisível).
+   O reCAPTCHA v3 clássico não é mais aceito pelo Firebase. O passo a passo completo está em `passos-manuais/app-check-fraud-defense.md`
+   (pasta do projeto, fora do repositório). Resumo:
+   1. No Google Cloud do `blush-producao`, em Security › Fraud Defense (reCAPTCHA), crie uma chave do tipo **Site/Web**, **por pontuação**
+      (sem desafio de caixa), só com o domínio do app. Não há chave secreta: o Firebase usa a própria chave do site.
+   2. Em Firebase › App Check › Apps, registre o app da Web com o provedor **reCAPTCHA Enterprise** e essa chave. Validade do token: **1 dia**.
+   3. Na Cloudflare (build do `blush-app`), crie a variável `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` com a chave e publique de novo.
       Sem ela, o app funciona como antes, sem App Check.
-   4. Em App Check › APIs, espere alguns dias com as métricas e então: **Authentication: Aplicar (Enforce)**.
-      **Cloud Firestore: deixe só monitorando, nunca Aplicar**: os servidores da Cloudflare (cobrança e páginas)
+   4. Em App Check › APIs, tudo fica **só monitorando**. **Cloud Firestore: nunca Aplicar**: os servidores da Cloudflare (cobrança e páginas)
       leem o Firestore com o login da pessoa e não têm como mandar a prova; aplicar ali derruba a assinatura e a Minha página.
+      **Authentication**: só aplicar depois de semanas de métricas e com folga na cota grátis (10.000 avaliações por mês, somando
+      todos os sites da conta). Passou da cota, o Google recusa novas avaliações até o mês virar: com o Authentication aplicado,
+      ninguém entraria.
 
 ## Migração
 

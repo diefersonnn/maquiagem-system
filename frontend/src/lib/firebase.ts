@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp } from 'firebase/app'
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check'
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 import { connectAuthEmulator, getAuth } from 'firebase/auth'
 import {
   connectFirestoreEmulator, getFirestore, initializeFirestore, memoryLocalCache, persistentLocalCache, persistentMultipleTabManager,
@@ -20,14 +20,16 @@ const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp()
 const emulator = process.env.NEXT_PUBLIC_FIREBASE_EMULATOR === '1' && firebaseConfig.projectId.startsWith('demo-')
 
 /**
- * App Check: cada pedido ao Firebase leva a prova de que veio deste app (reCAPTCHA v3, invisível).
- * Só liga com NEXT_PUBLIC_RECAPTCHA_SITE_KEY, no navegador e fora dos testes. No Console, o Authentication
- * exige a prova e o Firestore só mede: os servidores da Cloudflare leem o Firestore sem ela.
+ * App Check: cada pedido ao Firebase leva a prova de que veio deste app (Fraud Defense, o antigo reCAPTCHA
+ * Enterprise, invisível e por pontuação; o reCAPTCHA v3 clássico não é mais aceito pelo Firebase).
+ * Só liga com NEXT_PUBLIC_RECAPTCHA_SITE_KEY, no navegador e fora dos testes. Se a prova falhar, os pedidos seguem
+ * sem ela: enquanto nada estiver em "Aplicar" no Console, o app funciona igual. O Firestore fica sempre só medindo,
+ * porque os servidores da Cloudflare leem o Firestore sem a prova.
  */
 const recaptchaKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY?.trim()
 if (recaptchaKey && typeof window !== 'undefined' && !emulator) {
   try {
-    initializeAppCheck(app, { provider: new ReCaptchaV3Provider(recaptchaKey), isTokenAutoRefreshEnabled: true })
+    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(recaptchaKey), isTokenAutoRefreshEnabled: true })
   } catch {
     // Já ligado (recarga do módulo durante o desenvolvimento)
   }

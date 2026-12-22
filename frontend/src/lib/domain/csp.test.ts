@@ -26,6 +26,8 @@ describe('buildPolicy', () => {
     expect(buildPolicy({}, [])).not.toContain('recaptcha')
     const policy = buildPolicy({ NEXT_PUBLIC_RECAPTCHA_SITE_KEY: 'chave' }, [])
     expect(policy).toMatch(/script-src [^;]*https:\/\/www\.gstatic\.com\/recaptcha\//)
+    // O script do Fraud Defense: https://www.google.com/recaptcha/enterprise.js
+    expect(policy).toMatch(/script-src [^;]*https:\/\/www\.google\.com\/recaptcha\//)
     expect(policy).toMatch(/frame-src 'self' https:\/\/www\.google\.com\/recaptcha\//)
     expect(policy).toMatch(/connect-src [^;]*https:\/\/content-firebaseappcheck\.googleapis\.com/)
   })
