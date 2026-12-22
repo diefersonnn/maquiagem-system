@@ -56,7 +56,7 @@ export default function ClientFormSheet({
     if (!!bDay !== !!bMonth) return setError('Escolha o dia e o mês do aniversário')
     const birthdayValue = bDay && bMonth ? toBirthday(Number(bDay), Number(bMonth)) : ''
     if (birthdayValue && !parseBirthday(birthdayValue)) return setError('Esse dia não existe no mês escolhido')
-    if (healthConsent(allergies, consent, client?.healthConsentAt) === 'missing') return setError('Marque que a cliente autorizou anotar as alergias, ou deixe o campo vazio')
+    if (healthConsent(allergies, consent, client?.healthConsentAt) === 'missing') return setError('Marque que a pessoa autorizou anotar as alergias, ou deixe o campo vazio')
 
     const input: ClientInput = {
       firstName, lastName, ...contact.fields(),
@@ -154,7 +154,7 @@ export default function ClientFormSheet({
                 <label className="mt-2 flex items-start gap-3 text-[15px] cursor-pointer">
                   <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-brand" checked={consent} onChange={e => setConsent(e.target.checked)} />
                   <span>
-                    A cliente autorizou anotar
+                    A pessoa autorizou anotar
                     {consent && client?.healthConsentAt && <span className="block text-muted">Desde {formatDate(client.healthConsentAt)}</span>}
                   </span>
                 </label>

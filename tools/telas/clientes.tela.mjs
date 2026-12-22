@@ -20,7 +20,7 @@ test('alergia só salva com a autorização marcada, e a data fica', async ({ pa
   await expect(autorizou).not.toBeChecked()
 
   await folha.getByRole('button', { name: /Salvar/ }).click()
-  await expect(folha.getByText(/Marque que a cliente autorizou/)).toBeVisible()
+  await expect(folha.getByText(/Marque que a pessoa autorizou/)).toBeVisible()
 
   await autorizou.check()
   await folha.getByRole('button', { name: /Salvar/ }).click()
