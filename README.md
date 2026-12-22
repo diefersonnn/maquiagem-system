@@ -74,7 +74,7 @@ A exceção é a conta de suporte (veja "Suporte").
 
 | Caminho no Firestore | O que guarda |
 |---|---|
-| `users/{uid}` | `role` ("admin" ou "suporte"), `tenantId` (só para admin), `nome` e `email`: diz qual é o espaço da conta. `pagoAte` é o vencimento da assinatura; sem ele, o acesso não vence. `precoMensal` é o preço combinado, e `renovaSozinha` diz se o cartão está salvo no Asaas |
+| `users/{uid}` | `role` ("admin" ou "suporte"), `tenantId` (só para admin), `nome` e `email`: diz qual é o espaço da conta. `pagoAte` é o vencimento da assinatura; sem ele, o acesso não vence. `precoMensal` é o preço combinado, e `renovaSozinha` diz se o cartão está salvo no Asaas. `ultimoAcesso` é a hora, do servidor, em que a profissional abriu o app pela última vez |
 | `signupRequests/{uid}` | pedido de cadastro: `nome`, `email`, `whatsapp`, `negocio`, `type`, `termos` (versão aceita), `status` ("pendente", "aprovado" ou "recusado"), `createdAt`, `reviewedBy` e `reviewedAt` |
 | `tenants/{tenantId}` | `name`, `type` ("maquiagem" ou "estetica") e `createdAt` |
 | `tenants/{tenantId}/<coleção>` | `clients`, `appointments`, `financials`, `inventory`, `services`, `paymentMethods` e `settings` |
@@ -85,7 +85,7 @@ A exceção é a conta de suporte (veja "Suporte").
 - Ao entrar, o app lê `users/{uid}`. Sem espaço, mostra em que pé está o cadastro (veja "Cadastro e aprovação").
 - Todo caminho do banco é montado em `src/lib/paths.ts`. Sem espaço aberto, ele dá erro em vez de usar a raiz.
 - Pelo app, a profissional muda só o nome do espaço (Ajustes › Perfil e senha). O resto de `tenants/{tenantId}`
-  e todo o `users` vêm da aprovação do cadastro ou do script de migração. O suporte, dentro do espaço, muda também o tipo.
+  e todo o `users` vêm da aprovação do cadastro ou do script de migração. A exceção é o `ultimoAcesso`, que a própria conta grava. O suporte, dentro do espaço, muda também o tipo.
 
 ### Tipo do espaço
 
@@ -133,6 +133,9 @@ A conta de suporte não tem espaço. Ao entrar, ela vê **Escolher espaço**, co
 - Cada entrada vale por 8 horas (`SUPPORT_HOURS`, em `src/lib/domain/support.ts` e nas regras).
 - Dentro do espaço, a faixa **Modo suporte** fica no topo, com **Trocar de espaço**. Sair apaga a cópia dos dados do aparelho.
 - A profissional vê os 20 acessos mais recentes em **Ajustes › Acessos do suporte**.
+- Na lista de espaços, cada linha mostra o **último acesso** da profissional ao app (`src/lib/domain/lastAccess.ts`).
+  O app grava ao abrir, conferido no servidor, no máximo uma vez por hora. O suporte entrando no espaço não conta.
+  Quem ainda usa o endereço antigo aparece como "Sem registro de acesso", porque aquela versão não grava.
 - O histórico cobre o uso do app. Quem tem acesso ao Firebase Console vê os dados sem deixar registro.
 
 **Criar a conta de suporte**, à mão no Firebase Console (o app nunca promove ninguém a suporte):
@@ -526,6 +529,7 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 - As regras conferem o espaço da conta em `users/{uid}`: cerca de 1 leitura a mais por consulta ou gravação (2 para o suporte).
   O vencimento da assinatura vem nesse mesmo documento, sem leitura extra.
 - A primeira tela do suporte lê 2 documentos por espaço e os cadastros pendentes (até 50) cada vez que abre.
+  O último acesso vem num desses documentos, sem leitura extra. Gravar o último acesso custa no máximo 1 gravação por hora por profissional.
 - Atendimentos e lançamentos são lidos por período (dia, semana, mês) ou por cliente, nunca a coleção inteira.
 - As telas usam leituras ao vivo (`onSnapshot`) com o cache do aparelho: voltar para uma tela não relê tudo,
   e não há atualização automática a cada minuto.

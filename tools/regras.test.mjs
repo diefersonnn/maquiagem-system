@@ -115,12 +115,25 @@ describe('firestore.rules', () => {
     await assertFails(getDocs(collection(as('ana'), 'users')))
   })
 
-  it('a conta nunca cria, altera ou apaga o próprio cadastro', async () => {
+  it('a conta nunca cria, altera ou apaga o próprio cadastro (só grava o último acesso)', async () => {
     await assertFails(setDoc(doc(as('sem-cadastro'), 'users/sem-cadastro'), { role: 'admin', tenantId: 'esp-ana' }))
     await assertFails(setDoc(doc(as('sem-cadastro'), 'users/sem-cadastro'), { role: 'suporte' }))
     await assertFails(updateDoc(doc(as('ana'), 'users/ana'), { tenantId: 'esp-bia' }))
     await assertFails(updateDoc(doc(as('ana'), 'users/ana'), { role: 'suporte' }))
     await assertFails(deleteDoc(doc(as('ana'), 'users/ana')))
+  })
+
+  it('a profissional grava o próprio último acesso, só com a hora do servidor', async () => {
+    await assertSucceeds(updateDoc(doc(as('ana'), 'users/ana'), { ultimoAcesso: serverTimestamp() }))
+    await assertFails(updateDoc(doc(as('ana'), 'users/ana'), { ultimoAcesso: Timestamp.fromDate(new Date(2020, 0, 1)) }))
+    await assertFails(updateDoc(doc(as('ana'), 'users/ana'), { ultimoAcesso: 'ontem' }))
+    // Junto com outro campo, ou no cadastro de outra conta, não
+    await assertFails(updateDoc(doc(as('ana'), 'users/ana'), { ultimoAcesso: serverTimestamp(), pagoAte: Timestamp.fromDate(new Date(2030, 0, 1)) }))
+    await assertFails(updateDoc(doc(as('ana'), 'users/bia'), { ultimoAcesso: serverTimestamp() }))
+    await assertFails(updateDoc(doc(as('ana'), 'users/ana'), { ultimoAcesso: deleteField() }))
+    // Conta de suporte ou com papel errado não grava
+    await assertFails(updateDoc(doc(as('suporte'), 'users/suporte'), { ultimoAcesso: serverTimestamp() }))
+    await assertFails(updateDoc(doc(as('papel-errado'), 'users/papel-errado'), { ultimoAcesso: serverTimestamp() }))
   })
 
   it('a dona muda só o nome do espaço, com até 60 letras', async () => {
