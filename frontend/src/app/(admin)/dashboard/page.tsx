@@ -19,11 +19,11 @@ import { useNow } from '@/lib/hooks'
 import { useWrite } from '@/lib/useWrite'
 import { formatCurrency, formatTime } from '@/lib/utils'
 import { fullName, isBirthdayToday } from '@/lib/domain/clients'
-import { greeting, longDay, parseDateInput, toDateInput, untilLabel } from '@/lib/domain/dates'
+import { greetingTitle, longDay, parseDateInput, toDateInput, untilLabel } from '@/lib/domain/dates'
 import { dayCloseSummary, expectedTotal, remaining } from '@/lib/domain/finance'
 import { appointmentMessage, fillTemplate } from '@/lib/domain/messages'
 import { isActive, isOpen } from '@/lib/domain/status'
-import { capitalize, firstWord, plural } from '@/lib/domain/text'
+import { capitalize, plural } from '@/lib/domain/text'
 
 const HOUR = 3_600_000
 
@@ -86,7 +86,6 @@ export default function TodayPage() {
 
   const birthdays = useMemo(() => ref.clients.filter(c => isBirthdayToday(c.birthday, now)), [ref.clients, now])
 
-  const name = firstWord(user?.name ?? '')
   const next = day.next
 
   return (
@@ -94,7 +93,7 @@ export default function TodayPage() {
       <PageHeader eyebrow={<>
         <span className="block truncate font-semibold text-brand lg:hidden">{ref.tenant.name}</span>
         {capitalize(longDay(now))}
-      </>} title={`${greeting(now)}${name ? `, ${name}` : ''}`} />
+      </>} title={greetingTitle(now, user?.name ?? '')} />
 
       {/* Números do dia em etiquetas (quebram de linha em vez de sumir da tela) */}
       <div className="flex flex-wrap gap-2">

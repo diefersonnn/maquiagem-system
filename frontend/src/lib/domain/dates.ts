@@ -111,6 +111,12 @@ export function greeting(now: Date): string {
   return 'Boa noite'
 }
 
+/** "Boa tarde, Ana Paula": o nome inteiro, do jeito que está em Ajustes, sem espaços sobrando */
+export function greetingTitle(now: Date, name: string): string {
+  const clean = name.trim().replace(/\s+/g, ' ')
+  return clean ? `${greeting(now)}, ${clean}` : greeting(now)
+}
+
 /** "em 25 min", "em 1 h 10 min", "agora", "começou há 20 min" */
 export function untilLabel(date: Date, now: Date): string {
   const minutes = differenceInMinutes(date, now)
