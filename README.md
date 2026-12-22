@@ -22,7 +22,8 @@ no **plano gratuito (Spark)** do Firebase.
   Também lista os atendimentos de outros dias que ficaram como Agendado.
 - **Clientes**: uma busca só (nome, @ ou telefone), **Chamar de volta** (sem visita há 60 dias ou mais)
   e **Aniversariantes**. **Etiquetas** ("noiva 2027", "indicação") filtram a lista e montam uma mensagem para o grupo,
-  enviada uma pessoa por vez. Perfil com ações, visitas, ficha (pele, alergias, preferências, aniversário), anotações com data e histórico.
+  enviada uma pessoa por vez. **Importar contatos** (Ajustes) lê um .vcf do celular ou um .csv (Google Contatos, Outlook
+  ou planilha com nome e telefone), mostra quem entra e deixa de fora quem já está cadastrado. Perfil com ações, visitas, ficha (pele, alergias, preferências, aniversário), anotações com data e histórico.
 - **Caixa**: recebido no mês, a receber, saídas e saldo; entradas e saídas por dia, todas editáveis;
   **Compras** (antigo Estoque) e **Resumo** (antigos Relatórios) com exportação CSV para o contador.
 - **Ajustes**: serviços, formas de pagamento, intervalo entre atendimentos, mensagens prontas,

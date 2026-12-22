@@ -303,7 +303,12 @@ function ClientsPage() {
             icon={Users}
             title="Nenhum cadastro ainda"
             text="Cadastre aqui ou direto no novo agendamento."
-            action={<button type="button" className="btn-primary" onClick={() => setCreating(true)}><UserPlus size={20} /> Cadastrar cliente</button>}
+            action={
+              <div className="flex flex-col items-center gap-2">
+                <button type="button" className="btn-primary" onClick={() => setCreating(true)}><UserPlus size={20} /> Cadastrar cliente</button>
+                <Link href="/settings?tab=importar" className="btn-ghost text-brand">Importar do celular</Link>
+              </div>
+            }
           />
         </div>
       ) : filter === 'voltar' ? (

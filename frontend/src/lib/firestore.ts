@@ -30,6 +30,7 @@ import { cleanDuration, findConflict } from './domain/slots'
 import { BLOCK_REASON_MAX, parseWorkingHours, type Block } from './domain/workingHours'
 import { fullName, healthConsent } from './domain/clients'
 import { cleanTags } from './domain/tags'
+import type { ImportRow } from './domain/importContacts'
 import { addNote, cleanNotes, removeNote, type ClientNote } from './domain/notes'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
@@ -365,6 +366,26 @@ export async function anonymizeClient(client: Client) {
   for (const a of plan.appointments) batch.update(tenantDoc('appointments', a.id), { ...a.fields, updatedAt: serverTimestamp() })
   for (const f of plan.financials) batch.update(tenantDoc('financials', f.id), f.fields)
   return commit(() => batch.commit())
+}
+
+// ─── Importar contatos ───────────────────────────────────────────────────────
+
+/** Grava os contatos em lotes de até 450 (o limite do Firestore é 500 por gravação). */
+export async function importClients(rows: ImportRow[], onProgress?: (done: number) => void): Promise<'saved' | 'queued'> {
+  let result: 'saved' | 'queued' = 'saved'
+  for (let i = 0; i < rows.length; i += 450) {
+    const batch = writeBatch(db)
+    for (const r of rows.slice(i, i + 450)) {
+      batch.set(doc(col('clients')), {
+        firstName: r.firstName, lastName: r.lastName, contactType: 'whatsapp', phone: r.phone, instagram: '', facebook: '',
+        birthday: r.birthday, skinType: '', allergies: '', preferences: '', notes: '',
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      })
+    }
+    if (await commit(() => batch.commit(), 20000) === 'queued') result = 'queued'
+    onProgress?.(Math.min(rows.length, i + 450))
+  }
+  return result
 }
 
 // ─── Anotações com data ──────────────────────────────────────────────────────
