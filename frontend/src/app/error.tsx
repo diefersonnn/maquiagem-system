@@ -2,11 +2,13 @@
 
 import { useEffect } from 'react'
 import BrandMark from '@/components/ui/BrandMark'
+import { reportError } from '@/lib/errorReport'
 
 /** Erro inesperado numa tela: mensagem com saída, no lugar da tela branca do Next. */
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error(error)
+    reportError(error)
   }, [error])
 
   return (
