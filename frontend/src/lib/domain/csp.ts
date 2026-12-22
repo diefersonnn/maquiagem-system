@@ -29,6 +29,21 @@ export function originOf(url: string | undefined): string | null {
 export interface CspEnv {
   NEXT_PUBLIC_BILLING_URL?: string
   NEXT_PUBLIC_PAGES_URL?: string
+  /** Com a chave do reCAPTCHA, o App Check do Firebase liga e precisa destes endereços do Google */
+  NEXT_PUBLIC_RECAPTCHA_SITE_KEY?: string
+  /** Testes de tela: o app fala com o emulador deste computador (ver firebase.ts) */
+  NEXT_PUBLIC_FIREBASE_EMULATOR?: string
+  NEXT_PUBLIC_FIREBASE_PROJECT_ID?: string
+}
+
+/** Login e banco do emulador, só no build dos testes de tela (projeto demo-, que não existe no Firebase). */
+const EMULATOR = ['http://127.0.0.1:9095', 'http://127.0.0.1:8085', 'ws://127.0.0.1:8085']
+
+/** O que o App Check (reCAPTCHA v3) carrega: o script, o quadro invisível e a troca do token. */
+const RECAPTCHA = {
+  script: ['https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/'],
+  frame: ['https://www.google.com/recaptcha/', 'https://recaptcha.google.com/recaptcha/'],
+  connect: ['https://content-firebaseappcheck.googleapis.com', 'https://www.google.com/recaptcha/'],
 }
 
 /** A política, sem os hashes dos scripts. */
@@ -36,16 +51,18 @@ export function buildPolicy(env: CspEnv, scriptHashes: string[]): string {
   const billing = originOf(env.NEXT_PUBLIC_BILLING_URL)
   const pages = originOf(env.NEXT_PUBLIC_PAGES_URL)
   const servers = [billing, pages].filter((o): o is string => o !== null)
+  const emulator = env.NEXT_PUBLIC_FIREBASE_EMULATOR === '1' && !!env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.startsWith('demo-') ? EMULATOR : []
+  const captcha = env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY?.trim() ? RECAPTCHA : { script: [], frame: [], connect: [] }
   const directives: [string, string[]][] = [
     ['default-src', ["'self'"]],
-    ['script-src', ["'self'", ...scriptHashes.map(h => `'${h}'`)]],
+    ['script-src', ["'self'", ...scriptHashes.map(h => `'${h}'`), ...captcha.script]],
     // Os componentes usam style="" em poucos lugares, e a prévia de Minha página tem <style> próprio
     ['style-src', ["'self'", "'unsafe-inline'"]],
     // A foto de Minha página é lida no aparelho (data: e blob:); a prévia usa os arquivos do servidor das páginas
     ['img-src', ["'self'", 'data:', 'blob:', ...(pages ? [pages] : [])]],
     ['font-src', ["'self'", ...(pages ? [pages] : [])]],
-    ['connect-src', ["'self'", ...FIREBASE, ...servers]],
-    ['frame-src', ["'self'"]],
+    ['connect-src', ["'self'", ...FIREBASE, ...servers, ...captcha.connect, ...emulator]],
+    ['frame-src', ["'self'", ...captcha.frame]],
     ['worker-src', ["'self'"]],
     ['manifest-src', ["'self'"]],
     ['object-src', ["'none'"]],

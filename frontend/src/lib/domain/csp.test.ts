@@ -17,6 +17,19 @@ describe('originOf', () => {
 })
 
 describe('buildPolicy', () => {
+  it('libera o emulador só no build dos testes de tela, com projeto demo-', () => {
+    expect(buildPolicy({ NEXT_PUBLIC_FIREBASE_EMULATOR: '1', NEXT_PUBLIC_FIREBASE_PROJECT_ID: 'blush-producao' }, [])).not.toContain('127.0.0.1')
+    expect(buildPolicy({ NEXT_PUBLIC_FIREBASE_EMULATOR: '1', NEXT_PUBLIC_FIREBASE_PROJECT_ID: 'demo-blush' }, [])).toContain('http://127.0.0.1:9095')
+  })
+
+  it('libera o reCAPTCHA só quando o App Check está ligado', () => {
+    expect(buildPolicy({}, [])).not.toContain('recaptcha')
+    const policy = buildPolicy({ NEXT_PUBLIC_RECAPTCHA_SITE_KEY: 'chave' }, [])
+    expect(policy).toMatch(/script-src [^;]*https:\/\/www\.gstatic\.com\/recaptcha\//)
+    expect(policy).toMatch(/frame-src 'self' https:\/\/www\.google\.com\/recaptcha\//)
+    expect(policy).toMatch(/connect-src [^;]*https:\/\/content-firebaseappcheck\.googleapis\.com/)
+  })
+
   it('libera o Firebase e os dois servidores, e nada além', () => {
     const policy = buildPolicy({ NEXT_PUBLIC_BILLING_URL: 'https://cobranca.exemplo', NEXT_PUBLIC_PAGES_URL: 'https://paginas.exemplo/' }, [])
     const connect = policy.split('; ').find(d => d.startsWith('connect-src'))

@@ -500,7 +500,7 @@ Outra alternativa sem custo: o `firebase.json` já deixa o site pronto para o Fi
 - Os outros cabeçalhos ficam em `frontend/public/_headers` (Cloudflare) e no `firebase.json`: nosniff, Referrer-Policy,
   X-Frame-Options, Permissions-Policy (sem câmera, microfone e localização), HSTS e Cross-Origin-Opener-Policy.
 
-## Segurança: duas configurações feitas à mão no Console
+## Segurança: três configurações feitas à mão no Console
 
 Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem você ver.
 
@@ -512,6 +512,15 @@ Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem 
 2. **Criação de contas**: em Authentication › Configurações › Ações do usuário. Fica desligada no `amaquiagem-system`,
    sempre. No `blush-producao`, só é ligada depois que o site novo estiver no ar e conferido. A exclusão de contas
    fica desligada em todos os projetos.
+3. **App Check** (prova de que o pedido veio do app, com reCAPTCHA v3 invisível):
+   1. Crie uma chave reCAPTCHA v3 (baseada em pontuação) para o domínio do app, em console.cloud.google.com › Security › reCAPTCHA,
+      no projeto `blush-producao`. Guarde a chave do site e a chave secreta.
+   2. Em Firebase › App Check › Apps, registre o app da Web com o provedor reCAPTCHA v3 e a **chave secreta**.
+   3. Na Cloudflare (build do site), crie a variável `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` com a **chave do site** e publique de novo.
+      Sem ela, o app funciona como antes, sem App Check.
+   4. Em App Check › APIs, espere alguns dias com as métricas e então: **Authentication: Aplicar (Enforce)**.
+      **Cloud Firestore: deixe só monitorando, nunca Aplicar**: os servidores da Cloudflare (cobrança e páginas)
+      leem o Firestore com o login da pessoa e não têm como mandar a prova; aplicar ali derruba a assinatura e a Minha página.
 
 ## Migração
 
