@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import Link from 'next/link'
-import { Ban, CalendarClock, Check, CheckCheck, ChevronRight, RotateCcw, UserX } from 'lucide-react'
+import { Ban, CalendarClock, CalendarPlus, Check, CheckCheck, ChevronRight, RotateCcw, UserX } from 'lucide-react'
 import type { AppointmentStatus, AppointmentView } from '@/types'
 import Sheet from '@/components/ui/Sheet'
 import { Loading } from '@/components/ui/bits'
@@ -22,6 +22,8 @@ import { isOpen } from '@/lib/domain/status'
 import { capitalize } from '@/lib/domain/text'
 import StatusTag from './StatusTag'
 import { HoldButton } from '@/components/ui/HoldButton'
+import { downloadText } from '@/lib/backup'
+import { eventIcs } from '@/lib/domain/calendar'
 
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -162,6 +164,22 @@ export default function AppointmentSheet({
             {view.status === 'SCHEDULED' && !passed && (
               <button type="button" className="btn-soft" disabled={!!busy} onClick={() => changeStatus('CONFIRMED', 'Confirmado')}>
                 <CheckCheck size={20} /> Ela confirmou
+              </button>
+            )}
+            {!passed && (
+              <button
+                type="button"
+                className="btn-outline"
+                onClick={() => downloadText(`atendimento-${view.id}.ics`, eventIcs({
+                  id: view.id,
+                  start: view.date,
+                  minutes: ref.settings.intervalMinutes || 60,
+                  title: `${view.clientLabel} · ${view.serviceLabel}`,
+                  description: [formatCurrency(view.value), view.notes].filter(Boolean).join('\n'),
+                  alarmMinutes: 60,
+                }, new Date()), 'text/calendar;charset=utf-8')}
+              >
+                <CalendarPlus size={20} /> Pôr na agenda do celular
               </button>
             )}
             <div className="grid grid-cols-2 gap-2">
