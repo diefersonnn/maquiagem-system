@@ -6,7 +6,11 @@ import {
 describe('pedaços', () => {
   it('telefone com DDD no formato do app', () => {
     expect(importPhone('+55 11 98765-4321')).toBe('(11) 98765-4321')
-    expect(importPhone('011 3333-4444')).toBe('(11) 3333-4444')
+    expect(importPhone('011 98765-4321')).toBe('(11) 98765-4321')
+    expect(importPhone('(11) 3333-4444')).toBeNull() // fixo
+    expect(importPhone('011 3333-4444')).toBeNull()
+    expect(importPhone('(10) 98765-4321')).toBeNull() // DDD que não existe
+    expect(importPhone('(20) 98765-4321')).toBeNull()
     expect(importPhone('0055 (21) 99999-0000')).toBe('(21) 99999-0000')
     expect(importPhone('98765-4321')).toBeNull()
     expect(importPhone('+1 415 555 0100 22')).toBeNull()
