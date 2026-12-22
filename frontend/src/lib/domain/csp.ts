@@ -39,7 +39,7 @@ export interface CspEnv {
 /** Login e banco do emulador, só no build dos testes de tela (projeto demo-, que não existe no Firebase). */
 const EMULATOR = ['http://127.0.0.1:9095', 'http://127.0.0.1:8085', 'ws://127.0.0.1:8085']
 
-/** O que o App Check (reCAPTCHA v3) carrega: o script, o quadro invisível e a troca do token. */
+/** O que o App Check (Fraud Defense, em google.com/recaptcha/enterprise) carrega: o script, o quadro invisível e a troca do token. */
 const RECAPTCHA = {
   script: ['https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/'],
   frame: ['https://www.google.com/recaptcha/', 'https://recaptcha.google.com/recaptcha/'],
