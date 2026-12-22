@@ -4,9 +4,8 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
 
-# O nome destes arquivos muda a cada versão, então podem ficar guardados no aparelho
-/_next/static/*
-  Cache-Control: public, max-age=31536000, immutable
+# Sem "immutable" em /_next/static: o _headers vale também para o 404, e um 404 recebido durante uma
+# publicação ficaria guardado no aparelho por um ano. Quem guarda esses arquivos é o service worker (sw.js).
 
 # Os endereços de teste ficam fora das buscas
 https://:projeto.:conta.workers.dev/*
