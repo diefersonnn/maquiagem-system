@@ -198,6 +198,7 @@ export function settingsFrom(entries: { id: string; value: string }[], defaults:
     winBackTemplate: map.get(SETTING_KEYS.winBack)?.trim() || defaults.winBack,
     birthdayTemplate: map.get(SETTING_KEYS.birthday)?.trim() || defaults.birthday,
     workingHours: parseWorkingHours(map.get(SETTING_KEYS.workingHours)),
+    publicTimes: map.get(SETTING_KEYS.publicTimes) === '1',
   }
 }
 
@@ -453,6 +454,7 @@ const SETTING_LABELS: Record<string, string> = {
   [SETTING_KEYS.winBack]: 'Mensagem para chamar de volta (WhatsApp)',
   [SETTING_KEYS.birthday]: 'Mensagem de aniversário (WhatsApp)',
   [SETTING_KEYS.workingHours]: 'Horário de trabalho e almoço',
+  [SETTING_KEYS.publicTimes]: 'Minha página mostra os horários livres',
 }
 
 export function saveSetting(key: string, value: string) {

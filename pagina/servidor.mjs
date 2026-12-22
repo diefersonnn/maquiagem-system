@@ -6,6 +6,7 @@
  *   GET    /api/pagina          a página de quem chamou, no ar ou não
  *   PUT    /api/pagina          grava e põe no ar
  *   DELETE /api/pagina          tira do ar
+ *   PUT    /api/horarios        troca os horários livres (só dia e hora) que a página mostra
  *
  * O suporte usa os mesmos três, com ?espaco=, e só no espaço em que entrou.
  */
@@ -15,7 +16,8 @@ import { PLATFORM_NAME } from '../frontend/src/lib/brand.ts'
 import { cleanPage, cleanPhoto, slugProblem } from '../frontend/src/lib/domain/publicPage.ts'
 import { renderMissing, renderPage } from '../frontend/src/lib/domain/publicPageHtml.ts'
 import { accessState, READ_ONLY_MESSAGE } from '../frontend/src/lib/domain/subscription.ts'
-import { pageOfSpace, publicPage, publicPhoto, publish, takeOffline } from './banco.mjs'
+import { cleanTimes, pageDays, upcomingTimes } from '../frontend/src/lib/domain/publicTimes.ts'
+import { pageOfSpace, publicPage, publicPhoto, publish, saveTimes, takeOffline, timesOf } from './banco.mjs'
 
 /** Nome que recebe o app: pagina.<domínio>/api/pagina */
 const SERVER_NAME = 'pagina'
@@ -59,6 +61,7 @@ async function visit(env, url) {
       url: link,
       photo: page.hasPhoto ? `${link}/foto?v=${page.updatedAt}` : '',
       assets: '',
+      days: page.showTimes ? pageDays(upcomingTimes(await timesOf(env.DB, page.space), Date.now())) : [],
     })
     : renderMissing('')
   return new Response(html, { status: page ? 200 : 404, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } })
@@ -88,6 +91,15 @@ function checked(clean, value) {
   }
 }
 
+async function updateTimes(env, request, url) {
+  if (request.method !== 'PUT') throw new UserError(405, 'Pedido não aceito.')
+  const space = await callerSpace(env, request, url)
+  const body = await request.json().catch(() => null)
+  const times = checked(cleanTimes, body?.horarios)
+  await saveTimes(env.DB, space, times, Date.now())
+  return { horarios: times.length }
+}
+
 async function manage(env, request, url) {
   if (!['GET', 'PUT', 'DELETE'].includes(request.method)) throw new UserError(405, 'Pedido não aceito.')
   const space = await callerSpace(env, request, url)
@@ -106,7 +118,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     const { slug, path } = target(url, env.PAGES_DOMAIN)
-    const api = slug === 'api' && path === '/pagina'
+    const api = slug === 'api' && (path === '/pagina' || path === '/horarios')
     const headers = api ? {
       'Access-Control-Allow-Origin': env.APP_ORIGIN ?? '',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
@@ -118,7 +130,7 @@ export default {
     try {
       if (api) {
         if (!env.FIREBASE_PROJECT_ID || !env.APP_ORIGIN) throw new Error('Faltam variáveis: FIREBASE_PROJECT_ID e APP_ORIGIN')
-        return Response.json(await manage(env, request, url), { headers })
+        return Response.json(await (path === '/horarios' ? updateTimes : manage)(env, request, url), { headers })
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') throw new UserError(405, 'Pedido não aceito.')
       return await visit(env, url)

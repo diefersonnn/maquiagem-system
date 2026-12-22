@@ -190,9 +190,39 @@ export function planBlock(day: Date, allDay: boolean, from: string, to: string):
 /** Horários livres do dia dentro do expediente, sem o almoço e os bloqueios. Folga → nenhum. */
 export function workingSlots(
   day: Date, busy: Busy[], intervalMinutes: number, hours: WorkingHours, blocks: Block[],
-  opts: { excludeId?: string; duration?: number | null } = {},
+  opts: { excludeId?: string; duration?: number | null; stepMinutes?: number } = {},
 ): Date[] {
   const range = hours.days[day.getDay()]
   if (!range) return []
   return freeSlots(day, [...busy, ...unavailableAsBusy(day, hours, blocks)], intervalMinutes, { ...opts, range })
+}
+
+/** "2026-12-24T14:00-03:00": dia e hora do aparelho, com o fuso, para a página pública. */
+export function toZonedIso(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const offset = -date.getTimezoneOffset()
+  const sign = offset >= 0 ? '+' : '-'
+  const abs = Math.abs(offset)
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+    + `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
+}
+
+/**
+ * Horários livres dos próximos dias para a página pública: de hora em hora, dentro do expediente,
+ * fora do almoço, dos bloqueios e dos atendimentos, a partir de 2 horas depois de agora.
+ * Só dia e hora: nada de quem está marcado.
+ */
+export function pageFreeTimes(
+  now: Date, days: number, busy: Busy[], intervalMinutes: number, hours: WorkingHours, blocks: Block[], max = 200,
+): string[] {
+  const from = now.getTime() + 2 * 3_600_000
+  const out: string[] = []
+  for (let i = 0; i < days && out.length < max; i++) {
+    const day = at(now, 0)
+    day.setDate(day.getDate() + i)
+    for (const slot of workingSlots(day, busy, intervalMinutes, hours, blocks, { stepMinutes: 60 })) {
+      if (slot.getTime() >= from && out.length < max) out.push(toZonedIso(slot))
+    }
+  }
+  return out
 }

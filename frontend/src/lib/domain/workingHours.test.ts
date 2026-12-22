@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { toTimeInput } from './dates'
 import {
   blockLabel, blocksOnDay, DEFAULT_WORKING_HOURS, formatClock, hoursWarning, parseClock, parseWorkingHours,
-  planBlock, serializeWorkingHours, warningText, workingHoursProblem, workingSlots, type Block, type WorkingHours,
+  pageFreeTimes, planBlock, serializeWorkingHours, toZonedIso, warningText, workingHoursProblem, workingSlots, type Block, type WorkingHours,
 } from './workingHours'
 
 // 19/12/2026 é sábado; 20/12, domingo
@@ -120,5 +120,20 @@ describe('bloqueios', () => {
     expect(blocksOnDay([lunch, allDay], sun)).toEqual([])
     expect(blockLabel(allDay, sat)).toBe('Dia todo')
     expect(blockLabel(lunch, sat)).toBe('12:00 às 14:00')
+  })
+})
+
+describe('horários para a página pública', () => {
+  it('dia e hora com o fuso', () => {
+    expect(toZonedIso(at(14))).toBe('2026-12-19T14:00-03:00')
+  })
+
+  it('de hora em hora, no expediente, sem o que está ocupado e a partir de 2 h depois de agora', () => {
+    const now = at(9, 30) // sábado
+    const busy = [{ date: at(15), status: 'SCHEDULED' as const, duration: 60 }]
+    const times = pageFreeTimes(now, 2, busy, 45, hours, [])
+    expect(times.filter(t => t.startsWith('2026-12-19')).map(t => t.slice(11, 16))).toEqual(['13:00', '14:00', '16:00', '17:00'])
+    // Domingo é folga
+    expect(times.some(t => t.startsWith('2026-12-20'))).toBe(false)
   })
 })

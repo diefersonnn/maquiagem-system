@@ -22,7 +22,7 @@ afterEach(() => { globalThis.fetch = realFetch; console.error = realError })
 const admin = (uid, pagoAte) => ({
   role: { stringValue: 'admin' }, tenantId: { stringValue: `esp-${uid}` }, ...(pagoAte && { pagoAte: { timestampValue: new Date(pagoAte).toISOString() } }),
 })
-const page = { slug: 'ana', name: 'Ana Exemplo', city: '', about: '', phone: '00900000000', instagram: '', services: [{ id: 's', name: 'Noiva', price: 300 }] }
+const page = { slug: 'ana', name: 'Ana Exemplo', city: '', about: '', phone: '00900000000', instagram: '', services: [{ id: 's', name: 'Noiva', price: 300 }], showTimes: false }
 const PHOTO = `/9j/${'AAAA'.repeat(10)}`
 
 const visit = (url, init) => servidor.fetch(new Request(url.startsWith('/') ? `https://teste.workers.dev${url}` : url, init), env)
@@ -137,4 +137,28 @@ test('só o app chama pelo navegador, e um erro interno não conta o motivo', as
   assert.equal(response.status, 500)
   assert.equal(await response.text(), 'A página não respondeu. Tente de novo daqui a pouco.')
   assert.equal(errors.length, 2)
+})
+
+test('horários livres: só dia e hora, e só aparecem quando a página mostra', async () => {
+  const put = (uid, body) => visit('/api/horarios', { method: 'PUT', headers: { Authorization: `Bearer x.${btoa(JSON.stringify({ user_id: uid }))}.x` }, body: JSON.stringify(body) })
+  const hour = 3_600_000
+  const iso = ms => new Date(ms - 3 * hour).toISOString().slice(0, 16) + '-03:00'
+  const soon = iso(Date.now() + 3 * hour), past = iso(Date.now() - 3 * hour), far = iso(Date.now() + 30 * DAY)
+
+  assert.equal((await put('ana', { horarios: [{ nome: 'Ana' }] })).status, 400)
+  const saved = await put('ana', { horarios: [soon, past, far] })
+  assert.equal(saved.status, 200)
+  assert.deepEqual(await saved.json(), { horarios: 3 })
+
+  await api('ana', 'PUT', page)
+  assert.doesNotMatch(await (await visit('/ana')).text(), /Horários livres/)
+  await api('ana', 'PUT', { ...page, showTimes: true })
+  const html = await (await visit('/ana')).text()
+  assert.match(html, /Horários livres/)
+  assert.match(html, new RegExp(`>${soon.slice(11, 16)}<`))
+  assert.equal((html.match(/class="t"/g) ?? []).length, 1)
+
+  // Cada espaço só troca os próprios horários
+  await put('bia', { horarios: [] })
+  assert.equal((await (await visit('/ana')).text()).match(/class="t"/g)?.length, 1)
 })

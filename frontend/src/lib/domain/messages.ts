@@ -14,6 +14,7 @@ export const SETTING_KEYS = {
   winBack: 'whatsapp_winback_template',
   birthday: 'whatsapp_birthday_template',
   workingHours: 'working_hours',
+  publicTimes: 'public_page_times',
 } as const
 
 export const DEFAULT_INTERVAL_MINUTES = 45

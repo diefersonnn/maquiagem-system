@@ -3,7 +3,7 @@ import { cleanPage, cleanPhoto, PAGE_LIMITS, PHOTO_MAX_BYTES, RESERVED_SLUGS, sl
 
 const page: PublicPage = {
   slug: 'ana-exemplo', name: 'Ana Exemplo', city: 'São Paulo', about: 'Maquiagem para festas.', phone: '00900000000', instagram: 'ana.exemplo',
-  services: [{ id: 's1', name: 'Maquiagem social', price: 150 }, { id: 's2', name: 'Noiva', price: null }],
+  services: [{ id: 's1', name: 'Maquiagem social', price: 150 }, { id: 's2', name: 'Noiva', price: null }], showTimes: false,
 }
 
 describe('endereço da página', () => {

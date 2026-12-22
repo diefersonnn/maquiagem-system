@@ -114,4 +114,6 @@ export interface AppSettings {
   birthdayTemplate: string
   /** Horário de trabalho e almoço (Ajustes > Agenda) */
   workingHours: WorkingHours
+  /** A página pública mostra os horários livres: o app mantém a lista atualizada */
+  publicTimes: boolean
 }

@@ -28,6 +28,9 @@ const call = (method: 'GET' | 'PUT' | 'DELETE', body?: object) =>
 
 export const loadPage = () => call('GET')
 export const publishPage = (page: PublicPage, photo: string | null) => call('PUT', { ...page, photo })
+/** Troca os horários livres que a página mostra (só dia e hora). */
+export const sendFreeTimes = (times: string[]) =>
+  callServer<{ horarios: number }>(`${PAGES_URL}/api/horarios?espaco=${encodeURIComponent(currentTenant())}`, 'PUT', { horarios: times })
 /** Guarda a página e o endereço, para publicar de novo depois. */
 export const takePageOffline = () => call('DELETE')
 
