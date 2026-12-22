@@ -173,7 +173,7 @@ export default function AppointmentSheet({
                 onClick={() => downloadText(`atendimento-${view.id}.ics`, eventIcs({
                   id: view.id,
                   start: view.date,
-                  minutes: ref.settings.intervalMinutes || 60,
+                  minutes: view.duration || ref.settings.intervalMinutes || 60,
                   title: `${view.clientLabel} · ${view.serviceLabel}`,
                   description: [formatCurrency(view.value), view.notes].filter(Boolean).join('\n'),
                   alarmMinutes: 60,

@@ -7,20 +7,51 @@ export interface Busy {
   id?: string
   date: Date
   status: AppointmentStatus
+  /** Quanto tempo o atendimento ocupa, em minutos. Sem duração (antigos), ocupa o intervalo de Ajustes */
+  duration?: number | null
+}
+
+/** Duração válida de um serviço ou atendimento: de 5 min a 12 h, em minutos inteiros; o resto vira sem duração. */
+export function cleanDuration(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : Number(value)
+  return Number.isInteger(n) && n >= 5 && n <= 720 ? n : null
+}
+
+/** 45 → "45 min", 60 → "1 h", 90 → "1 h 30" */
+export function formatDuration(minutes: number): string {
+  const h = Math.floor(minutes / 60), m = minutes % 60
+  if (h === 0) return `${m} min`
+  return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`
+}
+
+/** Minutos que um atendimento ocupa: a duração dele ou, sem ela, o intervalo de Ajustes. */
+export function occupiedMinutes(duration: number | null | undefined, intervalMinutes: number): number {
+  return duration && duration > 0 ? duration : Math.max(0, intervalMinutes)
+}
+
+/** Quando termina: início mais o tempo que ocupa. */
+export function endOf(b: Busy, intervalMinutes: number): Date {
+  return new Date(b.date.getTime() + occupiedMinutes(b.duration, intervalMinutes) * 60_000)
 }
 
 /**
- * Outro atendimento a menos de `intervalMinutes` deste horário (cancelados e faltas não contam).
- * Exatamente no intervalo mínimo não é conflito: 09:00 e 09:45 com intervalo de 45 min podem.
+ * Outro atendimento ocupando o mesmo tempo (cancelados e faltas não contam). Cada um ocupa a própria
+ * duração ou, sem ela, o intervalo de Ajustes: com 45 min, 09:00 e 09:45 podem; com uma noiva de 3 h
+ * às 09:00, nada cabe antes do meio-dia. Encostar no fim do outro não é conflito.
  */
-export function findConflict<T extends Busy>(date: Date, busy: T[], intervalMinutes: number, excludeId?: string): T | null {
-  if (intervalMinutes <= 0) return null
-  const limit = intervalMinutes * 60_000
-  return busy.find(b =>
-    (excludeId === undefined || b.id !== excludeId)
-    && isActive(b.status)
-    && Math.abs(b.date.getTime() - date.getTime()) < limit,
-  ) ?? null
+export function findConflict<T extends Busy>(
+  date: Date, busy: T[], intervalMinutes: number, excludeId?: string, duration?: number | null,
+): T | null {
+  const start = date.getTime()
+  const end = start + occupiedMinutes(duration, intervalMinutes) * 60_000
+  return busy.find(b => {
+    if ((excludeId !== undefined && b.id === excludeId) || !isActive(b.status)) return false
+    const bStart = b.date.getTime()
+    const bEnd = endOf(b, intervalMinutes).getTime()
+    // Sem tempo nenhum dos dois lados (intervalo 0 e sem duração), nada conflita
+    if (end === start && bEnd === bStart) return false
+    return start < bEnd && bStart < end
+  }) ?? null
 }
 
 /** Horários sugeridos para um dia: de 30 em 30 min, sem os que conflitam. */
@@ -28,29 +59,30 @@ export function freeSlots(
   day: Date,
   busy: Busy[],
   intervalMinutes: number,
-  opts: { fromHour?: number; toHour?: number; stepMinutes?: number; excludeId?: string } = {},
+  opts: { fromHour?: number; toHour?: number; stepMinutes?: number; excludeId?: string; duration?: number | null } = {},
 ): Date[] {
-  const { fromHour = 6, toHour = 21, stepMinutes = 30, excludeId } = opts
+  const { fromHour = 6, toHour = 21, stepMinutes = 30, excludeId, duration } = opts
   const slots: Date[] = []
   for (let minutes = fromHour * 60; minutes <= toHour * 60; minutes += stepMinutes) {
     const slot = withTime(day, Math.floor(minutes / 60), minutes % 60)
-    if (!findConflict(slot, busy, intervalMinutes, excludeId)) slots.push(slot)
+    if (!findConflict(slot, busy, intervalMinutes, excludeId, duration)) slots.push(slot)
   }
   return slots
 }
 
 /**
  * Buracos entre atendimentos do mesmo dia onde cabe mais um ("Livre · 45 min · Encaixar").
- * O primeiro horário livre começa `intervalMinutes` depois do atendimento anterior.
+ * O buraco começa quando o anterior termina e precisa de pelo menos o intervalo de Ajustes.
  */
 export function dayGaps(busy: Busy[], intervalMinutes: number): { start: Date; minutes: number }[] {
   if (intervalMinutes <= 0) return []
-  const times = busy.filter(b => isActive(b.status)).map(b => b.date.getTime()).sort((a, b) => a - b)
+  const list = busy.filter(b => isActive(b.status)).sort((a, b) => a.date.getTime() - b.date.getTime())
   const gaps: { start: Date; minutes: number }[] = []
-  for (let i = 0; i < times.length - 1; i++) {
-    const start = times[i] + intervalMinutes * 60_000
-    const minutes = Math.round((times[i + 1] - start) / 60_000)
-    if (minutes >= intervalMinutes) gaps.push({ start: new Date(start), minutes })
+  let freeFrom = list.length ? endOf(list[0], intervalMinutes).getTime() : 0
+  for (let i = 1; i < list.length; i++) {
+    const minutes = Math.round((list[i].date.getTime() - freeFrom) / 60_000)
+    if (minutes >= intervalMinutes) gaps.push({ start: new Date(freeFrom), minutes })
+    freeFrom = Math.max(freeFrom, endOf(list[i], intervalMinutes).getTime())
   }
   return gaps
 }

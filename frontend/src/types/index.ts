@@ -24,6 +24,8 @@ export interface Service {
   id: string
   name: string
   price: number
+  /** Minutos que o serviço leva (opcional: sem ele, vale o intervalo de Ajustes) */
+  duration?: number | null
   active: boolean
   createdAt: Date | null
 }
@@ -47,6 +49,7 @@ export interface Appointment {
   notes: string | null
   value: number
   deposit: number               // sinal já pago (0 quando não há)
+  duration?: number | null      // minutos que ocupa, gravado no agendamento (antigos: sem, vale o intervalo)
   clientName: string | null     // gravado no atendimento a partir de agora (os antigos não têm)
   serviceName: string | null
   createdAt: Date | null

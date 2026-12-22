@@ -26,7 +26,7 @@ import { isValidMoney, round2 } from './domain/money'
 import { isAppointmentStatus, isOpen } from './domain/status'
 import { planAppointmentFinancials, type FinancialOp, type LinkedFinancial, type SyncAppointment } from './domain/finance'
 import { DEFAULT_INTERVAL_MINUTES, SETTING_KEYS } from './domain/messages'
-import { findConflict } from './domain/slots'
+import { cleanDuration, findConflict } from './domain/slots'
 import { fullName, healthConsent } from './domain/clients'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
@@ -90,7 +90,7 @@ export function toClient(snap: Snap): Client | null {
 export function toService(snap: Snap): Service | null {
   const d = dataOf(snap)
   if (!d) return null
-  return { id: snap.id, name: text(d.name) || 'Serviço', price: num(d.price), active: d.active !== false, createdAt: toDate(d.createdAt) }
+  return { id: snap.id, name: text(d.name) || 'Serviço', price: num(d.price), duration: cleanDuration(d.duration), active: d.active !== false, createdAt: toDate(d.createdAt) }
 }
 
 export function toPaymentMethod(snap: Snap): PaymentMethod | null {
@@ -114,6 +114,7 @@ export function toAppointment(snap: Snap): Appointment | null {
     notes: textOrNull(d.notes),
     value: num(d.value),
     deposit: num(d.deposit),
+    duration: cleanDuration(d.duration),
     clientName: textOrNull(d.clientName),
     serviceName: textOrNull(d.serviceName),
     createdAt: toDate(d.createdAt),
@@ -353,11 +354,12 @@ export async function deleteClient(id: string) {
 
 // ─── Serviços e formas de pagamento ──────────────────────────────────────────
 
-export function saveService(input: { name: string; price: number }, id?: string) {
+export function saveService(input: { name: string; price: number; duration?: number | null }, id?: string) {
   const name = input.name.trim()
   if (!name) throw new Error('Informe o nome do serviço')
   if (!isValidMoney(input.price)) throw new Error('Informe um preço válido')
-  const fields = { name, price: round2(input.price) }
+  if (input.duration != null && cleanDuration(input.duration) === null) throw new Error('A duração vai de 5 min a 12 h')
+  const fields = { name, price: round2(input.price), duration: cleanDuration(input.duration) }
   if (id) return commit(() => updateDoc(tenantDoc('services', id), { ...fields, updatedAt: serverTimestamp() }))
   return commit(() => setDoc(doc(col('services')), { ...fields, active: true, createdAt: serverTimestamp() }))
 }
@@ -408,6 +410,8 @@ export interface AppointmentInput {
   date: Date
   value: number
   deposit: number
+  /** Minutos que ocupa (null: vale o intervalo de Ajustes) */
+  duration: number | null
   notes: string | null
   status: AppointmentStatus
 }
@@ -428,19 +432,23 @@ export function validateAppointment(input: AppointmentInput) {
   if (input.deposit > input.value) throw new Error('O sinal não pode ser maior que o valor')
 }
 
-/** Outro atendimento dentro do intervalo mínimo (lê no máximo 20 documentos). */
-export async function checkConflict(date: Date, intervalMinutes: number, excludeId?: string): Promise<Appointment | null> {
-  if (intervalMinutes <= 0) return null
-  const ms = intervalMinutes * 60_000
+/** Quanto antes do horário um atendimento pode ter começado e ainda estar ocupando (o maior permitido). */
+const LONGEST_MS = 12 * 3600_000
+
+/** Outro atendimento ocupando o mesmo tempo (lê no máximo 40 documentos, das 12 h antes até o fim deste). */
+export async function checkConflict(
+  date: Date, intervalMinutes: number, excludeId?: string, duration: number | null = null,
+): Promise<Appointment | null> {
+  const ownMs = (duration ?? Math.max(0, intervalMinutes)) * 60_000
   const snap = await readQuery(query(
     col('appointments'),
-    where('date', '>', ts(new Date(date.getTime() - ms))),
-    where('date', '<', ts(new Date(date.getTime() + ms))),
+    where('date', '>', ts(new Date(date.getTime() - LONGEST_MS))),
+    where('date', '<', ts(new Date(date.getTime() + Math.max(ownMs, 60_000)))),
     orderBy('date'),
-    limit(20),
+    limit(40),
   ))
   const list = snap.docs.map(toAppointment).filter((a): a is Appointment => !!a)
-  return findConflict(date, list, intervalMinutes, excludeId)
+  return findConflict(date, list, intervalMinutes, excludeId, duration)
 }
 
 async function readLinkedFinancials(appointmentId: string): Promise<LinkedFinancial[]> {
@@ -482,7 +490,7 @@ export async function saveAppointment(
   validateAppointment(input)
   const now = new Date()
   if (!opts.force && isOpen(input.status) && input.date.getTime() >= now.getTime()) {
-    const conflict = await checkConflict(input.date, opts.intervalMinutes, opts.id)
+    const conflict = await checkConflict(input.date, opts.intervalMinutes, opts.id, input.duration)
     if (conflict) throw new ConflictError(conflict, opts.intervalMinutes)
   }
 
@@ -497,6 +505,7 @@ export async function saveAppointment(
     serviceName: input.serviceName,
     paymentMethodId: input.paymentMethodId,
     date: ts(input.date),
+    duration: cleanDuration(input.duration),
     value: round2(input.value),
     deposit: round2(input.deposit),
     notes: input.notes?.trim() || null,

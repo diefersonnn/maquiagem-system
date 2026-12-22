@@ -42,6 +42,9 @@ export default function AppointmentRow({
           </p>
         )}
         <p className="font-display text-[19px] font-semibold num leading-tight">{formatTime(apt.date)}</p>
+        {apt.duration ? (
+          <p className="text-[13px] text-muted num leading-tight">até {formatTime(new Date(apt.date.getTime() + apt.duration * 60_000))}</p>
+        ) : null}
       </div>
       <div className="flex-1 min-w-0">
         <p className={cn('font-semibold truncate', apt.status === 'CANCELLED' && 'line-through text-muted')}>
