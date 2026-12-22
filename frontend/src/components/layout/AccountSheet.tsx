@@ -8,6 +8,7 @@ import { Avatar, Switch } from '@/components/ui/bits'
 import { useAuth } from '@/hooks/useAuth'
 import { useRefData } from '@/lib/refdata'
 import { useTheme } from '@/app/providers'
+import { initials } from '@/lib/domain/text'
 
 function AccountLinks({ onNavigate }: { onNavigate?: () => void }) {
   const { theme, toggleTheme } = useTheme()
@@ -51,7 +52,7 @@ export function AccountButton({ className }: { className?: string }) {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`rounded-full p-0.5 active:scale-95 transition ${className ?? ''}`} aria-label="Conta, ajustes e sair">
+      <button type="button" onClick={() => setOpen(true)} className={`rounded-full p-0.5 active:scale-95 transition ${className ?? ''}`} aria-label={`${initials(name || tenant.name)}: conta, ajustes e sair`}>
         <Avatar name={name || tenant.name} size={44} />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={name || 'Conta'} subtitle={<><span className="block font-semibold text-ink">{tenant.name}</span>{user?.email}</>}>

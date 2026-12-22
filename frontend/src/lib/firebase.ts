@@ -1,7 +1,7 @@
 import { initializeApp, getApps, getApp } from 'firebase/app'
-import { getAuth } from 'firebase/auth'
+import { connectAuthEmulator, getAuth } from 'firebase/auth'
 import {
-  getFirestore, initializeFirestore, memoryLocalCache, persistentLocalCache, persistentMultipleTabManager,
+  connectFirestoreEmulator, getFirestore, initializeFirestore, memoryLocalCache, persistentLocalCache, persistentMultipleTabManager,
   type Firestore,
 } from 'firebase/firestore'
 
@@ -37,4 +37,13 @@ export const auth = getAuth(app)
 /** Idioma dos e-mails de confirmação e de senha, e das páginas que os links abrem */
 auth.languageCode = 'pt-BR'
 export const db = createDb()
+
+/**
+ * Testes de tela: com NEXT_PUBLIC_FIREBASE_EMULATOR=1 e um projeto demo-, o app usa o emulador deste
+ * computador. Projeto demo- não existe no Firebase, então nunca toca num banco de verdade.
+ */
+if (process.env.NEXT_PUBLIC_FIREBASE_EMULATOR === '1' && firebaseConfig.projectId.startsWith('demo-')) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9095', { disableWarnings: true })
+  connectFirestoreEmulator(db, '127.0.0.1', 8085)
+}
 export default app

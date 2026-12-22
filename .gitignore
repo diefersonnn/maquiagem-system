@@ -32,3 +32,7 @@ blush-backup-*.json
 # OS
 .DS_Store
 Thumbs.db
+
+# Testes de tela
+tools/telas/resultados/
+tools/telas/relatorio/
