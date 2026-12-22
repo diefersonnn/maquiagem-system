@@ -1,0 +1,27 @@
+# Abre um PR quando sai versão nova de uma dependência. As correções de segurança chegam na hora;
+# o resto, uma vez por semana e agrupado, para não encher a lista de PRs.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: [/frontend, /tools]
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    groups:
+      pequenas:
+        update-types: [minor, patch]
+    # Versões novas grandes (Next, React, ESLint, Firebase) mudam o código: ficam para um PR feito à mão
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

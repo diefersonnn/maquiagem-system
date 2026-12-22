@@ -66,6 +66,8 @@ npm test
 ```
 
 O GitHub Actions roda tudo isso em cada PR (`.github/workflows/ci.yml`).
+O Dependabot (`.github/dependabot.yml`) abre um PR quando sai correção de segurança e, às segundas, um PR com as
+atualizações pequenas do `frontend` e do `tools`. Versões grandes (Next, React, ESLint, Firebase) ficam para um PR feito à mão.
 
 ## Espaços
 
