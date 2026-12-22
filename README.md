@@ -491,6 +491,15 @@ Mudança que afete direitos ou preço precisa de aviso a quem já usa, com 30 di
 Outra alternativa sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
 (`firebase deploy --only hosting --project producao`).
 
+## Segurança: cabeçalhos e política de conteúdo
+
+- Cada página do app leva uma política de segurança de conteúdo (CSP) numa `<meta>`, gravada pelo `frontend/csp.mjs` logo
+  depois do `next build`. Ela só aceita os scripts do próprio site e os que o Next escreve na página (pelo hash de cada um),
+  e só deixa o app falar com o Firebase e com os dois servidores (`NEXT_PUBLIC_BILLING_URL` e `NEXT_PUBLIC_PAGES_URL`).
+  As contas ficam em `src/lib/domain/csp.ts`. Endereço novo para o app buscar dados? Inclua lá, ou o navegador recusa.
+- Os outros cabeçalhos ficam em `frontend/public/_headers` (Cloudflare) e no `firebase.json`: nosniff, Referrer-Policy,
+  X-Frame-Options, Permissions-Policy (sem câmera, microfone e localização), HSTS e Cross-Origin-Opener-Policy.
+
 ## Segurança: duas configurações feitas à mão no Console
 
 Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem você ver.

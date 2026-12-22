@@ -1,8 +1,12 @@
 # Lido só pela Cloudflare. Os mesmos cabeçalhos estão no firebase.json.
+# A política de segurança de conteúdo (CSP) vai dentro de cada página: veja csp.mjs.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Cross-Origin-Opener-Policy: same-origin
 
 # O nome destes arquivos muda a cada versão, então podem ficar guardados no aparelho
 /_next/static/*
