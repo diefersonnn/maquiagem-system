@@ -44,6 +44,13 @@ describe.each(Object.entries(HOSTS))('buildProblems na %s', (host, { production,
       expect(buildProblems(envFor(project, production))[0]).toContain(project)
     }
   })
+
+  it('barra o emulador dos testes de tela na hospedagem', () => {
+    for (const target of [production, preview]) {
+      expect(buildProblems(envFor(PRODUCTION_PROJECT, { ...target, NEXT_PUBLIC_FIREBASE_EMULATOR: '1' }))[0]).toContain('testes de tela')
+    }
+    expect(buildProblems(envFor('demo-blush', { NEXT_PUBLIC_FIREBASE_EMULATOR: '1' }))).toEqual([])
+  })
 })
 
 describe('buildProblems', () => {

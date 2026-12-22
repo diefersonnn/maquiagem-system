@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react'
+import { reportError } from '@/lib/errorReport'
 import { errorMessage, onLateWriteError } from '@/lib/firestore'
 
 type Theme = 'light' | 'dark'
@@ -75,6 +76,18 @@ export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => onLateWriteError(err => addToast('error', `Uma alteração não foi salva: ${errorMessage(err)}`)), [addToast])
 
   // App instalável: o service worker só roda no site publicado
+  // Erros fora das telas (eventos, promessas): só o tipo e o lugar vão para o registro
+  useEffect(() => {
+    const onError = (e: ErrorEvent) => reportError(e.error ?? e)
+    const onRejection = (e: PromiseRejectionEvent) => reportError(e.reason)
+    window.addEventListener('error', onError)
+    window.addEventListener('unhandledrejection', onRejection)
+    return () => {
+      window.removeEventListener('error', onError)
+      window.removeEventListener('unhandledrejection', onRejection)
+    }
+  }, [])
+
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return
     navigator.serviceWorker.register('/sw.js').catch(() => { /* sem service worker o app funciona igual, só sem modo offline */ })

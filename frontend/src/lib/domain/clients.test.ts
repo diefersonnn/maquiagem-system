@@ -3,6 +3,7 @@ import type { Client } from '@/types'
 import {
   birthdaysInMonth, formatBirthday, isBirthdayToday, matchesClient, parseBirthday,
   searchClients, toBirthday, visitStats, winBackList,
+  healthConsent,
 } from './clients'
 
 function client(over: Partial<Client> & { id: string }): Client {
@@ -71,5 +72,22 @@ describe('aniversário', () => {
     const list = [client({ id: 'a', firstName: 'Zoe', birthday: '12-20' }), client({ id: 'b', firstName: 'Lia', birthday: '12-05' }), client({ id: 'c', firstName: 'Eva', birthday: '01-05' })]
     expect(birthdaysInMonth(list, 12).map(x => [x.client.id, x.day])).toEqual([['b', 5], ['a', 20]])
     expect(isBirthdayToday('12-12', new Date(2026, 11, 12))).toBe(true)
+  })
+})
+
+describe('healthConsent', () => {
+  const before = new Date(2026, 0, 10)
+  it('sem alergia, não guarda autorização', () => {
+    expect(healthConsent('', true, before)).toBe('clear')
+    expect(healthConsent('   ', false, null)).toBe('clear')
+  })
+  it('com alergia, exige a marcação', () => {
+    expect(healthConsent('Látex', false, null)).toBe('missing')
+    expect(healthConsent('Látex', false, before)).toBe('missing')
+  })
+  it('mantém a data da primeira autorização', () => {
+    expect(healthConsent('Látex', true, before)).toBe('keep')
+    expect(healthConsent('Látex', true, null)).toBe('now')
+    expect(healthConsent('Látex', true, undefined)).toBe('now')
   })
 })

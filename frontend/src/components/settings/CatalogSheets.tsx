@@ -7,12 +7,14 @@ import { saveService, savePaymentMethod, setPaymentMethodActive, setServiceActiv
 import { useRefData } from '@/lib/refdata'
 import { useWrite } from '@/lib/useWrite'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
+import { cleanDuration, formatDuration } from '@/lib/domain/slots'
 
 export function ServiceSheet({ service, onClose }: { service?: Service; onClose: () => void }) {
   const { texts } = useRefData()
   const { busy, run } = useWrite()
   const [name, setName] = useState(service?.name ?? '')
   const [price, setPrice] = useState(service ? moneyInput(service.price) : '')
+  const [duration, setDuration] = useState(service?.duration ? String(service.duration) : '')
   const [error, setError] = useState('')
 
   const submit = async () => {
@@ -20,7 +22,9 @@ export function ServiceSheet({ service, onClose }: { service?: Service; onClose:
     const value = parseMoney(price)
     if (!name.trim()) return setError('Informe o nome do serviço')
     if (value === null) return setError('Informe o preço (pode ser 0)')
-    if (await run('save', () => saveService({ name, price: value }, service?.id), service ? 'Serviço atualizado' : 'Serviço criado')) onClose()
+    const minutes = duration.trim() ? cleanDuration(Number(duration)) : null
+    if (duration.trim() && minutes === null) return setError('A duração vai de 5 a 720 minutos')
+    if (await run('save', () => saveService({ name, price: value, duration: minutes }, service?.id), service ? 'Serviço atualizado' : 'Serviço criado')) onClose()
   }
 
   const toggle = async () => {
@@ -62,6 +66,21 @@ export function ServiceSheet({ service, onClose }: { service?: Service; onClose:
             <input id="service-price" className="input pl-11 num" inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} placeholder="0" />
           </div>
           <p className="hint">Sugerido no agendamento; dá para mudar o valor em cada atendimento.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="service-duration">Duração</label>
+          <div className="flex items-center gap-3">
+            <input
+              id="service-duration"
+              className="input w-28 num"
+              inputMode="numeric"
+              value={duration}
+              onChange={e => setDuration(e.target.value.replace(/\D/g, '').slice(0, 3))}
+              placeholder="60"
+            />
+            <span className="text-[15px] text-muted">min{cleanDuration(Number(duration)) ? ` · ${formatDuration(Number(duration))}` : ''}</span>
+          </div>
+          <p className="hint">Quanto tempo ocupa na agenda. Em branco, vale o intervalo entre atendimentos.</p>
         </div>
         {service && !service.active && (
           <p className="rounded-2xl bg-ink/[.05] p-3 text-[15px] text-muted">

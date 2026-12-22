@@ -26,7 +26,9 @@ import { isValidMoney, round2 } from './domain/money'
 import { isAppointmentStatus, isOpen } from './domain/status'
 import { planAppointmentFinancials, type FinancialOp, type LinkedFinancial, type SyncAppointment } from './domain/finance'
 import { DEFAULT_INTERVAL_MINUTES, SETTING_KEYS } from './domain/messages'
-import { findConflict } from './domain/slots'
+import { cleanDuration, findConflict } from './domain/slots'
+import { fullName, healthConsent } from './domain/clients'
+import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
@@ -76,6 +78,8 @@ export function toClient(snap: Snap): Client | null {
     birthday: optional(d.birthday),
     skinType: optional(d.skinType),
     allergies: optional(d.allergies),
+    healthConsentAt: toDate(d.healthConsentAt),
+    anonymizedAt: toDate(d.anonymizedAt),
     preferences: optional(d.preferences),
     notes: optional(d.notes),
     createdAt: toDate(d.createdAt),
@@ -86,7 +90,7 @@ export function toClient(snap: Snap): Client | null {
 export function toService(snap: Snap): Service | null {
   const d = dataOf(snap)
   if (!d) return null
-  return { id: snap.id, name: text(d.name) || 'Serviço', price: num(d.price), active: d.active !== false, createdAt: toDate(d.createdAt) }
+  return { id: snap.id, name: text(d.name) || 'Serviço', price: num(d.price), duration: cleanDuration(d.duration), active: d.active !== false, createdAt: toDate(d.createdAt) }
 }
 
 export function toPaymentMethod(snap: Snap): PaymentMethod | null {
@@ -110,6 +114,10 @@ export function toAppointment(snap: Snap): Appointment | null {
     notes: textOrNull(d.notes),
     value: num(d.value),
     deposit: num(d.deposit),
+    duration: cleanDuration(d.duration),
+    services: Array.isArray(d.services) && d.services.length > 1
+      ? d.services.map((s: Record<string, unknown>) => ({ id: text(s?.id), name: text(s?.name), price: num(s?.price), duration: cleanDuration(s?.duration) }))
+      : null,
     clientName: textOrNull(d.clientName),
     serviceName: textOrNull(d.serviceName),
     createdAt: toDate(d.createdAt),
@@ -269,9 +277,13 @@ export interface ClientInput {
   allergies: string
   preferences: string
   notes: string
+  /** A pessoa autorizou anotar as alergias (obrigatório quando há alergia) */
+  healthConsent: boolean
 }
 
-function clientFields(input: ClientInput) {
+function clientFields(input: ClientInput, previousConsent: Date | null = null) {
+  const consent = healthConsent(input.allergies, input.healthConsent, previousConsent)
+  if (consent === 'missing') throw new Error('Marque que a pessoa autorizou anotar as alergias, ou deixe o campo vazio')
   const firstName = input.firstName.trim().replace(/\s+/g, ' ')
   const lastName = input.lastName.trim().replace(/\s+/g, ' ')
   if (!firstName) throw new Error('Informe o nome')
@@ -287,6 +299,8 @@ function clientFields(input: ClientInput) {
     allergies: input.allergies.trim(),
     preferences: input.preferences.trim(),
     notes: input.notes.trim(),
+    ...(consent === 'clear' && { healthConsentAt: null }),
+    ...(consent === 'now' && { healthConsentAt: serverTimestamp() }),
   }
 }
 
@@ -307,8 +321,31 @@ export async function createClient(input: ClientInput): Promise<{ id: string; re
   return { id: ref.id, result }
 }
 
-export function updateClient(id: string, input: ClientInput) {
-  return commit(() => updateDoc(tenantDoc('clients', id), { ...clientFields(input), updatedAt: serverTimestamp() }))
+export function updateClient(id: string, input: ClientInput, previousConsent: Date | null = null) {
+  return commit(() => updateDoc(tenantDoc('clients', id), { ...clientFields(input, previousConsent), updatedAt: serverTimestamp() }))
+}
+
+/**
+ * Pedido de exclusão de uma cliente com histórico (LGPD): tira o nome, o contato e a ficha do cadastro,
+ * o nome dos atendimentos e lançamentos dela e as observações dos atendimentos. Os valores ficam.
+ * Tudo numa gravação só: ou muda tudo, ou nada.
+ */
+export async function anonymizeClient(client: Client) {
+  const [apts, fins] = await Promise.all([
+    readQuery(query(col('appointments'), where('clientId', '==', client.id))),
+    readQuery(query(col('financials'), where('clientId', '==', client.id))),
+  ])
+  const names = [fullName(client), client.firstName, client.instagram ?? '', client.facebook ?? '']
+  const plan = planAnonymize(
+    names,
+    apts.docs.map(d => ({ id: d.id })),
+    fins.docs.map(d => ({ id: d.id, description: String(d.data().description ?? '') })),
+  )
+  const batch = writeBatch(db)
+  batch.update(tenantDoc('clients', client.id), { ...anonymizedClientFields(), anonymizedAt: serverTimestamp(), updatedAt: serverTimestamp() })
+  for (const a of plan.appointments) batch.update(tenantDoc('appointments', a.id), { ...a.fields, updatedAt: serverTimestamp() })
+  for (const f of plan.financials) batch.update(tenantDoc('financials', f.id), f.fields)
+  return commit(() => batch.commit())
 }
 
 /** Só exclui quem não tem atendimento: assim o histórico nunca fica sem dona. */
@@ -320,11 +357,12 @@ export async function deleteClient(id: string) {
 
 // ─── Serviços e formas de pagamento ──────────────────────────────────────────
 
-export function saveService(input: { name: string; price: number }, id?: string) {
+export function saveService(input: { name: string; price: number; duration?: number | null }, id?: string) {
   const name = input.name.trim()
   if (!name) throw new Error('Informe o nome do serviço')
   if (!isValidMoney(input.price)) throw new Error('Informe um preço válido')
-  const fields = { name, price: round2(input.price) }
+  if (input.duration != null && cleanDuration(input.duration) === null) throw new Error('A duração vai de 5 min a 12 h')
+  const fields = { name, price: round2(input.price), duration: cleanDuration(input.duration) }
   if (id) return commit(() => updateDoc(tenantDoc('services', id), { ...fields, updatedAt: serverTimestamp() }))
   return commit(() => setDoc(doc(col('services')), { ...fields, active: true, createdAt: serverTimestamp() }))
 }
@@ -375,6 +413,10 @@ export interface AppointmentInput {
   date: Date
   value: number
   deposit: number
+  /** Minutos que ocupa (null: vale o intervalo de Ajustes) */
+  duration: number | null
+  /** Mais de um serviço (null: só o serviceId) */
+  services: { id: string; name: string; price: number; duration: number | null }[] | null
   notes: string | null
   status: AppointmentStatus
 }
@@ -395,19 +437,23 @@ export function validateAppointment(input: AppointmentInput) {
   if (input.deposit > input.value) throw new Error('O sinal não pode ser maior que o valor')
 }
 
-/** Outro atendimento dentro do intervalo mínimo (lê no máximo 20 documentos). */
-export async function checkConflict(date: Date, intervalMinutes: number, excludeId?: string): Promise<Appointment | null> {
-  if (intervalMinutes <= 0) return null
-  const ms = intervalMinutes * 60_000
+/** Quanto antes do horário um atendimento pode ter começado e ainda estar ocupando (o maior permitido). */
+const LONGEST_MS = 12 * 3600_000
+
+/** Outro atendimento ocupando o mesmo tempo (lê no máximo 40 documentos, das 12 h antes até o fim deste). */
+export async function checkConflict(
+  date: Date, intervalMinutes: number, excludeId?: string, duration: number | null = null,
+): Promise<Appointment | null> {
+  const ownMs = (duration ?? Math.max(0, intervalMinutes)) * 60_000
   const snap = await readQuery(query(
     col('appointments'),
-    where('date', '>', ts(new Date(date.getTime() - ms))),
-    where('date', '<', ts(new Date(date.getTime() + ms))),
+    where('date', '>', ts(new Date(date.getTime() - LONGEST_MS))),
+    where('date', '<', ts(new Date(date.getTime() + Math.max(ownMs, 60_000)))),
     orderBy('date'),
-    limit(20),
+    limit(40),
   ))
   const list = snap.docs.map(toAppointment).filter((a): a is Appointment => !!a)
-  return findConflict(date, list, intervalMinutes, excludeId)
+  return findConflict(date, list, intervalMinutes, excludeId, duration)
 }
 
 async function readLinkedFinancials(appointmentId: string): Promise<LinkedFinancial[]> {
@@ -449,7 +495,7 @@ export async function saveAppointment(
   validateAppointment(input)
   const now = new Date()
   if (!opts.force && isOpen(input.status) && input.date.getTime() >= now.getTime()) {
-    const conflict = await checkConflict(input.date, opts.intervalMinutes, opts.id)
+    const conflict = await checkConflict(input.date, opts.intervalMinutes, opts.id, input.duration)
     if (conflict) throw new ConflictError(conflict, opts.intervalMinutes)
   }
 
@@ -464,6 +510,8 @@ export async function saveAppointment(
     serviceName: input.serviceName,
     paymentMethodId: input.paymentMethodId,
     date: ts(input.date),
+    duration: cleanDuration(input.duration),
+    services: input.services && input.services.length > 1 ? input.services.map(s => ({ ...s, price: round2(s.price) })) : null,
     value: round2(input.value),
     deposit: round2(input.deposit),
     notes: input.notes?.trim() || null,

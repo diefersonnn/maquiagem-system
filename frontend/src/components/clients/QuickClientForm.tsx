@@ -38,7 +38,7 @@ export default function QuickClientForm({
     try {
       const { id } = await createClient({
         firstName, lastName, ...contact.fields(),
-        birthday: '', skinType: '', allergies: '', preferences: '', notes: '',
+        birthday: '', skinType: '', allergies: '', preferences: '', notes: '', healthConsent: false,
       })
       addToast('success', `Cadastro de ${firstName.trim()} feito`)
       onCreated(id)

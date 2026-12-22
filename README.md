@@ -11,7 +11,9 @@ no **plano gratuito (Spark)** do Firebase.
   Avisa atendimentos de outros dias que ficaram sem desfecho e lembra do backup semanal.
 - **Agenda**: faixa da semana com a carga de cada dia, lista do dia com horários livres (**Encaixar**)
   e o mês como mapa de calor (tocar num dia abre a lista).
-- **Novo agendamento** (botão **+**): busca de cliente com as recentes, cadastro rápido, serviço com preço,
+- **Duração por serviço** (Ajustes › Serviços): cada atendimento ocupa a agenda do início até o fim da duração. Sem duração
+  (e nos atendimentos antigos), vale o intervalo entre atendimentos. Horários livres, Encaixar e o aviso de conflito usam o fim real.
+- **Novo agendamento** (botão **+**): busca de cliente com as recentes, cadastro rápido, um ou mais serviços (preço e duração somam),
   só horários livres, sinal já pago e forma de pagamento. Data passada já registra como **Feito** ou **Faltou**.
 - **Fechar o dia**: Feito, Faltou e forma de pagamento de cada atendimento, com o total recebido do dia.
   Também lista os atendimentos de outros dias que ficaram como Agendado.
@@ -27,6 +29,8 @@ no **plano gratuito (Spark)** do Firebase.
 - **Cadastro**: qualquer pessoa cria a conta, confirma o e-mail e espera a aprovação do suporte.
 - **Assinatura**: 14 dias grátis e, depois, Pix ou cartão pelo Asaas. O suporte também pode mudar a data.
   O app avisa antes de vencer e, passada a tolerância, a conta fica só para consulta, com o backup liberado.
+- **Aviso de versão nova**: quem deixa o app aberto vê "Tem versão nova do app" ao voltar para ele (o app compara a própria versão,
+  o commit do build, com `/versao.json`). Nunca recarrega sozinho.
 - **Instalável na tela inicial** e abre sem internet (o Firestore guarda uma cópia no aparelho; gravações
   feitas sem internet sobem quando a conexão volta).
 
@@ -65,7 +69,21 @@ npm ci
 npm test
 ```
 
+**Testes de tela**: abrem o app de verdade num navegador de 360 px, ligado ao emulador, com uma conta e um espaço
+fictícios (`tools/exemplo.mjs`) e as regras de `firestore.rules`. Entram, agendam, fecham o dia e conferem a
+acessibilidade (axe) e o console. Ficam em `tools/telas/`. Na primeira vez, baixe o navegador:
+
+```bash
+cd tools
+npx playwright install chromium
+npm run telas      # faz o build do app sozinho; o relatório de uma falha fica em tools/telas/resultados
+```
+
+O app só usa o emulador com `NEXT_PUBLIC_FIREBASE_EMULATOR=1` e um projeto `demo-`, e o build da Cloudflare para se essa variável existir.
+
 O GitHub Actions roda tudo isso em cada PR (`.github/workflows/ci.yml`).
+Falha conhecida numa dependência aparece de dois jeitos, sem ninguém abrir PR sozinho: o alerta do Dependabot (Security ›
+Dependabot) e o `npm audit` do CI. A correção entra num PR comum, com o autor de sempre (`npm audit fix` ou `npm install pacote@versão`).
 
 ## Espaços
 
@@ -195,6 +213,9 @@ a chave do Asaas não pode ficar no site, e quem avisa que o pagamento caiu é o
   (Asaas ou Firestore fora do ar). O resto fica no registro do Worker, com o número da cobrança e o motivo.
 - O servidor não tem chave de administrador do Firebase. Ele entra com uma conta própria, e as regras só deixam essa
   conta ler um cadastro, aumentar o vencimento ou deixar a conta só para consulta. Ela não vê clientes, agenda nem Caixa.
+- **Erros do app** (`POST /erro`, em `cobranca/erros.mjs`): quando uma tela quebra, o app manda só o tipo do erro, a tela, a versão e o
+  arquivo e a linha do código, no máximo 5 por aparelho por dia. Aparecem em Cloudflare › blush-cobranca › Logs, como "Erro no app".
+  O servidor descarta o que vier fora desse formato, e só aceita pedidos do endereço do app.
 - Cancelar mantém o acesso até o vencimento. Para devolver um pagamento, veja "Devoluções".
 - Ao liberar uma conta de graça (**Sem vencimento**), cancele a assinatura dela no Asaas, se houver.
 
@@ -366,7 +387,8 @@ de pessoas reais, nem o número do suporte.
   responsável pelo projeto.
 - Passos manuais no Firebase, na Cloudflare ou no GitHub vão num bloco único, pronto para copiar,
   com as autorizações necessárias. Quando precisar de senha ou e-mail, o bloco manda parar e pedir.
-- Os commits têm um único autor, o mesmo dos anteriores (`git log`).
+- Os commits têm um único autor, o mesmo dos anteriores (`git log`), sem linhas de coautoria. A checagem "Autoria"
+  confere isso em cada PR. Branches com nomes em português, sem prefixo de ferramenta.
 - Antes de cada PR, rode no `frontend`: `npm run typecheck && npm run lint && npm test && npm run build`.
   Mexeu no `site/`, na `cobranca/`, na `pagina/` ou nas regras? Rode também o `npm test` da pasta (as regras, em `tools/`).
   No PowerShell do Windows, rode um comando por vez: o `&&` só existe no PowerShell 7.
@@ -567,7 +589,7 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 
 ```
 maquiagem-system/
-├── frontend/                  # Next.js 14 (export estático) + TypeScript + Tailwind
+├── frontend/                  # Next.js 16 (export estático) + TypeScript + Tailwind
 │   ├── env-check.mjs          # trava de ambiente (banco de testes x banco real)
 │   ├── public/                # ícones e service worker
 │   └── src/

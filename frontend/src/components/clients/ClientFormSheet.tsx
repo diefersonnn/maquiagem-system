@@ -8,7 +8,8 @@ import { useRefData } from '@/lib/refdata'
 import { createClient, errorMessage, updateClient, type ClientInput } from '@/lib/firestore'
 import { QUEUED_MESSAGE } from '@/lib/useWrite'
 import { getClientContact } from '@/lib/contact'
-import { SKIN_TYPES, fullName, parseBirthday, toBirthday } from '@/lib/domain/clients'
+import { SKIN_TYPES, fullName, healthConsent, parseBirthday, toBirthday } from '@/lib/domain/clients'
+import { formatDate } from '@/lib/utils'
 import ContactField, { useContactInput } from './ContactField'
 import { findDuplicate } from './duplicates'
 
@@ -34,6 +35,8 @@ export default function ClientFormSheet({
   const [bMonth, setBMonth] = useState(birthday ? String(birthday.month) : '')
   const [skinType, setSkinType] = useState(client?.skinType ?? '')
   const [allergies, setAllergies] = useState(client?.allergies ?? '')
+  // Quem já tem a data da autorização vem marcado; alergia antiga sem data pede a marcação para salvar
+  const [consent, setConsent] = useState(!!client?.healthConsentAt)
   const [preferences, setPreferences] = useState(client?.preferences ?? '')
   const [notes, setNotes] = useState(client?.notes ?? '')
   const [error, setError] = useState('')
@@ -53,15 +56,16 @@ export default function ClientFormSheet({
     if (!!bDay !== !!bMonth) return setError('Escolha o dia e o mês do aniversário')
     const birthdayValue = bDay && bMonth ? toBirthday(Number(bDay), Number(bMonth)) : ''
     if (birthdayValue && !parseBirthday(birthdayValue)) return setError('Esse dia não existe no mês escolhido')
+    if (healthConsent(allergies, consent, client?.healthConsentAt) === 'missing') return setError('Marque que a pessoa autorizou anotar as alergias, ou deixe o campo vazio')
 
     const input: ClientInput = {
       firstName, lastName, ...contact.fields(),
-      birthday: birthdayValue, skinType, allergies, preferences, notes,
+      birthday: birthdayValue, skinType, allergies, preferences, notes, healthConsent: consent,
     }
     setSaving(true)
     try {
       if (client) {
-        const result = await updateClient(client.id, input)
+        const result = await updateClient(client.id, input, client.healthConsentAt ?? null)
         addToast(result === 'queued' ? 'info' : 'success', result === 'queued' ? QUEUED_MESSAGE : 'Cadastro atualizado')
         onSaved?.(client.id)
       } else {
@@ -146,6 +150,15 @@ export default function ClientFormSheet({
               <label className="label" htmlFor="client-allergies">Alergias</label>
               <input id="client-allergies" className="input" value={allergies} onChange={e => setAllergies(e.target.value)} placeholder={`Ex.: ${ref.texts.examples.allergies}`} />
               <p className="hint">Aparece em destaque no agendamento. É informação de saúde: anote só com a autorização da pessoa.</p>
+              {allergies.trim() !== '' && (
+                <label className="mt-2 flex items-start gap-3 text-[15px] cursor-pointer">
+                  <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-brand" checked={consent} onChange={e => setConsent(e.target.checked)} />
+                  <span>
+                    A pessoa autorizou anotar
+                    {consent && client?.healthConsentAt && <span className="block text-muted">Desde {formatDate(client.healthConsentAt)}</span>}
+                  </span>
+                </label>
+              )}
             </div>
 
             <div>

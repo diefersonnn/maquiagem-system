@@ -26,7 +26,7 @@ export function HoldButton({
 }) {
   const { addToast } = useToast()
   const [holding, setHolding] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout>>()
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const armedUntil = useRef(0)
   const fired = useRef(false)
 

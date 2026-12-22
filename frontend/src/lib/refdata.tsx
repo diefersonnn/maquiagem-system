@@ -99,7 +99,9 @@ export function toView(apt: Appointment, ref: RefData): AppointmentView {
     service,
     paymentMethod,
     clientLabel: client ? fullName(client) : apt.clientName || (ref.clientsReady ? 'Cliente fora do cadastro' : '…'),
-    serviceLabel: service?.name ?? apt.serviceName ?? (apt.serviceId ? 'Serviço removido' : 'Avulso'),
+    serviceLabel: apt.services && apt.services.length > 1
+      ? apt.services.map(s => ref.servicesById.get(s.id)?.name ?? s.name).join(' + ')
+      : service?.name ?? apt.serviceName ?? (apt.serviceId ? 'Serviço removido' : 'Avulso'),
   }
 }
 

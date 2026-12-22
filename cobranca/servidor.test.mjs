@@ -143,3 +143,23 @@ test('religa só a nossa fila de avisos, e só se parou', async () => {
   console.log = log
   assert.deepEqual(calls, ['GET /v3/webhooks', 'PUT /v3/webhooks/parada'])
 })
+
+test('registro de erros: só o formato esperado, só do endereço do app, nada de texto livre', async () => {
+  noNetwork()
+  const lines = []
+  const { log } = console
+  console.log = text => lines.push(text)
+  try {
+    const send = (body, origin = env.APP_ORIGIN) => call('/erro', { method: 'POST', headers: { Origin: origin }, body: JSON.stringify(body) })
+    const ok = await send({ tipo: 'TypeError', tela: '/schedule', versao: 'abc123', onde: '/_next/static/chunks/0j3u4.js:1:2345' })
+    assert.equal(ok.status, 200)
+    await send({ tipo: 'TypeError', tela: '/schedule', mensagem: 'Ana Souza' }) // campo a mais é ignorado
+    await send({ tipo: 'Erro com Ana Souza', tela: '/schedule' }) // fora do formato: descartado
+    await send({ tipo: 'TypeError', tela: '/clients', onde: 'https://outro.site/x.js:1:2' })
+    await send({ tipo: 'TypeError', tela: '/clients' }, 'https://outro.site')
+    assert.deepEqual(lines, [
+      'Erro no app: TypeError em /schedule (/_next/static/chunks/0j3u4.js:1:2345), versão abc123',
+      'Erro no app: TypeError em /schedule, versão ?',
+    ])
+  } finally { console.log = log }
+})

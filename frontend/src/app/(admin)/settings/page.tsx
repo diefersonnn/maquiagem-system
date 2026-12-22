@@ -27,12 +27,13 @@ import { hasSite, PRIVACY_URL, TERMS_URL } from '@/lib/site'
 import { saveSetting } from '@/lib/firestore'
 import { useWrite } from '@/lib/useWrite'
 import { cn, formatCurrency } from '@/lib/utils'
+import { formatDuration } from '@/lib/domain/slots'
 import { SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
 type SectionId = 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia'
 
 const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon }[] = [
-  { id: 'servicos', label: 'Serviços', hint: 'Nomes e preços sugeridos', icon: Sparkles },
+  { id: 'servicos', label: 'Serviços', hint: 'Nomes, preços e duração', icon: Sparkles },
   { id: 'pagamentos', label: 'Formas de pagamento', hint: 'Pix, cartão, dinheiro…', icon: CreditCard },
   { id: 'agenda', label: 'Agenda', hint: 'Intervalo entre atendimentos', icon: Clock },
   { id: 'mensagens', label: 'Mensagens prontas', hint: 'Lembrete, chamar de volta e aniversário', icon: MessageCircle },
@@ -74,7 +75,7 @@ function ServicesSection() {
             <ListRow
               key={s.id}
               title={s.name}
-              subtitle={s.active ? undefined : 'Desativado'}
+              subtitle={s.active ? (s.duration ? formatDuration(s.duration) : undefined) : 'Desativado'}
               muted={!s.active}
               right={<span className="font-semibold num">{formatCurrency(s.price)}</span>}
               onClick={() => setEditing(s)}

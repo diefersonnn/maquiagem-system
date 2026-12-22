@@ -14,6 +14,7 @@ import * as asaas from './asaas.mjs'
 import { configProblem } from './config.mjs'
 import { RefusedError, UserError } from './erro.mjs'
 import { callerAccount, endAccess, saveAccess } from './firebase.mjs'
+import { appError } from './erros.mjs'
 import { endedLater, isPaid, isReversed, paidAgain, paidDay } from './situacao.mjs'
 
 const BILLING_TYPES = { pix: 'PIX', cartao: 'CREDIT_CARD' }
@@ -133,6 +134,7 @@ async function paymentNotice(env, request) {
 async function route(env, request) {
   const path = `${request.method} ${new URL(request.url).pathname}`
   if (path === 'POST /asaas') return paymentNotice(env, request)
+  if (path === 'POST /erro') return appError(env, request)
   if (!/^(GET|POST|DELETE) \/assinatura$/.test(path)) throw new UserError(404, 'Endereço não encontrado.')
   const account = await callerAccount(env, request.headers.get('Authorization'))
   if (account.role !== 'admin' || !account.paidUntil) throw new UserError(403, 'Esta conta não precisa de assinatura.')

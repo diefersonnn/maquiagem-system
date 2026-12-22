@@ -12,6 +12,8 @@ export interface Client {
   birthday?: string           // 'MM-DD', sem ano
   skinType?: string
   allergies?: string
+  anonymizedAt?: Date | null   // cadastro anonimizado a pedido da cliente (LGPD)
+  healthConsentAt?: Date | null // quando a cliente autorizou anotar alergias (informação de saúde)
   preferences?: string
   notes?: string
   createdAt: Date | null
@@ -22,6 +24,8 @@ export interface Service {
   id: string
   name: string
   price: number
+  /** Minutos que o serviço leva (opcional: sem ele, vale o intervalo de Ajustes) */
+  duration?: number | null
   active: boolean
   createdAt: Date | null
 }
@@ -45,6 +49,9 @@ export interface Appointment {
   notes: string | null
   value: number
   deposit: number               // sinal já pago (0 quando não há)
+  /** Quando há mais de um serviço: a lista, com o preço e a duração de cada um no dia */
+  services?: { id: string; name: string; price: number; duration: number | null }[] | null
+  duration?: number | null      // minutos que ocupa, gravado no agendamento (antigos: sem, vale o intervalo)
   clientName: string | null     // gravado no atendimento a partir de agora (os antigos não têm)
   serviceName: string | null
   createdAt: Date | null

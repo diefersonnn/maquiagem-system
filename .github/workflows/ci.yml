@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Valores de exemplo: o CI não acessa o Firebase. Vale para o job todo, porque o
-      # "next lint" também abre o next.config.mjs, que confere as variáveis
+      # "next typegen" (no typecheck) também abre o next.config.mjs, que confere as variáveis
       NEXT_PUBLIC_FIREBASE_API_KEY: ci-placeholder
       NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci-placeholder.firebaseapp.com
       NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-placeholder
@@ -29,6 +29,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      # Falha se aparecer falha de segurança grave ou crítica numa dependência do app
+      - run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
@@ -98,3 +100,41 @@ jobs:
           key: firebase-emulators-${{ hashFiles('tools/package-lock.json') }}
       - run: npm ci
       - run: npm test
+
+  telas:
+    name: Testes de tela (navegador + emulador)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            tools/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ hashFiles('tools/package-lock.json') }}
+      - run: npm ci
+        working-directory: frontend
+      - run: npm ci
+        working-directory: tools
+      - run: npx playwright install --with-deps chromium
+        working-directory: tools
+      - run: npm run telas
+        working-directory: tools
+      - name: Relatório (só quando falha)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-das-telas
+          path: |
+            tools/telas/relatorio
+            tools/telas/resultados
+          retention-days: 7

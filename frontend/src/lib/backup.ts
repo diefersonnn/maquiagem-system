@@ -85,6 +85,18 @@ export async function exportFirestoreBackup(): Promise<BackupFile> {
   }
 }
 
+/** Baixa um texto como arquivo (ex.: os dados de uma cliente). */
+export function downloadText(fileName: string, text: string, type = 'text/plain;charset=utf-8') {
+  const url = URL.createObjectURL(new Blob([text], { type }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 2000)
+}
+
 /** Baixa o backup como arquivo .json (ex.: backup-2026-12-11_14h30.json). */
 export function downloadBackup(backup: BackupFile): string {
   const fileName = `backup-${formatDate(new Date(backup.exportedAt), "yyyy-MM-dd_HH'h'mm")}.json`
