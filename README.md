@@ -211,6 +211,9 @@ a chave do Asaas não pode ficar no site, e quem avisa que o pagamento caiu é o
   (Asaas ou Firestore fora do ar). O resto fica no registro do Worker, com o número da cobrança e o motivo.
 - O servidor não tem chave de administrador do Firebase. Ele entra com uma conta própria, e as regras só deixam essa
   conta ler um cadastro, aumentar o vencimento ou deixar a conta só para consulta. Ela não vê clientes, agenda nem Caixa.
+- **Erros do app** (`POST /erro`, em `cobranca/erros.mjs`): quando uma tela quebra, o app manda só o tipo do erro, a tela, a versão e o
+  arquivo e a linha do código, no máximo 5 por aparelho por dia. Aparecem em Cloudflare › blush-cobranca › Logs, como "Erro no app".
+  O servidor descarta o que vier fora desse formato, e só aceita pedidos do endereço do app.
 - Cancelar mantém o acesso até o vencimento. Para devolver um pagamento, veja "Devoluções".
 - Ao liberar uma conta de graça (**Sem vencimento**), cancele a assinatura dela no Asaas, se houver.
 
