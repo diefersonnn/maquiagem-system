@@ -53,7 +53,9 @@ async function cacheFirst(request) {
   const cache = await caches.open(ASSETS)
   const hit = await cache.match(request)
   if (hit) return hit
-  const response = await fetch(request)
+  let response = await fetch(request)
+  // Um erro pode ter vindo do cache do navegador (ex.: 404 guardado durante uma publicação): pede de novo ao servidor
+  if (!response.ok) response = await fetch(request, { cache: 'reload' })
   if (response.ok && response.type === 'basic') {
     cache.put(request, response.clone())
     trim(cache, MAX_ASSETS)

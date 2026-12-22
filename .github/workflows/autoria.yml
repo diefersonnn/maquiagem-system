@@ -1,0 +1,40 @@
+name: Autoria
+
+# Todo commit de um PR precisa ser do dono do repositório, sem coautoria.
+# O committer pode ser o dono ou o próprio GitHub (edições e merges feitos pelo site).
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  autoria:
+    name: Um único autor
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir os commits do PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DONO: ${{ github.repository_owner }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate "repos/$REPO/pulls/$PR/commits?per_page=100" --jq '.[]' > commits.json
+          problemas=$(jq -r --arg dono "$DONO" '
+            (.sha[0:7]) as $c
+            | (if (.author.login // "") != $dono
+                 then "\($c): autor \(.author.login // "sem conta no GitHub") não é a conta \($dono)" else empty end),
+              (if ((.committer.login // "") | IN($dono, "web-flow")) | not
+                 then "\($c): committer \(.committer.login // "sem conta no GitHub") não é a conta \($dono)" else empty end),
+              (.commit.message | split("\n")[] | select(test("^\\s*co-authored-by:"; "i")) | "\($c): linha de coautoria: \(.)")
+          ' commits.json)
+          total=$(jq -s length commits.json)
+          if [ -n "$problemas" ]; then
+            echo "$problemas"
+            echo "::error::Há commits fora do padrão de autoria. Refaça-os com o autor do dono e sem coautoria."
+            exit 1
+          fi
+          echo "$total commits conferidos: todos do $DONO, sem coautoria."
