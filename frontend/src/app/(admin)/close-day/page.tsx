@@ -19,6 +19,7 @@ import { cn, formatCurrency, formatTime } from '@/lib/utils'
 import { longDay, parseDateInput, relativeDay, toDateInput } from '@/lib/domain/dates'
 import { dayCloseSummary, remaining } from '@/lib/domain/finance'
 import { capitalize, plural } from '@/lib/domain/text'
+import { HoldButton } from '@/components/ui/HoldButton'
 
 const DONE_MESSAGE: Record<AppointmentStatus, string> = {
   COMPLETED: 'Feito! A receita entrou no Caixa',
@@ -119,9 +120,8 @@ function CloseDay() {
     router.replace(`${pathname}${qs}`, { scroll: false })
   }
 
+  const left = summary.total - summary.marked
   const finish = () => {
-    const left = summary.total - summary.marked
-    if (left > 0 && !confirm(`Ainda ${left === 1 ? 'falta 1 atendimento' : `faltam ${left} atendimentos`} sem marcar. Concluir mesmo assim?`)) return
     addToast('success', `Dia fechado: ${formatCurrency(summary.received)} recebidos`)
     router.push('/dashboard')
   }
@@ -173,9 +173,19 @@ function CloseDay() {
                 ].filter(Boolean).join(' · ')}
               </p>
             )}
-            <button type="button" className="btn-primary w-full mt-4" onClick={finish}>
-              <ClipboardCheck size={20} /> Concluir o dia
-            </button>
+            {left > 0 ? (
+              <HoldButton
+                className="btn-primary w-full mt-4"
+                hint={`Ainda ${left === 1 ? 'falta 1 atendimento' : `faltam ${left} atendimentos`} sem marcar. Para concluir mesmo assim, segure o botão.`}
+                onConfirm={finish}
+              >
+                <ClipboardCheck size={20} /> Concluir o dia
+              </HoldButton>
+            ) : (
+              <button type="button" className="btn-primary w-full mt-4" onClick={finish}>
+                <ClipboardCheck size={20} /> Concluir o dia
+              </button>
+            )}
           </section>
         </>
       )}

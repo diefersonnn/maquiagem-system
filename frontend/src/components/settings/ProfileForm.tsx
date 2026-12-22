@@ -73,7 +73,7 @@ export default function ProfileForm() {
         <p className="text-[15px] text-muted -mt-2">Aparece na saudação da tela Hoje.</p>
         <input className="input" value={name} onChange={e => setName(e.target.value)} aria-label="Seu nome" autoComplete="name" />
         <p className="text-[14px] text-muted">E-mail de acesso: {user?.email}</p>
-        <button type="submit" className="btn-primary w-full" disabled={saving !== null || !name.trim() || name.trim() === (user?.displayName ?? '')}>
+        <button type="submit" aria-busy={saving === 'name'} className="btn-primary w-full" disabled={saving !== null || !name.trim() || name.trim() === (user?.displayName ?? '')}>
           {saving === 'name' ? 'Salvando…' : 'Salvar nome'}
         </button>
       </form>
@@ -95,7 +95,7 @@ export default function ProfileForm() {
           <input id="pw-confirm" type="password" className="input" value={confirmNext} onChange={e => setConfirmNext(e.target.value)} autoComplete="new-password" />
         </div>
         {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
-        <button type="submit" className="btn-primary w-full" disabled={saving !== null}>
+        <button type="submit" aria-busy={saving === 'password'} className="btn-primary w-full" disabled={saving !== null}>
           {saving === 'password' ? 'Trocando…' : 'Trocar senha'}
         </button>
       </form>

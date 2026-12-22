@@ -54,7 +54,7 @@ export default function BackupPanel() {
           </div>
         </div>
 
-        <button type="button" onClick={handleBackup} disabled={loading} className="btn-primary w-full sm:w-auto">
+        <button type="button" aria-busy={loading} onClick={handleBackup} disabled={loading} className="btn-primary w-full sm:w-auto">
           <Download size={20} />
           {loading ? 'Gerando backup…' : 'Baixar backup'}
         </button>

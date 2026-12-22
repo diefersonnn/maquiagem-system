@@ -21,6 +21,7 @@ import { WIN_BACK_DAYS, formatBirthday, fullName, isBirthdayToday, visitStats } 
 import { daysBetween } from '@/lib/domain/dates'
 import { fillTemplate } from '@/lib/domain/messages'
 import { isOpen } from '@/lib/domain/status'
+import { HoldButton } from '@/components/ui/HoldButton'
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -180,17 +181,17 @@ function ClientProfile() {
       )}
 
       {views && all.length === 0 && (
-        <button
-          type="button"
+        <HoldButton
           className="btn-danger w-full mt-6"
           disabled={!!busy}
-          onClick={async () => {
-            if (!confirm(`Excluir o cadastro de ${fullName(client)}? Não dá para desfazer.`)) return
+          busy={busy === 'delete'}
+          hint={`Segure o botão para excluir o cadastro de ${fullName(client)}. Não dá para desfazer.`}
+          onConfirm={async () => {
             if (await run('delete', () => deleteClient(client.id), 'Cadastro excluído')) router.replace('/clients')
           }}
         >
           <Trash2 size={18} /> Excluir cadastro
-        </button>
+        </HoldButton>
       )}
 
       {editing && <ClientFormSheet client={client} onClose={() => setEditing(false)} />}

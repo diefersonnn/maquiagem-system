@@ -43,7 +43,7 @@ export function ServiceSheet({ service, onClose }: { service?: Service; onClose:
                 {service.active ? 'Desativar' : 'Reativar'}
               </button>
             )}
-            <button type="button" className="btn-primary flex-1" onClick={submit} disabled={!!busy}>
+            <button type="button" aria-busy={busy === 'save'} className="btn-primary flex-1" onClick={submit} disabled={!!busy}>
               {busy === 'save' ? 'Salvando…' : 'Salvar'}
             </button>
           </div>
@@ -104,7 +104,7 @@ export function PaymentMethodSheet({ method, onClose }: { method?: PaymentMethod
                 {method.active ? 'Desativar' : 'Reativar'}
               </button>
             )}
-            <button type="button" className="btn-primary flex-1" onClick={submit} disabled={!!busy}>
+            <button type="button" aria-busy={busy === 'save'} className="btn-primary flex-1" onClick={submit} disabled={!!busy}>
               {busy === 'save' ? 'Salvando…' : 'Salvar'}
             </button>
           </div>
