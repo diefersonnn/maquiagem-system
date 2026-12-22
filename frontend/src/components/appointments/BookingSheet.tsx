@@ -21,6 +21,7 @@ import {
 } from '@/lib/domain/dates'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
 import { cleanDuration, endOf, formatDuration, freeSlots } from '@/lib/domain/slots'
+import { combineServices, toggleService } from '@/lib/domain/services'
 import { ALL_STATUSES, STATUS_LABEL } from '@/lib/domain/status'
 import { capitalize } from '@/lib/domain/text'
 
@@ -56,7 +57,9 @@ export default function BookingSheet({
   const start = appointment?.date ?? prefill?.date ?? null
 
   const [clientId, setClientId] = useState(appointment?.clientId ?? prefill?.clientId ?? '')
-  const [serviceId, setServiceId] = useState(appointment?.serviceId ?? '')
+  const [serviceIds, setServiceIds] = useState<string[]>(
+    appointment?.services?.length ? appointment.services.map(s => s.id) : appointment?.serviceId ? [appointment.serviceId] : [],
+  )
   const [day, setDay] = useState(toDateInput(start ?? now))
   const [time, setTime] = useState(start && (editing || prefill?.withTime) ? toTimeInput(start) : '')
   const [value, setValue] = useState(appointment ? moneyInput(appointment.value) : '')
@@ -75,7 +78,15 @@ export default function BookingSheet({
   const [conflict, setConflict] = useState<AppointmentView | null>(null)
 
   const client = clientId ? ref.clientsById.get(clientId) ?? null : null
-  const service = serviceId ? ref.servicesById.get(serviceId) ?? null : null
+  // Serviço apagado do cadastro: usa o que ficou gravado no atendimento
+  const chosen = serviceIds.map(id => {
+    const s = ref.servicesById.get(id)
+    const saved = appointment?.services?.find(x => x.id === id)
+    if (s) return { id, name: s.name, price: saved?.price ?? s.price, duration: s.duration ?? null }
+    if (saved) return saved
+    return id === appointment?.serviceId ? { id, name: appointment.serviceLabel, price: appointment.value, duration: appointment.duration ?? null } : null
+  }).filter((s): s is NonNullable<typeof s> => !!s)
+  const combined = combineServices(chosen, ref.settings.intervalMinutes)
   const dayDate = parseDateInput(day)
   const when = time ? combineDateTime(day, time) : null
   const isPast = !!when && when.getTime() < Date.now()
@@ -114,16 +125,17 @@ export default function BookingSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slots.length, day])
 
-  const services = ref.activeServices.some(s => s.id === serviceId) || !service ? ref.activeServices : [...ref.activeServices, service]
+  const services = [...ref.activeServices, ...serviceIds.map(id => ref.servicesById.get(id)).filter((s): s is NonNullable<typeof s> => !!s && !s.active)]
   const methods = ref.activePaymentMethods.some(p => p.id === paymentMethodId) || !paymentMethodId
     ? ref.activePaymentMethods
     : [...ref.activePaymentMethods, ...ref.paymentMethods.filter(p => p.id === paymentMethodId)]
 
   const pickService = (id: string) => {
-    setServiceId(id)
-    const s = ref.servicesById.get(id)
-    if (s && !valueEdited) setValue(moneyInput(s.price))
-    if (s && !durationEdited) setDuration(s.duration ? String(s.duration) : '')
+    const ids = toggleService(serviceIds, id)
+    setServiceIds(ids)
+    const next = combineServices(ids.map(i => ref.servicesById.get(i)).filter((s): s is NonNullable<typeof s> => !!s), ref.settings.intervalMinutes)
+    if (!valueEdited) setValue(next ? moneyInput(next.price) : '')
+    if (!durationEdited) setDuration(next?.duration ? String(next.duration) : '')
   }
 
   const parsedValue = parseMoney(value)
@@ -133,7 +145,7 @@ export default function BookingSheet({
     setError('')
     setConflict(null)
     if (!client) return setError('Escolha quem vai receber o atendimento')
-    if (!service) return setError('Escolha o serviço')
+    if (!combined) return setError('Escolha o serviço')
     if (!dayDate) return setError('Escolha o dia')
     if (!when) return setError('Escolha o horário')
     if (parsedValue === null) return setError('Informe o valor (pode ser 0)')
@@ -146,7 +158,7 @@ export default function BookingSheet({
     try {
       const { result } = await saveAppointment(
         {
-          clientId, clientName: fullName(client), serviceId, serviceName: service.name,
+          clientId, clientName: fullName(client), serviceId: combined.serviceId, serviceName: combined.serviceName, services: combined.services,
           paymentMethodId, date: when, value: parsedValue, deposit: depositValue, duration: parsedDuration,
           notes: notes.trim() || null, status: finalStatus,
         },
@@ -169,7 +181,7 @@ export default function BookingSheet({
 
   const submitLabel = editing
     ? 'Salvar alterações'
-    : `${isPast ? 'Registrar' : 'Agendar'}${parsedValue !== null && service ? ` · ${formatCurrency(parsedValue)}` : ''}`
+    : `${isPast ? 'Registrar' : 'Agendar'}${parsedValue !== null && combined ? ` · ${formatCurrency(parsedValue)}` : ''}`
 
   const whenSection = (
     <Section title="Quando">
@@ -264,11 +276,18 @@ export default function BookingSheet({
           ) : (
             <div className="flex flex-wrap gap-2">
               {services.map(s => (
-                <button key={s.id} type="button" className="chip" aria-pressed={serviceId === s.id} onClick={() => pickService(s.id)}>
+                <button key={s.id} type="button" className="chip" aria-pressed={serviceIds.includes(s.id)} onClick={() => pickService(s.id)}>
                   {s.name} · {formatCurrency(s.price)}
                 </button>
               ))}
             </div>
+          )}
+          {services.length > 1 && (
+            <p className="text-[14px] text-muted">
+              {combined && serviceIds.length > 1
+                ? `${serviceIds.length} serviços · ${formatCurrency(combined.price)}${combined.duration ? ` · ${formatDuration(combined.duration)}` : ''}`
+                : 'Dá para escolher mais de um.'}
+            </p>
           )}
         </Section>
 
