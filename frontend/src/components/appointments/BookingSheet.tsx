@@ -10,7 +10,7 @@ import ClientContact from '@/components/clients/ClientContact'
 import ClientPicker from '@/components/clients/ClientPicker'
 import { useToast } from '@/app/providers'
 import { toView, useRefData } from '@/lib/refdata'
-import { useAppointmentsBetween } from '@/lib/live'
+import { useAppointmentsBetween, useBlocksFrom } from '@/lib/live'
 import { ConflictError, errorMessage, saveAppointment } from '@/lib/firestore'
 import { rememberRecentClient } from '@/lib/hooks'
 import { QUEUED_MESSAGE } from '@/lib/useWrite'
@@ -20,7 +20,8 @@ import {
   combineDateTime, longDay, nextSaturdayAfterTomorrow, parseDateInput, toDateInput, toTimeInput,
 } from '@/lib/domain/dates'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
-import { cleanDuration, endOf, formatDuration, freeSlots } from '@/lib/domain/slots'
+import { cleanDuration, endOf, formatDuration, occupiedMinutes } from '@/lib/domain/slots'
+import { blocksOnDay, hoursWarning, warningText, workingSlots } from '@/lib/domain/workingHours'
 import { combineServices, toggleService } from '@/lib/domain/services'
 import { ALL_STATUSES, STATUS_LABEL } from '@/lib/domain/status'
 import { capitalize } from '@/lib/domain/text'
@@ -106,11 +107,20 @@ export default function BookingSheet({
 
   // Atendimentos do dia escolhido, para sugerir só horários livres
   const dayApts = useAppointmentsBetween(dayDate ? startOfDay(dayDate) : null, dayDate ? endOfDay(dayDate) : null)
-  const slots = useMemo(
-    () => (dayDate && dayApts.data ? freeSlots(dayDate, dayApts.data, ref.settings.intervalMinutes, { excludeId: appointment?.id, duration: parsedDuration }) : []),
+  const dayBlocks = useBlocksFrom(dayDate ? startOfDay(dayDate) : null)
+  const blocks = useMemo(() => (dayDate ? blocksOnDay(dayBlocks.data ?? [], dayDate) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [day, dayApts.data, ref.settings.intervalMinutes, appointment?.id, parsedDuration],
+    [day, dayBlocks.data])
+  const hours = ref.settings.workingHours
+  const slots = useMemo(
+    () => (dayDate && dayApts.data
+      ? workingSlots(dayDate, dayApts.data, ref.settings.intervalMinutes, hours, blocks, { excludeId: appointment?.id, duration: parsedDuration })
+      : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [day, dayApts.data, ref.settings.intervalMinutes, hours, blocks, appointment?.id, parsedDuration],
   )
+  // Fora do expediente, no almoço, na folga ou num bloqueio: avisa, mas deixa agendar
+  const outside = when && !isPast ? hoursWarning(when, occupiedMinutes(parsedDuration, ref.settings.intervalMinutes), hours, blocks) : null
 
   // Leva a faixa de horários até o primeiro horário útil (agora, se for hoje; senão 9h)
   const slotsRef = useRef<HTMLDivElement>(null)
@@ -180,8 +190,10 @@ export default function BookingSheet({
   }
 
   const submitLabel = editing
-    ? 'Salvar alterações'
-    : `${isPast ? 'Registrar' : 'Agendar'}${parsedValue !== null && combined ? ` · ${formatCurrency(parsedValue)}` : ''}`
+    ? (outside ? 'Salvar mesmo assim' : 'Salvar alterações')
+    : outside
+      ? 'Agendar mesmo assim'
+      : `${isPast ? 'Registrar' : 'Agendar'}${parsedValue !== null && combined ? ` · ${formatCurrency(parsedValue)}` : ''}`
 
   const whenSection = (
     <Section title="Quando">
@@ -206,6 +218,9 @@ export default function BookingSheet({
 
       <div ref={slotsRef} className="scroll-x -mx-5 px-5 py-0.5">
         {dayApts.loading && <span className="text-[15px] text-muted py-3">Vendo horários livres…</span>}
+        {!dayApts.loading && dayDate && slots.length === 0 && (
+          <span className="text-[15px] text-muted py-3">{hours.days[dayDate.getDay()] ? 'Nenhum horário livre no expediente.' : 'Dia de folga.'}</span>
+        )}
         {slots.map(s => {
           const label = toTimeInput(s)
           return (
@@ -219,6 +234,12 @@ export default function BookingSheet({
         <label htmlFor="booking-time" className="text-[15px] text-muted shrink-0">Outro horário</label>
         <input id="booking-time" type="time" className="input w-36 num" value={time} onChange={e => setTime(e.target.value)} />
       </div>
+      {outside && (
+        <p className="flex gap-2 rounded-2xl bg-goldbg text-goldink p-3 text-[15px]" role="status">
+          <AlertTriangle size={20} className="shrink-0" />
+          <span>{warningText(outside)}</span>
+        </p>
+      )}
     </Section>
   )
 

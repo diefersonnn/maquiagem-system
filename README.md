@@ -13,6 +13,9 @@ no **plano gratuito (Spark)** do Firebase.
   e o mês como mapa de calor (tocar num dia abre a lista).
 - **Duração por serviço** (Ajustes › Serviços): cada atendimento ocupa a agenda do início até o fim da duração. Sem duração
   (e nos atendimentos antigos), vale o intervalo entre atendimentos. Horários livres, Encaixar e o aviso de conflito usam o fim real.
+- **Horário de trabalho e bloqueios** (Ajustes › Agenda e botão **Bloquear horário** na Agenda): dias de atendimento,
+  começo e fim de cada dia, almoço e bloqueios avulsos (dia todo ou uma faixa, com motivo). O app só sugere horários dentro
+  do expediente e avisa antes de agendar fora dele, mas deixa agendar. Sem horário salvo, vale todo dia das 6h às 21h.
 - **Novo agendamento** (botão **+**): busca de cliente com as recentes, cadastro rápido, um ou mais serviços (preço e duração somam),
   só horários livres, sinal já pago e forma de pagamento. Data passada já registra como **Feito** ou **Faltou**.
 - **Fechar o dia**: Feito, Faltou e forma de pagamento de cada atendimento, com o total recebido do dia.

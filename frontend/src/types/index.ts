@@ -1,3 +1,4 @@
+import type { WorkingHours } from '@/lib/domain/workingHours'
 export type ContactType = 'whatsapp' | 'instagram' | 'facebook'
 
 export interface Client {
@@ -102,4 +103,6 @@ export interface AppSettings {
   reminderTemplate: string
   winBackTemplate: string
   birthdayTemplate: string
+  /** Horário de trabalho e almoço (Ajustes > Agenda) */
+  workingHours: WorkingHours
 }

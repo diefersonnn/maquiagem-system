@@ -28,6 +28,13 @@ describe('readBackup', () => {
     expect(() => readBackup(incomplete)).toThrow('incompleto')
   })
 
+  it('aceita backup de antes dos bloqueios da agenda', () => {
+    const old = exampleBackup(NOW)
+    delete old.collections.blocks
+    delete old.counts.blocks
+    expect(readBackup(old).docs.blocks.size).toBe(0)
+  })
+
   it('desfaz os tipos especiais e para no que não sabe copiar', () => {
     const ts = decodeValue({ a: [{ __type: 'timestamp', seconds: 10, nanoseconds: 123456000, iso: 'x' }] }).a[0]
     expect(ts.isEqual(new Timestamp(10, 123456000))).toBe(true)

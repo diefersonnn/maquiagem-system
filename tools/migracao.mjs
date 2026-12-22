@@ -7,7 +7,10 @@
 import { FieldValue, GeoPoint, Timestamp } from 'firebase-admin/firestore'
 
 /** Mesma lista de frontend/src/lib/domain/tenant.ts (há um teste que confere). */
-export const COLLECTIONS = ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings']
+export const COLLECTIONS = ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings', 'blocks']
+
+/** Coleções que vieram depois: um backup antigo pode não ter. */
+const NEWER = ['blocks']
 export const TENANT_TYPES = ['maquiagem', 'estetica']
 
 /** Banco de antes dos espaços: nunca é destino, fica intacto como cópia de segurança. */
@@ -45,7 +48,8 @@ export function readBackup(json) {
   const docs = {}
   for (const name of COLLECTIONS) {
     const entries = Object.entries(json.collections[name] ?? {})
-    if (entries.length !== json.counts?.[name]) {
+    const missing = NEWER.includes(name) && json.collections[name] === undefined && json.counts?.[name] === undefined
+    if (!missing && entries.length !== json.counts?.[name]) {
       throw new Error(`Backup incompleto: ${name} tem ${entries.length} registros e deveria ter ${json.counts?.[name]}.`)
     }
     docs[name] = new Map(entries.map(([id, data]) => [id, decodeValue(data)]))

@@ -13,9 +13,10 @@ import {
 import { tenantDoc, tenantRoot } from './paths'
 import { toTenantInfo, type TenantInfo } from './domain/tenant'
 import {
-  queries, toAppointment, toFinancial, toInventoryItem,
+  queries, toAppointment, toBlock, toFinancial, toInventoryItem,
 } from './firestore'
 import type { Appointment, Financial, InventoryItem } from '@/types'
+import type { Block } from './domain/workingHours'
 
 export interface LiveResult<T> {
   data: T | undefined
@@ -131,6 +132,11 @@ export function useAppointment(id: string | null): LiveResult<Appointment | null
 
 export function useInventoryItem(id: string | null): LiveResult<InventoryItem | null> {
   return useLiveDoc(id ? `inventory/${id}` : null, () => tenantDoc('inventory', id as string), toInventoryItem)
+}
+
+/** Bloqueios da agenda que ainda não acabaram em `from` (o dia mostrado, por exemplo). */
+export function useBlocksFrom(from: Date | null): LiveResult<Block[]> {
+  return useLiveQuery(from ? `blocks:${from.getTime()}` : null, () => queries.blocksFrom(from as Date), toBlock)
 }
 
 /** Nome e tipo do espaço aberto. */

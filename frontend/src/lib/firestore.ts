@@ -27,6 +27,7 @@ import { isAppointmentStatus, isOpen } from './domain/status'
 import { planAppointmentFinancials, type FinancialOp, type LinkedFinancial, type SyncAppointment } from './domain/finance'
 import { DEFAULT_INTERVAL_MINUTES, SETTING_KEYS } from './domain/messages'
 import { cleanDuration, findConflict } from './domain/slots'
+import { BLOCK_REASON_MAX, parseWorkingHours, type Block } from './domain/workingHours'
 import { fullName, healthConsent } from './domain/clients'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
@@ -165,6 +166,14 @@ export function toInventoryItem(snap: Snap): InventoryItem | null {
   }
 }
 
+export function toBlock(snap: Snap): Block | null {
+  const d = dataOf(snap)
+  if (!d) return null
+  const start = toDate(d.start), end = toDate(d.end)
+  if (!start || !end || end <= start) return null
+  return { id: snap.id, start, end, reason: textOrNull(d.reason) }
+}
+
 export function toSettingEntry(snap: Snap): { id: string; value: string } | null {
   const d = dataOf(snap)
   if (!d) return null
@@ -180,6 +189,7 @@ export function settingsFrom(entries: { id: string; value: string }[], defaults:
     reminderTemplate: map.get(SETTING_KEYS.reminder)?.trim() || defaults.reminder,
     winBackTemplate: map.get(SETTING_KEYS.winBack)?.trim() || defaults.winBack,
     birthdayTemplate: map.get(SETTING_KEYS.birthday)?.trim() || defaults.birthday,
+    workingHours: parseWorkingHours(map.get(SETTING_KEYS.workingHours)),
   }
 }
 
@@ -192,6 +202,8 @@ export const queries = {
   services: (): Query<DocumentData> => col('services'),
   paymentMethods: (): Query<DocumentData> => col('paymentMethods'),
   settings: (): Query<DocumentData> => col('settings'),
+  /** Bloqueios que terminam depois de `from` (os passados não interessam à agenda). */
+  blocksFrom: (from: Date) => query(col('blocks'), where('end', '>', ts(from))),
   appointmentsBetween: (start: Date, end: Date) =>
     query(col('appointments'), where('date', '>=', ts(start)), where('date', '<=', ts(end)), orderBy('date', 'asc')),
   /** Agendados e confirmados de qualquer data: pendentes, de hoje e próximos. */
@@ -391,10 +403,24 @@ const SETTING_LABELS: Record<string, string> = {
   [SETTING_KEYS.reminder]: 'Mensagem de lembrete (WhatsApp)',
   [SETTING_KEYS.winBack]: 'Mensagem para chamar de volta (WhatsApp)',
   [SETTING_KEYS.birthday]: 'Mensagem de aniversário (WhatsApp)',
+  [SETTING_KEYS.workingHours]: 'Horário de trabalho e almoço',
 }
 
 export function saveSetting(key: string, value: string) {
   return commit(() => setDoc(tenantDoc('settings', key), { value, label: SETTING_LABELS[key] ?? null }, { merge: true }))
+}
+
+// ─── Bloqueios da agenda ─────────────────────────────────────────────────────
+
+export function saveBlock(input: { start: Date; end: Date; reason: string | null }) {
+  const reason = input.reason?.trim().slice(0, BLOCK_REASON_MAX) || null
+  return commit(() => setDoc(doc(col('blocks')), {
+    start: Timestamp.fromDate(input.start), end: Timestamp.fromDate(input.end), reason, createdAt: serverTimestamp(),
+  }))
+}
+
+export function deleteBlock(id: string) {
+  return commit(() => deleteDoc(tenantDoc('blocks', id)))
 }
 
 /** Nome do espaço. O tipo vai só quando é o suporte: as regras recusam a profissional mudando o dela. */

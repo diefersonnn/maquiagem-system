@@ -13,6 +13,7 @@ export const SETTING_KEYS = {
   reminder: 'whatsapp_reminder_template',
   winBack: 'whatsapp_winback_template',
   birthday: 'whatsapp_birthday_template',
+  workingHours: 'working_hours',
 } as const
 
 export const DEFAULT_INTERVAL_MINUTES = 45

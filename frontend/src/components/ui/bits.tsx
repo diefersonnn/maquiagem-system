@@ -54,6 +54,7 @@ export function Segmented<T extends string>({
           style={{ width: pill.width, transform: `translateX(${pill.left}px)` }}
         />
       )}
+      {/* Não escolhida: text-ink/70 em vez de text-muted, que ficava abaixo de 4,5:1 sobre o fundo cinza */}
       {options.map(o => (
         <button
           key={o.value}
@@ -64,7 +65,7 @@ export function Segmented<T extends string>({
           className={cn(
             'flex-1 min-h-12 rounded-full text-[15px] font-semibold transition whitespace-nowrap',
             dense ? 'px-1.5' : 'px-3',
-            value === o.value ? cn('text-ink', !pill && 'bg-card shadow-card') : 'text-muted hover:text-ink',
+            value === o.value ? cn('text-ink', !pill && 'bg-card shadow-card') : 'text-ink/70 hover:text-ink',
           )}
         >
           {o.label}
