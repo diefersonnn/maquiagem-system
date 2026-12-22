@@ -3,7 +3,7 @@
 import { Suspense, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, CalendarPlus, Cake, EyeOff, Pencil, Sparkles, Trash2, UserX } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, Cake, Download, EyeOff, Pencil, Sparkles, Trash2, UserX } from 'lucide-react'
 import PageHeader from '@/components/layout/PageHeader'
 import { EmptyState, ErrorState, Loading, SectionTitle } from '@/components/ui/bits'
 import AppointmentRow from '@/components/appointments/AppointmentRow'
@@ -23,6 +23,8 @@ import { fillTemplate } from '@/lib/domain/messages'
 import { isOpen } from '@/lib/domain/status'
 import { HoldButton } from '@/components/ui/HoldButton'
 import { REMOVED_NAME } from '@/lib/domain/anonymize'
+import { clientDataFileName, clientDataText } from '@/lib/domain/clientData'
+import { downloadText } from '@/lib/backup'
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -193,6 +195,22 @@ function ClientProfile() {
         >
           <Trash2 size={18} /> Excluir cadastro
         </HoldButton>
+      )}
+
+      {views && !client.anonymizedAt && (
+        <section className="mt-8 space-y-2">
+          <button
+            type="button"
+            className="btn-soft w-full"
+            onClick={() => downloadText(clientDataFileName(client, now), clientDataText(client, all.map(a => ({
+              date: a.date, serviceLabel: a.serviceLabel, status: a.status, value: a.value, deposit: a.deposit,
+              paymentLabel: a.paymentMethod?.name ?? null, notes: a.notes,
+            })), ref.tenant.name, now))}
+          >
+            <Download size={18} /> Baixar os dados desta pessoa
+          </button>
+          <p className="hint">Um arquivo de texto com tudo o que está anotado aqui, para entregar se ela pedir.</p>
+        </section>
       )}
 
       {views && all.length > 0 && !client.anonymizedAt && (
