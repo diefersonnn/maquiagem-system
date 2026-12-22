@@ -66,6 +66,8 @@ npm test
 ```
 
 O GitHub Actions roda tudo isso em cada PR (`.github/workflows/ci.yml`).
+Falha conhecida numa dependência aparece de dois jeitos, sem ninguém abrir PR sozinho: o alerta do Dependabot (Security ›
+Dependabot) e o `npm audit` do CI. A correção entra num PR comum, com o autor de sempre (`npm audit fix` ou `npm install pacote@versão`).
 
 ## Espaços
 
