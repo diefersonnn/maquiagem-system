@@ -34,5 +34,5 @@ blush-backup-*.json
 Thumbs.db
 
 # Testes de tela
-telas/resultados/
-telas/relatorio/
+tools/telas/resultados/
+tools/telas/relatorio/
