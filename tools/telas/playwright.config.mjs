@@ -47,6 +47,7 @@ export default defineConfig({
       NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: '0',
       NEXT_PUBLIC_FIREBASE_APP_ID: 'demo-blush',
       NEXT_TELEMETRY_DISABLED: '1',
+      NEXT_PUBLIC_PAGES_URL: 'https://paginas.exemplo',
     },
   },
 })
