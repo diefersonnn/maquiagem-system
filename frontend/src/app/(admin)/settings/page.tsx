@@ -36,19 +36,35 @@ import { SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
 type SectionId = 'importar' | 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'google' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia'
 
-const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon }[] = [
-  { id: 'servicos', label: 'Serviços', hint: 'Nomes, preços e duração', icon: Sparkles },
-  { id: 'pagamentos', label: 'Formas de pagamento', hint: 'Pix, cartão, dinheiro…', icon: CreditCard },
-  { id: 'agenda', label: 'Agenda', hint: 'Horário de trabalho e intervalo', icon: Clock },
-  { id: 'importar', label: 'Importar contatos', hint: 'Do celular (.vcf) ou de uma planilha (.csv)', icon: FileUp },
-  { id: 'mensagens', label: 'Mensagens prontas', hint: 'Lembrete, chamar de volta e aniversário', icon: MessageCircle },
-  { id: 'pagina', label: 'Minha página', hint: 'Link com os seus serviços e contatos', icon: Globe },
-  { id: 'google', label: 'Google Agenda', hint: 'Atendimentos no Google Agenda, seu ou da clínica', icon: CalendarCheck },
-  { id: 'perfil', label: 'Perfil e senha', hint: 'Nome do espaço, seu nome e a senha', icon: UserRound },
-  { id: 'assinatura', label: 'Assinatura', hint: 'Plano, pagamento e vencimento', icon: BadgeCheck },
-  { id: 'suporte', label: 'Acessos do suporte', hint: 'Quando o suporte abriu o seu espaço', icon: LifeBuoy },
-  { id: 'backup', label: 'Backup', hint: 'Baixar uma cópia de todos os dados', icon: DatabaseBackup },
-  { id: 'aparencia', label: 'Aparência', hint: 'Modo escuro', icon: Moon },
+/** O id fica no endereço (?tab=) e não muda com o nome. As descrições cabem numa linha em 360 px. */
+const GROUPS: { title: string; sections: { id: SectionId; label: string; hint: string; icon: LucideIcon }[] }[] = [
+  {
+    title: 'Atendimento',
+    sections: [
+      { id: 'servicos', label: 'Serviços', hint: 'Nomes, preços e duração', icon: Sparkles },
+      { id: 'agenda', label: 'Horário de trabalho', hint: 'Expediente e intervalo', icon: Clock },
+      { id: 'pagamentos', label: 'Formas de pagamento', hint: 'Pix, cartão, dinheiro…', icon: CreditCard },
+      { id: 'google', label: 'Google Agenda', hint: 'Seus horários no Google', icon: CalendarCheck },
+    ],
+  },
+  {
+    title: 'Clientes',
+    sections: [
+      { id: 'mensagens', label: 'Mensagens prontas', hint: 'Lembrete e aniversário', icon: MessageCircle },
+      { id: 'pagina', label: 'Minha página', hint: 'Link com os seus serviços', icon: Globe },
+      { id: 'importar', label: 'Importar contatos', hint: 'Do celular ou de planilha', icon: FileUp },
+    ],
+  },
+  {
+    title: 'Conta e dados',
+    sections: [
+      { id: 'perfil', label: 'Perfil e senha', hint: 'Seu nome e o do espaço', icon: UserRound },
+      { id: 'assinatura', label: 'Assinatura', hint: 'Plano e pagamento', icon: BadgeCheck },
+      { id: 'aparencia', label: 'Aparência', hint: 'Claro ou escuro', icon: Moon },
+      { id: 'backup', label: 'Backup', hint: 'Baixar todos os dados', icon: DatabaseBackup },
+      { id: 'suporte', label: 'Acessos do suporte', hint: 'Quando o suporte entrou', icon: LifeBuoy },
+    ],
+  },
 ]
 
 const INTERVAL_PRESETS = [0, 30, 45, 60, 90]
@@ -247,15 +263,18 @@ function Settings() {
   // Só para quem paga: conta sem vencimento e suporte não têm assinatura
   const { subscription, support } = useRefData()
   const pays = subscription.paidUntil !== null && hasBilling
-  const sections = SECTIONS.filter(s => {
-    if (s.id === 'assinatura') return pays
-    if (s.id === 'pagina') return hasPages
+  const visible = (id: SectionId) => {
+    if (id === 'assinatura') return pays
+    if (id === 'pagina') return hasPages
     // Só a dona da conta conecta a agenda dela
-    if (s.id === 'google') return hasGoogleServer && !support
+    if (id === 'google') return hasGoogleServer && !support
     return true
-  })
+  }
+  const groups = GROUPS
+    .map(g => ({ ...g, sections: g.sections.filter(s => visible(s.id)) }))
+    .filter(g => g.sections.length > 0)
   const raw = params.get('tab')
-  const section = sections.find(s => s.id === raw)
+  const section = groups.flatMap(g => g.sections).find(s => s.id === raw)
 
   if (section) {
     return (
@@ -277,18 +296,25 @@ function Settings() {
   return (
     <>
       <PageHeader title="Ajustes" />
-      <nav className="card overflow-hidden divide-y divide-line" aria-label="Seções de Ajustes">
-        {sections.map(s => (
-          <Link key={s.id} href={`/settings?tab=${s.id}`} className="flex items-center gap-3 min-h-[64px] px-4 py-2.5 hover:bg-ink/[.03] active:bg-ink/[.06]">
-            <span className="w-10 h-10 rounded-2xl bg-soft text-brand flex items-center justify-center shrink-0">
-              <s.icon size={20} />
-            </span>
-            <span className="flex-1 min-w-0">
-              <span className="block font-semibold">{s.label}</span>
-              <span className="block text-[14px] text-muted truncate">{s.hint}</span>
-            </span>
-            <ChevronRight size={18} className="text-muted shrink-0" />
-          </Link>
+      <nav className="space-y-5" aria-label="Seções de Ajustes">
+        {groups.map(g => (
+          <div key={g.title}>
+            <h2 className="eyebrow px-1 mb-1.5">{g.title}</h2>
+            <div className="card overflow-hidden divide-y divide-line">
+              {g.sections.map(s => (
+                <Link key={s.id} href={`/settings?tab=${s.id}`} className="flex items-center gap-3 min-h-[64px] px-4 py-2.5 hover:bg-ink/[.03] active:bg-ink/[.06]">
+                  <span className="w-10 h-10 rounded-2xl bg-soft text-brand flex items-center justify-center shrink-0">
+                    <s.icon size={20} />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-semibold">{s.label}</span>
+                    <span className="block text-[14px] text-muted">{s.hint}</span>
+                  </span>
+                  <ChevronRight size={18} className="text-muted shrink-0" />
+                </Link>
+              ))}
+            </div>
+          </div>
         ))}
       </nav>
       <button

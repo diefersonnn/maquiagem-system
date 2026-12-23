@@ -201,7 +201,7 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
           <label htmlFor="pagina-horarios" className="flex-1 cursor-pointer">
             <span className="block font-semibold text-[17px]">Mostrar horários livres</span>
             <span className="block text-[15px] text-muted">
-              Os próximos {TIMES_DAYS} dias, de hora em hora, dentro do horário de trabalho (Ajustes › Agenda). Tocar num horário abre a
+              Os próximos {TIMES_DAYS} dias, de hora em hora, dentro do seu horário de trabalho. Tocar num horário abre a
               conversa com o dia e a hora; quem confirma é você. Vai só dia e hora, nunca o nome de quem está marcado.
             </span>
           </label>
@@ -210,7 +210,7 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
         {!settings.hasWorkingHours && (needHours || showTimes) && (
           <p role="alert" className="text-[15px] text-goldink bg-goldbg rounded-2xl px-4 py-3 mt-3">
             Antes, salve o seu horário de trabalho em{' '}
-            <Link href="/settings?tab=agenda" className="font-semibold underline">Ajustes › Agenda</Link>.
+            <Link href="/settings?tab=agenda" className="font-semibold underline">Ajustes › Horário de trabalho</Link>.
             Sem ele, a página mostraria todos os dias, das 6h às 21h.
           </p>
         )}

@@ -30,7 +30,7 @@ function RangeInputs({ label, range, onChange }: { label: string; range: TimeRan
   )
 }
 
-/** Ajustes > Agenda: dias e horário de atendimento, e o almoço. */
+/** Ajustes › Horário de trabalho: dias e horário de atendimento, e o almoço. */
 export default function WorkingHoursEditor() {
   const ref = useRefData()
   const { busy, run } = useWrite()

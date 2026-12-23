@@ -112,7 +112,7 @@ export interface AppSettings {
   reminderTemplate: string
   winBackTemplate: string
   birthdayTemplate: string
-  /** Horário de trabalho e almoço (Ajustes > Agenda) */
+  /** Horário de trabalho e almoço (Ajustes › Horário de trabalho) */
   workingHours: WorkingHours
   /** A página pública mostra os horários livres: o app mantém a lista atualizada */
   publicTimes: boolean
