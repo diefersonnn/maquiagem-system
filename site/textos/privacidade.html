@@ -45,6 +45,18 @@
 </section>
 
 <section>
+  <h2>Google Agenda</h2>
+  <p>É opcional. Se você conectar o Google Agenda em Ajustes, o {{NOME}} cria na agenda do Google que você escolher (a sua ou uma compartilhada, como a da clínica) um evento para cada atendimento, de ontem até 60 dias à frente, e atualiza ou apaga o evento quando você remarca ou cancela.</p>
+  <ul>
+    <li><b>O que vai para o Google:</b> o horário, a duração e o título do evento, que é "Cliente · Serviço" ou só o serviço, como você escolher. Telefone, valores, anotações e fichas das clientes nunca vão. Quem tem acesso a essa agenda no Google vê esses eventos.</li>
+    <li><b>O que recebemos do Google:</b> o e-mail da conta, para mostrar qual está conectada, e a lista das suas agendas em que você pode criar eventos, para você escolher. O {{NOME}} não lê os seus eventos.</li>
+    <li><b>Como guardamos:</b> a autorização do Google fica cifrada no servidor do {{NOME}}, na Cloudflare, e serve só para criar, mudar e apagar os eventos dos seus atendimentos. Não vendemos, não usamos para publicidade e não passamos para ninguém.</li>
+    <li><b>Como desligar:</b> em Ajustes › Google Agenda › Desconectar, ou na sua conta Google, em Segurança › Apps de terceiros. Ao desconectar pelo {{NOME}}, a autorização é apagada na hora. Os eventos que já foram criados continuam na agenda do Google, e você pode apagá-los por lá.</li>
+  </ul>
+  <p>O uso e a transferência de informações recebidas das APIs do Google seguem a <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de dados do usuário dos serviços de API do Google</a>, inclusive os requisitos de uso limitado.</p>
+</section>
+
+<section>
   <h2>O que fica no seu aparelho</h2>
   <p>O app guarda no navegador o seu login, algumas preferências e uma cópia dos dados, para abrir sem internet. Ao sair da conta, a cópia é apagada. Em um aparelho emprestado, feche as outras abas do app e saia da conta no fim.</p>
   <p>Não usamos cookies de publicidade nem de estatística.</p>
@@ -64,6 +76,7 @@
   <p>Usamos estas empresas para o {{NOME}} funcionar. Cada uma recebe só o necessário para a sua parte:</p>
   <ul>
     <li><b>Google (Firebase):</b> guarda o banco de dados, em São Paulo, e cuida do login, com servidores nos Estados Unidos.</li>
+    <li><b>Google Agenda:</b> só se você conectar, recebe os eventos dos seus atendimentos (veja acima).</li>
     <li><b>Cloudflare:</b> entrega o site e o app, guarda as páginas públicas e faz a ligação com a cobrança. Tem servidores em vários países.</li>
     <li><b>Asaas:</b> recebe os pagamentos, no Brasil.</li>
   </ul>
