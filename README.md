@@ -325,6 +325,9 @@ todas do tipo texto:
 | `APP_ORIGIN` | endereço do app, sem barra no fim |
 | `PAGES_DOMAIN` | `meubrush.com.br`. Sem ela, a página fica em `<endereço do servidor>/<nome>` |
 
+**Apagar de vez** só a página, quando a pessoa pedir: no painel do D1, `DELETE FROM pages WHERE slug = 'nome';`.
+Antes do lançamento, apague as páginas de teste com `DELETE FROM pages;`.
+
 ### Google Agenda
 
 O mesmo servidor (`pagina/google.mjs`) põe os atendimentos no Google Agenda, num sentido só: ela marca no Blush e o evento
@@ -348,9 +351,6 @@ entra na agenda do Google que escolher, a dela ou a compartilhada da clínica. O
 ("Em produção") com os escopos `calendar.events` e `calendar.calendarlist.readonly`; no cliente OAuth, o endereço de
 retorno é `https://pagina.<domínio>/api/google/volta`. Esses escopos pedem a verificação do Google. Até ela sair, a tela do
 Google avisa que o app não foi verificado e aceita até 100 contas.
-
-**Apagar de vez** só a página, quando a pessoa pedir: no painel do D1, `DELETE FROM pages WHERE slug = 'nome';`.
-Antes do lançamento, apague as páginas de teste com `DELETE FROM pages;`.
 
 ### Nome da plataforma
 
