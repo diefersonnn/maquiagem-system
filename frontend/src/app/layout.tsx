@@ -4,6 +4,7 @@ import './globals.css'
 import { Providers } from './providers'
 import { PLATFORM_NAME, PLATFORM_TAGLINE } from '@/lib/brand'
 import { staleReloadScript } from '@/lib/staleReload'
+import { themeScript } from '@/lib/theme'
 
 // Fontes baixadas no build e servidas pelo próprio app (sem @import do Google na abertura)
 const ui = Figtree({ subsets: ['latin'], display: 'swap', variable: '--font-ui' })
@@ -30,16 +31,13 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#f7f2f4',
 }
-
-// Aplica o modo escuro antes da primeira pintura, sem piscar
-const themeScript = "try{if(localStorage.getItem('theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}"
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="pt-BR" className={`${ui.variable} ${display.variable}`} suppressHydrationWarning>
       <head>
+        {/* Aplica o tema e a cor da barra do navegador antes da primeira pintura, sem piscar */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         {/* Recarrega se faltar um arquivo da versão anterior logo depois de uma publicação */}
         <script dangerouslySetInnerHTML={{ __html: staleReloadScript }} />

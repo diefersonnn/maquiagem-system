@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import type { PaymentMethod, Service } from '@/types'
 import PageHeader from '@/components/layout/PageHeader'
-import { Loading, Switch } from '@/components/ui/bits'
+import { Loading } from '@/components/ui/bits'
 import BackupPanel from '@/components/settings/BackupPanel'
 import ImportPanel from '@/components/settings/ImportPanel'
 import { PaymentMethodSheet, ServiceSheet } from '@/components/settings/CatalogSheets'
@@ -29,6 +29,7 @@ import { hasGoogleServer } from '@/lib/googleCalendar'
 import { useRefData } from '@/lib/refdata'
 import { hasSite, PRIVACY_URL, TERMS_URL } from '@/lib/site'
 import { saveSetting } from '@/lib/firestore'
+import type { ThemeChoice } from '@/lib/theme'
 import { useWrite } from '@/lib/useWrite'
 import { cn, formatCurrency } from '@/lib/utils'
 import { formatDuration } from '@/lib/domain/slots'
@@ -211,18 +212,30 @@ function MessagesSection() {
   )
 }
 
+const THEME_CHOICES: { value: ThemeChoice; label: string; hint?: string }[] = [
+  { value: 'system', label: 'Igual ao celular', hint: 'Segue o tema do aparelho' },
+  { value: 'light', label: 'Claro' },
+  { value: 'dark', label: 'Escuro', hint: 'Mais confortável à noite' },
+]
+
 function AppearanceSection() {
-  const { theme, toggleTheme } = useTheme()
+  const { choice, chooseTheme } = useTheme()
   return (
-    <section className="card p-4 sm:p-5">
-      <div className="flex items-center gap-3">
-        <label htmlFor="ajustes-modo-escuro" className="flex-1 cursor-pointer">
-          <span className="block font-semibold">Modo escuro</span>
-          <span className="block text-[15px] text-muted">Mais confortável à noite. Fica salvo neste aparelho.</span>
-        </label>
-        <Switch id="ajustes-modo-escuro" checked={theme === 'dark'} onChange={toggleTheme} label="Modo escuro" />
-      </div>
-    </section>
+    <>
+      <fieldset className="card overflow-hidden divide-y divide-line">
+        <legend className="sr-only">Aparência</legend>
+        {THEME_CHOICES.map(o => (
+          <label key={o.value} className="flex items-center gap-3 min-h-[60px] px-4 py-2.5 cursor-pointer hover:bg-ink/[.03] active:bg-ink/[.06]">
+            <span className="flex-1 min-w-0">
+              <span className="block font-semibold">{o.label}</span>
+              {o.hint && <span className="block text-[14px] text-muted">{o.hint}</span>}
+            </span>
+            <input type="radio" name="tema" className="w-6 h-6 shrink-0 accent-brand" checked={choice === o.value} onChange={() => chooseTheme(o.value)} />
+          </label>
+        ))}
+      </fieldset>
+      <p className="text-[14px] text-muted px-1 mt-2">Fica salvo neste aparelho.</p>
+    </>
   )
 }
 

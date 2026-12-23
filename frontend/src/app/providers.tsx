@@ -4,15 +4,18 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react'
 import { reportError } from '@/lib/errorReport'
 import { errorMessage, onLateWriteError } from '@/lib/firestore'
-
-type Theme = 'light' | 'dark'
+import { resolveTheme, SYSTEM_DARK, THEME_COLORS, THEME_KEY, toThemeChoice, type Theme, type ThemeChoice } from '@/lib/theme'
 
 interface ThemeContextType {
+  /** O que está na tela */
   theme: Theme
+  /** O que a pessoa escolheu neste aparelho */
+  choice: ThemeChoice
+  chooseTheme: (choice: ThemeChoice) => void
   toggleTheme: () => void
 }
 
-const ThemeContext = createContext<ThemeContextType>({ theme: 'light', toggleTheme: () => {} })
+const ThemeContext = createContext<ThemeContextType>({ theme: 'light', choice: 'system', chooseTheme: () => {}, toggleTheme: () => {} })
 
 export function useTheme() {
   return useContext(ThemeContext)
@@ -43,8 +46,6 @@ export function useToast() {
   return useContext(ToastContext)
 }
 
-const THEME_COLORS: Record<Theme, string> = { light: '#f7f2f4', dark: '#130a0f' }
-
 function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle('dark', theme === 'dark')
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[theme])
@@ -54,22 +55,32 @@ let nextToastId = 1
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>('light')
+  const [choice, setChoice] = useState<ThemeChoice>('system')
   const [toasts, setToasts] = useState<Toast[]>([])
 
-  useEffect(() => {
-    const saved = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'
-    setTheme(saved)
-    applyTheme(saved)
+  const showTheme = useCallback((next: ThemeChoice) => {
+    const shown = resolveTheme(next, window.matchMedia(SYSTEM_DARK).matches)
+    setChoice(next)
+    setTheme(shown)
+    applyTheme(shown)
   }, [])
 
-  const toggleTheme = useCallback(() => {
-    setTheme(prev => {
-      const next: Theme = prev === 'light' ? 'dark' : 'light'
-      localStorage.setItem('theme', next)
-      applyTheme(next)
-      return next
-    })
-  }, [])
+  // Ao abrir e quando o celular troca entre claro e escuro (sozinho à noite, por exemplo)
+  useEffect(() => {
+    const sync = () => showTheme(toThemeChoice(localStorage.getItem(THEME_KEY)))
+    sync()
+    const system = window.matchMedia(SYSTEM_DARK)
+    system.addEventListener('change', sync)
+    return () => system.removeEventListener('change', sync)
+  }, [showTheme])
+
+  const chooseTheme = useCallback((next: ThemeChoice) => {
+    if (next === 'system') localStorage.removeItem(THEME_KEY)
+    else localStorage.setItem(THEME_KEY, next)
+    showTheme(next)
+  }, [showTheme])
+
+  const toggleTheme = useCallback(() => chooseTheme(theme === 'light' ? 'dark' : 'light'), [chooseTheme, theme])
 
   const removeToast = useCallback((id: number) => setToasts(prev => prev.filter(t => t.id !== id)), [])
 
@@ -100,7 +111,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     navigator.serviceWorker.register('/sw.js').catch(() => { /* sem service worker o app funciona igual, só sem modo offline */ })
   }, [])
 
-  const themeValue = useMemo(() => ({ theme, toggleTheme }), [theme, toggleTheme])
+  const themeValue = useMemo(() => ({ theme, choice, chooseTheme, toggleTheme }), [theme, choice, chooseTheme, toggleTheme])
   const toastValue = useMemo(() => ({ addToast }), [addToast])
 
   return (
