@@ -66,7 +66,7 @@ function DayGroups({ items, now, expense, onOpen }: { items: Financial[]; now: D
       {groups.map(list => (
         <section key={toDateInput(list[0].day)}>
           <div className="flex items-baseline justify-between px-1 mb-1.5">
-            <h3 className="eyebrow">{relativeDay(list[0].day, now)}</h3>
+            <h2 className="eyebrow">{relativeDay(list[0].day, now)}</h2>
             <span className="text-[14px] text-muted num">{expense ? '− ' : ''}{formatCurrency(sumValues(list))}</span>
           </div>
           <div className="card overflow-hidden divide-y divide-line">

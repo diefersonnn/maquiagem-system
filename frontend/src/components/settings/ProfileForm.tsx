@@ -70,7 +70,7 @@ export default function ProfileForm() {
   return (
     <div className="space-y-4">
       <form className="card p-4 sm:p-5 space-y-3" onSubmit={e => { e.preventDefault(); saveName() }}>
-        <h3 className="font-semibold text-[17px]">Seu nome</h3>
+        <h2 className="font-semibold text-[17px]">Seu nome</h2>
         <p className="text-[15px] text-muted -mt-2">Aparece assim na saudação da tela Hoje.</p>
         <input className="input" value={name} onChange={e => setName(e.target.value)} aria-label="Seu nome" autoComplete="name" />
         <p className="text-[14px] text-muted">E-mail de acesso: {user?.email}</p>
@@ -80,7 +80,7 @@ export default function ProfileForm() {
       </form>
 
       <form className="card p-4 sm:p-5 space-y-3" onSubmit={e => { e.preventDefault(); savePassword() }}>
-        <h3 className="font-semibold text-[17px]">Trocar a senha</h3>
+        <h2 className="font-semibold text-[17px]">Trocar a senha</h2>
         <input type="email" name="username" className="hidden" value={user?.email ?? ''} readOnly autoComplete="username" tabIndex={-1} aria-hidden />
         <div>
           <label className="label" htmlFor="pw-current">Senha atual</label>

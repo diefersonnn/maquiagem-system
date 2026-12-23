@@ -52,7 +52,7 @@ export default function ImportPanel() {
   return (
     <section className="card p-4 sm:p-5 space-y-4">
       <div>
-        <h3 className="font-semibold text-[17px]">Importar contatos</h3>
+        <h2 className="font-semibold text-[17px]">Importar contatos</h2>
         <p className="text-[15px] text-muted">
           Use o arquivo .vcf que o celular exporta (Contatos › Exportar) ou uma planilha .csv com nome e telefone.
           Só entra quem tem celular com DDD. Quem já está cadastrado fica de fora.

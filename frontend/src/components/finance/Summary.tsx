@@ -58,7 +58,7 @@ function StatTile({ label, value }: { label: string; value: string }) {
 function Panel({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
     <section className="card p-4 sm:p-5">
-      <h3 className="font-semibold text-[17px]">{title}</h3>
+      <h2 className="font-semibold text-[17px]">{title}</h2>
       {subtitle && <p className="text-[14px] text-muted">{subtitle}</p>}
       <div className="mt-3">{children}</div>
     </section>
@@ -89,16 +89,16 @@ function RankedBars({ rows, total }: { rows: { name: string; value: number }[]; 
 }
 
 /**
- * Colunas do ano (uma série: o recebido). Sempre mostra os 12 meses; tocar numa coluna abre o mês
- * em detalhe (tocar de novo volta para o ano). Passar o mouse só mostra o valor.
+ * Colunas do ano (uma série: o recebido). Sempre mostra os 12 meses. É um desenho: quem escolhe o mês
+ * são os botões do topo, do tamanho do dedo. Passar o mouse mostra o valor, e a tabela traz todos.
  */
 function MonthlyColumns({
-  income, expense, selected, onSelect,
+  income, expense, selected, year,
 }: {
   income: number[]
   expense: number[]
   selected: number | null
-  onSelect: (month: number | null) => void
+  year: number
 }) {
   const [hover, setHover] = useState<number | null>(null)
   const max = Math.max(...income, 0)
@@ -121,7 +121,11 @@ function MonthlyColumns({
       </p>
 
       {/* Colunas com pelo menos 24 px de largura num celular de 390 px (a tabela abaixo traz os mesmos valores) */}
-      <div className="flex mt-2 -mr-2">
+      <div
+        className="flex mt-2 -mr-2"
+        role="img"
+        aria-label={`Colunas com o recebido em cada mês de ${year}. Os valores estão em "Ver como tabela".`}
+      >
         {/* Eixo em reais (o título já diz): marcas redondas, sem linhas tracejadas */}
         <div className="relative w-11 shrink-0 h-[180px] mt-6" aria-hidden>
           {[0, top / 2, top].map(t => (
@@ -138,21 +142,14 @@ function MonthlyColumns({
             <div className="absolute inset-x-0 bottom-0 border-t border-muted/40" aria-hidden />
             <div className="absolute inset-0 flex items-end" onPointerLeave={() => setHover(null)}>
               {income.map((v, i) => (
-                <button
+                <div
                   key={i}
-                  type="button"
-                  className="relative flex-1 h-full flex items-end justify-center px-[1px] outline-none group"
-                  onClick={() => onSelect(selected === i ? null : i)}
+                  className="relative flex-1 h-full flex items-end justify-center px-[1px] group"
                   onPointerEnter={() => setHover(i)}
-                  onFocus={() => setHover(i)}
-                  onBlur={() => setHover(null)}
-                  aria-label={`${MONTH_LONG[i]}: ${formatCurrency(v)} recebidos. Ver o mês em detalhe`}
-                  aria-pressed={selected === i}
                 >
                   {i === peak && v > 0 && (
                     // Nas pontas o rótulo encosta na borda do gráfico, para não cobrir o eixo nem sair da tela
                     <span
-                      aria-hidden
                       className={cn(
                         'absolute px-1 rounded bg-card text-[13px] font-semibold num whitespace-nowrap',
                         i <= 1 ? 'left-0' : i >= 10 ? 'right-0' : 'left-1/2 -translate-x-1/2',
@@ -164,13 +161,13 @@ function MonthlyColumns({
                   )}
                   <span
                     className={cn(
-                      'block w-full max-w-[24px] rounded-t-[4px] transition-[opacity,background-color] group-hover:opacity-80 group-focus-visible:ring-2 group-focus-visible:ring-ink',
+                      'block w-full max-w-[24px] rounded-t-[4px] transition-[opacity,background-color] group-hover:opacity-80',
                       selected === null || selected === i ? 'bg-brand' : 'bg-brand/30',
                       v > 0 ? 'min-h-[2px]' : '',
                     )}
                     style={{ height: `${(v / top) * 100}%` }}
                   />
-                </button>
+                </div>
               ))}
             </div>
           </div>
@@ -421,9 +418,9 @@ export default function Summary({
 
           <Panel
             title="Recebido por mês"
-            subtitle={month === null ? `Entradas do Caixa em ${year}. Toque num mês para ver o detalhe.` : `Entradas do Caixa em ${year}. Toque de novo em ${MONTH_LONG[month].toLowerCase()} para voltar ao ano.`}
+            subtitle={month === null ? `Entradas do Caixa em ${year}. Para ver um mês em detalhe, escolha no topo da tela.` : `Entradas do Caixa em ${year}, com ${MONTH_LONG[month].toLowerCase()} em destaque.`}
           >
-            <MonthlyColumns income={data.incomeByMonth} expense={data.expenseByMonth} selected={month} onSelect={onMonth} />
+            <MonthlyColumns income={data.incomeByMonth} expense={data.expenseByMonth} selected={month} year={year} />
           </Panel>
 
           <Panel title="Recebido por forma de pagamento" subtitle={data.received > 0 ? `Total ${formatCurrency(data.received)} em ${scope}` : undefined}>

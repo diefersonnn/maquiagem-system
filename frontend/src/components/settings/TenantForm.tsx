@@ -25,7 +25,7 @@ export default function TenantForm() {
         run('save', () => saveTenant(name, support ? type : undefined), support ? 'Espaço atualizado' : 'Nome do espaço atualizado')
       }}
     >
-      <h3 className="font-semibold text-[17px]">Nome do espaço</h3>
+      <h2 className="font-semibold text-[17px]">Nome do espaço</h2>
       <p className="text-[15px] text-muted -mt-2">Aparece no topo do app. Pode ser o nome do {support ? '' : 'seu '}negócio.</p>
       <input
         className="input"
@@ -37,7 +37,7 @@ export default function TenantForm() {
       />
       {support && (
         <>
-          <h3 className="font-semibold text-[17px] pt-2">Tipo do espaço</h3>
+          <h2 className="font-semibold text-[17px] pt-2">Tipo do espaço</h2>
           <p className="text-[15px] text-muted -mt-2">Muda as mensagens prontas, as categorias de compra e os exemplos. Os dados ficam iguais.</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Tipo do espaço">
             {TENANT_TYPES.map(t => (
