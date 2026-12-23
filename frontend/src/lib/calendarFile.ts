@@ -9,14 +9,43 @@ export function isApple(nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'>): b
   return /iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)
 }
 
+/** Aberto pelo ícone da tela inicial, sem a barra do Safari. */
+export function isInstalledApp(win: Pick<Window, 'matchMedia'> & { navigator: Navigator & { standalone?: boolean } }): boolean {
+  return win.navigator.standalone === true || win.matchMedia('(display-mode: standalone)').matches
+}
+
+/** Arquivo pronto para o menu de compartilhar, ou null se o aparelho não aceita. */
+export function shareableCalendar(fileName: string, ics: string, nav: Pick<Navigator, 'canShare'>): File | null {
+  if (typeof File === 'undefined' || typeof nav.canShare !== 'function') return null
+  const file = new File([ics], fileName, { type: 'text/calendar' })
+  try {
+    return nav.canShare({ files: [file] }) ? file : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * No Android e no computador, baixa o arquivo e o calendário abre ao tocar nele.
- * No iPhone, o app instalado na tela inicial não passa ao Calendário um arquivo feito no aparelho:
- * o arquivo vai num formulário ao servidor das páginas, que devolve como calendário, e o iPhone
- * mostra "Adicionar todos". Nada fica guardado no servidor.
+ * No iPhone, no app instalado na tela inicial, a janela que abre por cima não mostra calendário
+ * (fica em branco): o arquivo vai pelo menu de compartilhar, que o passa ao Calendário.
+ * No Safari do iPhone, o arquivo vai num formulário ao servidor das páginas, que devolve como
+ * calendário, e o iPhone mostra "Adicionar todos". Nada fica guardado no servidor.
  */
 export function openCalendarFile(fileName: string, ics: string) {
-  if (!PAGES_URL || !isApple(navigator)) {
+  if (!isApple(navigator)) {
+    downloadText(fileName, ics, 'text/calendar;charset=utf-8')
+    return
+  }
+  if (isInstalledApp(window)) {
+    const file = shareableCalendar(fileName, ics, navigator)
+    if (file) {
+      // Fechar o menu sem escolher não é erro
+      navigator.share({ files: [file] }).catch(() => {})
+      return
+    }
+  }
+  if (!PAGES_URL) {
     downloadText(fileName, ics, 'text/calendar;charset=utf-8')
     return
   }
