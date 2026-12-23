@@ -32,6 +32,7 @@ const money = (value: number) =>
 
 const whatsapp = (phone: string, message: string) => `https://wa.me/55${phone}?text=${encodeURIComponent(message)}`
 
+// .plain: página sem foto. No celular, o arco fica pequeno ao lado da cidade, para os serviços caberem na primeira tela
 const css = (assets: string) => `
 @font-face{font-family:Fraunces;src:url(${assets}/fontes/fraunces.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:Figtree;src:url(${assets}/fontes/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
@@ -47,7 +48,6 @@ p{margin:0}a{color:inherit}
 main{flex:1;width:min(1080px,100%);margin-inline:auto;padding-bottom:56px}
 .pic{height:min(92vw,420px);padding:28px 24px 0;background:linear-gradient(var(--soft) 62%,transparent 0)}
 .pic>*{display:block;width:auto;max-width:100%;height:100%;aspect-ratio:4/5;margin-inline:auto;border-radius:999px 999px 20px 20px;object-fit:cover;object-position:50% 25%;background:#fff;box-shadow:0 0 0 7px #fff,0 0 0 8px var(--line)}
-.pic.letter{height:240px}
 .pic>span{display:grid;place-items:center;font:600 84px/1 Fraunces,Georgia,serif;color:var(--mag)}
 .who{padding:34px 24px 0}
 .city{color:var(--mag);font-weight:700;margin-bottom:8px}
@@ -77,10 +77,19 @@ a.t:hover{background:var(--soft)}
 footer{padding:22px 24px;text-align:center;font-size:15px;color:var(--muted);border-top:1px solid var(--soft)}
 footer a{display:inline-block;padding-block:8px}
 .none{display:grid;place-content:center;gap:14px;padding:56px 24px;text-align:center}
+@media(max-width:819.98px){
+.plain{display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:center;align-content:start;padding-inline:24px}
+.plain .pic{height:108px;padding:32px 0 0;background:none}
+.plain .pic>span{height:76px;width:64px;border-radius:32px 32px 10px 10px;background:var(--soft);box-shadow:none;font-size:34px}
+.plain .who{display:contents}
+.plain .who>*,.plain .list,.plain .times{grid-column:1/-1;padding-inline:0}
+.plain .who>.city{grid-column:2;margin:32px 0 0}
+.plain h1{margin-top:20px}
+}
 @media(min-width:820px){
 .times{padding:52px 0 0}
 main.page{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:72px;padding:64px 32px}
-.pic,.pic.letter{grid-row:1/3;height:auto;padding:0 0 8px;background:none}
+.pic{grid-row:1/3;height:auto;padding:0 0 8px;background:none}
 .pic>*{width:calc(100% - 16px);height:auto;margin-top:8px}
 .pic>span{width:70%;font-size:150px}
 .who{padding:20px 0 0}.list{padding:52px 0 0}
@@ -150,8 +159,8 @@ ${services.join('\n')}
 `
 
   return document(`<title>${title}</title>
-<meta name="description" content="${summary}">${share}`, `<main class="page">
-<div class="${photo ? 'pic' : 'pic letter'}">${photo ? `<img src="${photo}" alt="Foto de ${name}">` : `<span aria-hidden="true">${escapeHtml([...page.name][0].toLocaleUpperCase('pt-BR'))}</span>`}</div>
+<meta name="description" content="${summary}">${share}`, `<main class="page${photo ? '' : ' plain'}">
+<div class="pic">${photo ? `<img src="${photo}" alt="Foto de ${name}">` : `<span aria-hidden="true">${escapeHtml([...page.name][0].toLocaleUpperCase('pt-BR'))}</span>`}</div>
 <div class="who">
 ${city && `<p class="city">${city}</p>\n`}<h1>${name}</h1>
 ${page.about && `<p class="about">${escapeHtml(page.about)}</p>\n`}<div class="go">
