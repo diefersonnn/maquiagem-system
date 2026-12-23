@@ -28,7 +28,7 @@ test('Agendar mostra o que falta ao lado do campo e leva até ele', async ({ pag
   await busca.fill('Exemplo Um')
   await folha.getByRole('button', { name: /Cliente Exemplo Um/ }).first().click()
   await expect(folha.getByText('Escolha quem vai receber o atendimento')).toBeHidden()
-  await expect(folha.getByText('Escolha o serviço')).toBeVisible()
+  await expect(folha.getByRole('group', { name: 'Serviço' })).toHaveAccessibleDescription('Escolha o serviço')
   await folha.getByRole('button', { name: /Noiva \(exemplo\)/ }).click()
   await agendar.click()
   const horario = folha.getByLabel('Outro horário')

@@ -51,8 +51,10 @@ const fieldProps = (field: Field, error?: string) => ({
 })
 
 function Section({ title, children, field, error }: { title: string; children: React.ReactNode; field?: Field; error?: string }) {
+  // Nos campos de botões não há um campo só para carregar o erro: quem o anuncia é o grupo
+  const group = field === 'service' ? { role: 'group', 'aria-label': title, 'aria-describedby': error && errorId(field) } : {}
   return (
-    <section className="space-y-2.5" data-field={field}>
+    <section className="space-y-2.5" data-field={field} {...group}>
       <h3 className="label mb-0">{title}</h3>
       {field && <FieldError field={field}>{error}</FieldError>}
       {children}
@@ -287,7 +289,7 @@ export default function BookingSheet({
         <p className="flex gap-2 rounded-2xl bg-goldbg text-goldink p-3 text-[15px]" role="status">
           <AlertTriangle size={20} className="shrink-0" />
           <span>
-            {when < taken.date ? `Não cabe às ${formatTime(when)} neste dia.` : `${formatTime(when)} está ocupado neste dia.`}{' '}
+            <strong>{when < taken.date ? `Não cabe às ${formatTime(when)} neste dia.` : `${formatTime(when)} está ocupado neste dia.`}</strong>{' '}
             {toView(taken, ref).clientLabel} já está das {formatTime(taken.date)} às {formatTime(endOf(taken, ref.settings.intervalMinutes))}.
           </span>
         </p>
@@ -355,7 +357,7 @@ export default function BookingSheet({
           ) : (
             <div className="flex flex-wrap gap-2">
               {services.map(s => (
-                <button key={s.id} type="button" className="chip" aria-pressed={serviceIds.includes(s.id)} aria-describedby={errors.service && errorId('service')} onClick={() => pickService(s.id)}>
+                <button key={s.id} type="button" className="chip" aria-pressed={serviceIds.includes(s.id)} onClick={() => pickService(s.id)}>
                   {s.name} · {formatCurrency(s.price)}
                 </button>
               ))}
