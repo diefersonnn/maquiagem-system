@@ -151,6 +151,11 @@
   }
 }
 
+/* A semana em grade usa a largura do computador; as outras telas continuam na coluna do meio */
+main:has([data-wide]) {
+  max-width: 1400px;
+}
+
 @keyframes btn-spin {
   to { transform: rotate(360deg); }
 }

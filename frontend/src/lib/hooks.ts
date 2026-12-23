@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { deviceKey } from './paths'
 
 /** Hora atual, atualizada a cada minuto ("em 25 min", virada do dia). */
@@ -11,6 +11,16 @@ export function useNow(intervalMs = 60_000): Date {
     return () => clearInterval(id)
   }, [intervalMs])
   return now
+}
+
+/** true enquanto a tela bate com a consulta, ex.: '(min-width: 1024px)' para o computador. */
+export function useMediaQuery(query: string): boolean {
+  const subscribe = useCallback((notify: () => void) => {
+    const media = window.matchMedia(query)
+    media.addEventListener('change', notify)
+    return () => media.removeEventListener('change', notify)
+  }, [query])
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false)
 }
 
 /** Espera a pessoa parar de digitar (300 ms por padrão). */
