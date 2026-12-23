@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { entrar, semErrosNoConsole, semProblemasGraves } from './ajuda.mjs'
 
-test('anotação com data no perfil: anotar e apagar', async ({ page }) => {
+test('anotação com data no perfil: anotar e apagar segurando', async ({ page }) => {
   const conferir = semErrosNoConsole(page)
   await entrar(page)
   await page.getByRole('link', { name: 'Clientes' }).click()
@@ -17,7 +17,16 @@ test('anotação com data no perfil: anotar e apagar', async ({ page }) => {
   await page.getByRole('button', { name: 'Fechar aviso' }).click()
   await semProblemasGraves(page)
 
-  await page.getByRole('button', { name: `Apagar a anotação de ${hoje}` }).click()
+  // Um toque só explica: apagar não tem volta
+  const apagar = page.getByRole('button', { name: `Apagar a anotação de ${hoje}` })
+  await apagar.click()
+  await expect(page.getByText(/Segure para apagar a anotação/)).toBeVisible()
+  await expect(page.getByRole('listitem').getByText('Gostou do batom nude')).toBeVisible()
+
+  await apagar.hover()
+  await page.mouse.down()
+  await expect(page.getByText('Anotação apagada')).toBeVisible()
+  await page.mouse.up()
   await expect(page.getByRole('listitem').getByText('Gostou do batom nude')).toBeHidden()
   conferir()
 })
