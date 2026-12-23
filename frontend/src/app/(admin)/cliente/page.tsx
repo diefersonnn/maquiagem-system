@@ -16,6 +16,7 @@ import { useClientAppointments } from '@/lib/live'
 import { useAppointmentViews, useRefData } from '@/lib/refdata'
 import { anonymizeClient, deleteClient } from '@/lib/firestore'
 import { useNow } from '@/lib/hooks'
+import { clearClientSearch } from '@/lib/clientSearch'
 import { useWrite } from '@/lib/useWrite'
 import { formatCurrency } from '@/lib/utils'
 import { WIN_BACK_DAYS, formatBirthday, fullName, isBirthdayToday, visitStats } from '@/lib/domain/clients'
@@ -86,7 +87,7 @@ function ClientProfile() {
             icon={UserX}
             title="Cadastro não encontrado"
             text="O cadastro pode ter sido excluído."
-            action={<Link href="/clients" className="btn-primary">Ver clientes</Link>}
+            action={<Link href="/clients" onClick={clearClientSearch} className="btn-primary">Ver clientes</Link>}
           />
         </div>
       </>
@@ -109,7 +110,7 @@ function ClientProfile() {
           <ul className="flex flex-wrap gap-1.5 mt-2" aria-label="Etiquetas">
             {client.tags.map(t => (
               <li key={t}>
-                <Link href={`/clients?etiqueta=${encodeURIComponent(t)}`} className="inline-flex items-center min-h-8 px-3 rounded-full bg-soft text-brand text-[14px] font-semibold">
+                <Link href={`/clients?etiqueta=${encodeURIComponent(t)}`} onClick={clearClientSearch} className="inline-flex items-center min-h-8 px-3 rounded-full bg-soft text-brand text-[14px] font-semibold">
                   {t}
                 </Link>
               </li>
@@ -204,7 +205,9 @@ function ClientProfile() {
           busy={busy === 'delete'}
           hint={`Segure o botão para excluir o cadastro de ${fullName(client)}. Não dá para desfazer.`}
           onConfirm={async () => {
-            if (await run('delete', () => deleteClient(client.id), 'Cadastro excluído')) router.replace('/clients')
+            if (!await run('delete', () => deleteClient(client.id), 'Cadastro excluído')) return
+            clearClientSearch() // era o nome de quem acabou de sair
+            router.replace('/clients')
           }}
         >
           <Trash2 size={18} /> Excluir cadastro
@@ -234,7 +237,9 @@ function ClientProfile() {
             disabled={!!busy}
             busy={busy === 'anonymize'}
             hint={`Segure o botão para anonimizar o cadastro de ${fullName(client)}. Não dá para desfazer.`}
-            onConfirm={() => run('anonymize', () => anonymizeClient(client), 'Cadastro anonimizado')}
+            onConfirm={async () => {
+              if (await run('anonymize', () => anonymizeClient(client), 'Cadastro anonimizado')) clearClientSearch()
+            }}
           >
             <EyeOff size={18} /> Anonimizar cadastro
           </HoldButton>

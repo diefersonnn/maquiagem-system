@@ -7,6 +7,7 @@ import { auth } from '@/lib/firebase'
 import { RefDataProvider, useRefData } from '@/lib/refdata'
 import { errorMessage } from '@/lib/firestore'
 import { forgetSupportChoice } from '@/lib/support'
+import { clearClientSearch } from '@/lib/clientSearch'
 import { useTenantAccess } from '@/lib/useTenantAccess'
 import { AgendaActionsProvider } from '@/components/appointments/AgendaActions'
 import SignupStatus from '@/components/signup/SignupStatus'
@@ -44,6 +45,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   useEffect(() => onAuthStateChanged(auth, u => {
     setUser(u && { uid: u.uid, email: u.email })
     if (u) return
+    clearClientSearch()
     forgetSupportChoice() // entrar de novo pede outra escolha, e outro registro
     router.replace('/login')
   }), [router])
