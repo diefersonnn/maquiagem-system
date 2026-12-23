@@ -7,6 +7,19 @@ import { X } from 'lucide-react'
 // Folhas abertas, da de baixo para a de cima: só a de cima responde ao Esc
 const stack: string[] = []
 
+interface SheetProps {
+  open: boolean
+  /** Fecha sem perguntar: é o que salvar usa */
+  onClose: () => void
+  /** Há algo digitado: tocar fora, no X, no Esc ou no Voltar pergunta antes de fechar */
+  dirty?: boolean
+  title?: React.ReactNode
+  subtitle?: React.ReactNode
+  children: React.ReactNode
+  /** Botões fixos no rodapé, ao alcance do polegar */
+  footer?: React.ReactNode
+}
+
 /** Existe no Chrome do Android (126 em diante): entrega o Voltar do celular para a folha. O Safari não tem. */
 interface BackWatcher extends EventTarget { destroy: () => void }
 
@@ -27,19 +40,6 @@ export function useChanged(values: unknown): boolean {
   const now = JSON.stringify(values)
   const [first] = useState(now)
   return now !== first
-}
-
-interface SheetProps {
-  open: boolean
-  /** Fecha sem perguntar: é o que salvar usa */
-  onClose: () => void
-  /** Há algo digitado: tocar fora, no X, no Esc ou no Voltar pergunta antes de fechar */
-  dirty?: boolean
-  title?: React.ReactNode
-  subtitle?: React.ReactNode
-  children: React.ReactNode
-  /** Botões fixos no rodapé, ao alcance do polegar */
-  footer?: React.ReactNode
 }
 
 /** No celular sobe de baixo; no computador aparece no centro. */
@@ -63,10 +63,12 @@ export default function Sheet({ open, onClose, dirty = false, title, subtitle, c
   const stayRef = useRef<HTMLButtonElement>(null)
   const cameFrom = useRef<HTMLElement | null>(null)
   const hasUnsaved = useCallback(() => dirtyRef.current || inner.current.size > 0, [])
-  const requestClose = useCallback(() => {
+  const requestClose = () => {
     if (hasUnsaved()) setAsking(true)
-    else onCloseRef.current()
-  }, [hasUnsaved])
+    else onClose()
+  }
+  const requestCloseRef = useRef(requestClose)
+  requestCloseRef.current = requestClose
 
   useEffect(() => {
     if (!asking) return
@@ -106,7 +108,7 @@ export default function Sheet({ open, onClose, dirty = false, title, subtitle, c
       if (e.key !== 'Escape' || stack[stack.length - 1] !== id) return
       // Sem isto, o Chrome entregaria o mesmo Esc também ao CloseWatcher
       e.preventDefault()
-      requestClose()
+      requestCloseRef.current()
     }
     window.addEventListener('keydown', onKey)
     return () => {
@@ -115,7 +117,7 @@ export default function Sheet({ open, onClose, dirty = false, title, subtitle, c
       if (stack.length === 0) document.body.style.overflow = ''
       previous?.focus?.({ preventScroll: true })
     }
-  }, [open, id, requestClose])
+  }, [open, id])
 
   if (!open || typeof document === 'undefined') return null
 
