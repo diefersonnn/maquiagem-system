@@ -13,12 +13,14 @@ export const HOLD_MS = 800
 const ARMED_MS = 4000
 
 export function HoldButton({
-  onConfirm, children, hint, className, disabled, busy,
+  onConfirm, children, hint, label, className, disabled, busy,
 }: {
   onConfirm: () => void
   children: React.ReactNode
   /** Aviso ao soltar cedo, ex.: "Segure para excluir. A receita dele também sai do Caixa." */
   hint: string
+  /** Nome lido pelo leitor de tela, quando o botão só tem um ícone */
+  label?: string
   className?: string
   disabled?: boolean
   /** Mostra o botão em andamento (ver aria-busy em globals.css) */
@@ -72,6 +74,7 @@ export function HoldButton({
     <button
       type="button"
       className={cn('relative isolate overflow-hidden touch-manipulation [-webkit-touch-callout:none]', className)}
+      aria-label={label}
       disabled={disabled}
       aria-busy={busy || undefined}
       onPointerDown={start}

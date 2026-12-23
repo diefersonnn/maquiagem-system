@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Client } from '@/types'
 import { SectionTitle } from '@/components/ui/bits'
+import { HoldButton } from '@/components/ui/HoldButton'
 import { addClientNote, deleteClientNote } from '@/lib/firestore'
 import { useWrite } from '@/lib/useWrite'
 import { formatDate } from '@/lib/utils'
@@ -46,15 +47,15 @@ export default function ClientNotes({ client }: { client: Client }) {
                   <span className="block text-[14px] text-muted num">{formatDate(n.at)}</span>
                   <span className="block whitespace-pre-line break-words">{n.text}</span>
                 </span>
-                <button
-                  type="button"
+                <HoldButton
                   className="icon-btn text-muted shrink-0"
-                  aria-label={`Apagar a anotação de ${formatDate(n.at)}`}
+                  label={`Apagar a anotação de ${formatDate(n.at)}`}
+                  hint="Segure para apagar a anotação. Não dá para desfazer."
                   disabled={!!busy}
-                  onClick={() => run(`del-${n.id}`, () => deleteClientNote(client, n.id), 'Anotação apagada')}
+                  onConfirm={() => run(`del-${n.id}`, () => deleteClientNote(client, n.id), 'Anotação apagada')}
                 >
                   <Trash2 size={18} />
-                </button>
+                </HoldButton>
               </li>
             ))}
           </ul>
