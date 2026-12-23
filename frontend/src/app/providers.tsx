@@ -20,14 +20,21 @@ export function useTheme() {
 
 type ToastType = 'success' | 'error' | 'info' | 'warning'
 
+/** Um botão no aviso, como "Desfazer". Tocar fecha o aviso. */
+export interface ToastAction {
+  label: string
+  onPress: () => void
+}
+
 interface Toast {
   id: number
   type: ToastType
   message: string
+  action?: ToastAction
 }
 
 interface ToastContextType {
-  addToast: (type: ToastType, message: string) => void
+  addToast: (type: ToastType, message: string, action?: ToastAction) => void
 }
 
 const ToastContext = createContext<ToastContextType>({ addToast: () => {} })
@@ -66,10 +73,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   const removeToast = useCallback((id: number) => setToasts(prev => prev.filter(t => t.id !== id)), [])
 
-  const addToast = useCallback((type: ToastType, message: string) => {
+  const addToast = useCallback((type: ToastType, message: string, action?: ToastAction) => {
     const id = nextToastId++
-    setToasts(prev => [...prev.slice(-2), { id, type, message }])
-    setTimeout(() => removeToast(id), type === 'error' ? 6000 : 4000)
+    setToasts(prev => [...prev.slice(-2), { id, type, message, action }])
+    setTimeout(() => removeToast(id), action ? 8000 : type === 'error' ? 6000 : 4000)
   }, [removeToast])
 
   // Gravação que terminou com erro depois de a tela já ter seguido (ex.: estava sem internet)
@@ -120,7 +127,22 @@ export function Providers({ children }: { children: React.ReactNode }) {
               {toast.type === 'warning' && <AlertTriangle size={20} className="shrink-0 mt-0.5" />}
               {toast.type === 'info' && <Info size={20} className="shrink-0 mt-0.5" />}
               <span className="flex-1">{toast.message}</span>
-              <button onClick={() => removeToast(toast.id)} className="-m-1 p-1 opacity-80 hover:opacity-100" aria-label="Fechar aviso">
+              {/* Área de toque de 44 px sem deixar o aviso mais alto */}
+              {toast.action && (
+                <button
+                  type="button"
+                  className="-my-2.5 min-h-11 px-2 shrink-0 font-bold underline underline-offset-4"
+                  onClick={() => { removeToast(toast.id); toast.action?.onPress() }}
+                >
+                  {toast.action.label}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => removeToast(toast.id)}
+                className="-my-2.5 -ml-3 -mr-3 w-11 h-11 shrink-0 inline-flex items-center justify-center opacity-80 hover:opacity-100"
+                aria-label="Fechar aviso"
+              >
                 <X size={18} />
               </button>
             </div>

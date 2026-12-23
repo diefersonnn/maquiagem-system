@@ -15,10 +15,9 @@ import LowStockNotice from '@/components/finance/LowStockNotice'
 import StarterNotice from '@/components/layout/StarterNotice'
 import { useAuth } from '@/hooks/useAuth'
 import { useAppointmentsBetween, useOpenAppointments } from '@/lib/live'
-import { syncFromView, useAppointmentViews, useRefData } from '@/lib/refdata'
-import { setAppointmentStatus } from '@/lib/firestore'
+import { useAppointmentViews, useRefData } from '@/lib/refdata'
 import { useNow } from '@/lib/hooks'
-import { useWrite } from '@/lib/useWrite'
+import { useStatusWrite } from '@/lib/useStatusWrite'
 import { formatCurrency, formatTime } from '@/lib/utils'
 import { fullName, isBirthdayToday } from '@/lib/domain/clients'
 import { greetingTitle, longDay, parseDateInput, toDateInput, untilLabel } from '@/lib/domain/dates'
@@ -43,7 +42,7 @@ export default function TodayPage() {
   const { user } = useAuth()
   const ref = useRefData()
   const { showAppointment, newAppointment } = useAgendaActions()
-  const { busy, run } = useWrite()
+  const { busy, setStatus } = useStatusWrite()
 
   // Muda só na virada do dia
   const dayKey = toDateInput(now)
@@ -166,7 +165,7 @@ export default function TodayPage() {
                   type="button"
                   className="btn-primary"
                   disabled={!!busy}
-                  onClick={() => run(next.id, () => setAppointmentStatus(syncFromView(next), 'COMPLETED'), 'Feito! A receita entrou no Caixa')}
+                  onClick={() => setStatus(next, 'COMPLETED', 'Feito! A receita entrou no Caixa')}
                 >
                   <Check size={20} /> Feito
                 </button>

@@ -10,9 +10,9 @@ import ClientContact from '@/components/clients/ClientContact'
 import MessageButton from '@/components/clients/MessageButton'
 import { useAppointment } from '@/lib/live'
 import { syncFromView, toView, useRefData } from '@/lib/refdata'
-import { deleteAppointment, setAppointmentPayment, setAppointmentStatus } from '@/lib/firestore'
+import { deleteAppointment, setAppointmentPayment } from '@/lib/firestore'
 import { useNow } from '@/lib/hooks'
-import { useWrite } from '@/lib/useWrite'
+import { useStatusWrite } from '@/lib/useStatusWrite'
 import { formatCurrency, formatTime } from '@/lib/utils'
 import { getClientContact, getContactOption } from '@/lib/contact'
 import { longDay } from '@/lib/domain/dates'
@@ -42,7 +42,7 @@ export default function AppointmentSheet({
 }) {
   const ref = useRefData()
   const now = useNow()
-  const { busy, run } = useWrite()
+  const { busy, run, setStatus } = useStatusWrite()
   const { data, loading } = useAppointment(id)
   const view = data ? toView(data, ref) : null
 
@@ -56,7 +56,7 @@ export default function AppointmentSheet({
   }
 
   const changeStatus = async (status: AppointmentStatus, done: string, close = false) => {
-    const ok = await run(status, () => setAppointmentStatus(syncFromView(view), status), done)
+    const ok = await setStatus(view, status, done)
     if (ok && close) onClose()
   }
 
