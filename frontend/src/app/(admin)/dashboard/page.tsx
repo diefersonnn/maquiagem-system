@@ -19,13 +19,13 @@ import { syncFromView, useAppointmentViews, useRefData } from '@/lib/refdata'
 import { setAppointmentStatus } from '@/lib/firestore'
 import { useNow } from '@/lib/hooks'
 import { useWrite } from '@/lib/useWrite'
-import { formatCurrency, formatTime } from '@/lib/utils'
+import { cn, formatCurrency, formatTime } from '@/lib/utils'
 import { fullName, isBirthdayToday } from '@/lib/domain/clients'
 import { greetingTitle, longDay, parseDateInput, toDateInput, untilLabel } from '@/lib/domain/dates'
 import { dayCloseSummary, expectedTotal, remaining } from '@/lib/domain/finance'
 import { appointmentMessage, fillTemplate } from '@/lib/domain/messages'
 import { isActive, isOpen } from '@/lib/domain/status'
-import { capitalize, plural } from '@/lib/domain/text'
+import { capitalize } from '@/lib/domain/text'
 
 const HOUR = 3_600_000
 
@@ -37,7 +37,19 @@ function List({ items, now, onOpen, showDay }: { items: AppointmentView[]; now: 
   )
 }
 
-/** Hoje: a agenda do dia primeiro, com a próxima cliente em destaque e os números numa linha. */
+/** Atendimentos de outros dias que ficaram como Agendado, numa linha. */
+function PendingNotice({ count, onlyYesterday, className }: { count: number; onlyYesterday: boolean; className?: string }) {
+  if (count === 0) return null
+  return (
+    <Link href="/close-day" className={cn('card min-h-12 px-4 py-2.5 flex items-center gap-3 bg-goldbg text-goldink font-semibold shadow-none', className)}>
+      <AlertTriangle size={20} className="shrink-0" aria-hidden />
+      <span className="flex-1 min-w-0">{count} de {onlyYesterday ? 'ontem' : 'outros dias'} sem desfecho</span>
+      <ChevronRight size={18} className="shrink-0" aria-hidden />
+    </Link>
+  )
+}
+
+/** Hoje: a próxima cliente em destaque, logo no começo, e depois a agenda do dia. */
 export default function TodayPage() {
   const now = useNow()
   const { user } = useAuth()
@@ -92,39 +104,24 @@ export default function TodayPage() {
 
   return (
     <>
-      <PageHeader eyebrow={<>
-        <span className="block truncate font-semibold text-brand lg:hidden">{ref.tenant.name}</span>
-        {capitalize(longDay(now))}
-      </>} title={greetingTitle(now, ref.support ? '' : user?.name ?? '')} />
+      {/* A saudação é menor que os outros títulos: o nome inteiro cabe, e o próximo atendimento fica à vista */}
+      <PageHeader
+        eyebrow={<span className="block truncate font-semibold text-brand lg:hidden">{ref.tenant.name}</span>}
+        title={<span className="block text-[23px] leading-[1.2]">{greetingTitle(now, ref.support ? '' : user?.name ?? '')}</span>}
+        subtitle={capitalize(longDay(now))}
+      />
 
-      {/* Números do dia em etiquetas (quebram de linha em vez de sumir da tela) */}
-      <div className="flex flex-wrap gap-2">
-        <span className="tag shrink-0 bg-card shadow-card text-[15px] px-3.5 py-2 text-ink">
-          <strong className="num">{day.count}</strong> hoje
-        </span>
-        <span className="tag shrink-0 bg-card shadow-card text-[15px] px-3.5 py-2 text-ink">
-          <strong className="num">{formatCurrency(day.expected)}</strong> {day.expected === 1 ? 'previsto' : 'previstos'}
-        </span>
+      <p className="-mt-2 text-[15px]">
+        <span className="whitespace-nowrap"><strong className="num">{day.count}</strong> hoje</span>{' · '}
+        <span className="whitespace-nowrap"><strong className="num">{formatCurrency(day.expected)}</strong> {day.expected === 1 ? 'previsto' : 'previstos'}</span>
         {day.unconfirmed > 0 && (
-          <span className="tag shrink-0 bg-soft text-brand text-[15px] px-3.5 py-2">
-            <strong className="num">{day.unconfirmed}</strong> sem confirmar
-          </span>
+          <>{' · '}<span className="whitespace-nowrap text-brand"><strong className="num">{day.unconfirmed}</strong> sem confirmar</span></>
         )}
-      </div>
+      </p>
 
       <StarterNotice />
 
-      {pending.count > 0 && (
-        <Link href="/close-day" className="card mt-4 p-4 flex items-center gap-3 bg-goldbg text-goldink shadow-none">
-          <AlertTriangle size={22} className="shrink-0" />
-          <span className="flex-1 font-semibold">
-            {pending.onlyYesterday
-              ? `Ontem: ${pending.count} sem desfecho`
-              : `${plural(pending.count, 'atendimento', 'atendimentos')} de outros dias sem desfecho`}
-          </span>
-          <span className="inline-flex items-center font-bold">Resolver <ChevronRight size={18} /></span>
-        </Link>
-      )}
+      {!todayQuery.loading && !next && <PendingNotice {...pending} className="mt-4" />}
 
       {todayQuery.loading ? (
         <ListSkeleton className="mt-4" />
@@ -140,25 +137,32 @@ export default function TodayPage() {
       ) : (
         <>
           {next && (
-            <section className="card mt-4 p-5 animate-fade-in" aria-label="Próximo atendimento">
-              <p className="eyebrow text-brand">Próximo · {untilLabel(next.date, now)}</p>
-              <button type="button" className="flex items-start gap-4 w-full text-left mt-2" onClick={() => showAppointment(next.id)}>
-                <span className="font-display text-[34px] font-semibold num leading-none pt-0.5">{formatTime(next.date)}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[19px] font-semibold leading-snug truncate">{next.clientLabel}</span>
-                  <span className="block text-[15px] text-muted">
-                    {next.serviceLabel} · {formatCurrency(next.value)}
-                    {next.deposit > 0 && ` · falta ${formatCurrency(remaining(next))}`}
-                    {next.status === 'SCHEDULED' && ' · sem confirmar'}
-                  </span>
+            <section className="card mt-3 p-4 sm:p-5 animate-fade-in" aria-label="Próximo atendimento">
+              <button type="button" className="block w-full text-left" onClick={() => showAppointment(next.id)}>
+                <span className="flex items-center justify-between gap-3">
+                  <span className="eyebrow text-brand">Próximo · {untilLabel(next.date, now)}</span>
+                  <ChevronRight size={20} className="text-muted shrink-0" aria-hidden />
                 </span>
-                <ChevronRight size={20} className="text-muted shrink-0 mt-1" />
+                <span className="flex items-baseline gap-2.5 mt-1.5">
+                  <span className="font-display text-[34px] font-semibold num leading-none">{formatTime(next.date)}</span>
+                  {next.duration ? (
+                    <span className="text-[15px] text-muted num">até {formatTime(new Date(next.date.getTime() + next.duration * 60_000))}</span>
+                  ) : null}
+                </span>
+                <span className="block text-[19px] font-semibold leading-snug break-words mt-2">{next.clientLabel}</span>
+                <span className="block text-[15px] text-muted break-words">{next.serviceLabel}</span>
+                <span className="block text-[15px] text-muted">
+                  {formatCurrency(next.value)}
+                  {next.deposit > 0 && ` · falta ${formatCurrency(remaining(next))}`}
+                  {next.status === 'SCHEDULED' && ' · sem confirmar'}
+                </span>
               </button>
               {next.client?.allergies && (
                 <p className="mt-3 rounded-2xl bg-goldbg text-goldink px-3 py-2 text-[15px] font-semibold">Alergia: {next.client.allergies}</p>
               )}
               <div className="grid grid-cols-2 gap-2 mt-4">
                 <MessageButton
+                  className="px-3"
                   client={next.client}
                   message={next.client ? appointmentMessage(ref.settings.reminderTemplate, { firstName: next.client.firstName, serviceName: next.serviceLabel, date: next.date, now }) : undefined}
                 />
@@ -173,6 +177,7 @@ export default function TodayPage() {
               </div>
             </section>
           )}
+          {next && <PendingNotice {...pending} className="mt-3" />}
 
           {day.later.length > 0 && (
             <>
