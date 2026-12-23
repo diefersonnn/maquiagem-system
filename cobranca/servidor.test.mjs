@@ -69,6 +69,19 @@ test('endereço desconhecido, sem login ou com token inventado não chega ao Asa
   }
 })
 
+test('aviso de cadastro: sem login não lê nada, e token que o Firestore recusa não manda e-mail', async () => {
+  noNetwork()
+  const sent = []
+  const mail = { AVISO_EMAIL: 'dono@exemplo.com', EMAIL_AVISO: { send: async m => sent.push(m) } }
+  for (const Authorization of ['', 'Bearer', 'Bearer x']) {
+    assert.equal((await call('/cadastro', { method: 'POST', headers: { Authorization } }, mail)).status, 401)
+  }
+  const fake = `Bearer a.${btoa(JSON.stringify({ user_id: 'u1' }))}.c`
+  globalThis.fetch = async () => new Response('{}', { status: 401 })
+  assert.equal((await call('/cadastro', { method: 'POST', headers: { Authorization: fake } }, mail)).status, 401)
+  assert.equal(sent.length, 0)
+})
+
 test('aviso sem o segredo certo é recusado sem consultar nada', async () => {
   noNetwork()
   for (const token of [undefined, '', 'errado', env.ASAAS_KEY]) {

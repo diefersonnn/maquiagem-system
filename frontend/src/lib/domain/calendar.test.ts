@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { eventIcs, foldLine, icsText } from './calendar'
+import { calendarIcs, eventIcs, foldLine, icsText } from './calendar'
 
 const event = {
   id: 'apt123',
@@ -42,5 +42,24 @@ describe('icsText e foldLine', () => {
     const folded = foldLine(`SUMMARY:${'ção'.repeat(40)}`)
     for (const part of folded.split('\r\n')) expect(new TextEncoder().encode(part).length).toBeLessThanOrEqual(75)
     expect(folded.split('\r\n ').join('')).toBe(`SUMMARY:${'ção'.repeat(40)}`)
+  })
+})
+
+describe('calendarIcs', () => {
+  const now = new Date('2026-12-22T10:00:00Z')
+  const second = { ...event, id: 'apt456', start: new Date('2026-12-27T15:00:00Z'), alarmMinutes: 0 }
+  const ics = calendarIcs([event, second], now)
+  it('põe todos os atendimentos num calendário só', () => {
+    expect(ics.match(/BEGIN:VCALENDAR/g)).toHaveLength(1)
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(2)
+    expect(ics).toContain('UID:apt123@agenda')
+    expect(ics).toContain('UID:apt456@agenda')
+    expect(ics).toContain('DTSTART:20261227T150000Z')
+  })
+  it('cada um com o próprio lembrete', () => {
+    expect(ics.match(/BEGIN:VALARM/g)).toHaveLength(1)
+  })
+  it('um atendimento só dá o mesmo arquivo de antes', () => {
+    expect(calendarIcs([event], now)).toBe(eventIcs(event, now))
   })
 })

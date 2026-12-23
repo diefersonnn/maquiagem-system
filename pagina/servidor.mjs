@@ -8,6 +8,7 @@
  *   DELETE /api/pagina          tira do ar
  *   PUT    /api/horarios        troca os horários livres (só dia e hora) que a página mostra
  *   ...    /api/google/...      atendimentos no Google Agenda (ver google.mjs)
+ *   POST   /api/agenda.ics      devolve o arquivo de calendário que o app mandou (para o iPhone abrir)
  *
  * O suporte usa os mesmos três, com ?espaco=, e só no espaço em que entrou.
  */
@@ -138,6 +139,32 @@ async function google(env, request, url, path) {
   return path === '/google' && request.method === 'GET' ? { disponivel: true, ...result } : result
 }
 
+/** Tamanho máximo do arquivo de calendário: uns 200 atendimentos. */
+const ICS_MAX_BYTES = 200_000
+
+/**
+ * No iPhone, o app instalado na tela inicial não entrega ao Calendário um arquivo gerado no aparelho.
+ * Então o app manda o arquivo num formulário, e o servidor devolve como calendário: o iPhone abre o
+ * "Adicionar todos". Nada fica guardado. Sem login, porque formulário não leva o token.
+ */
+async function echoCalendar(request) {
+  if (request.method !== 'POST') throw new UserError(405, 'Pedido não aceito.')
+  if (Number(request.headers.get('Content-Length') ?? 0) > ICS_MAX_BYTES * 2) throw new UserError(413, 'Atendimentos demais de uma vez.')
+  const form = await request.formData().catch(() => null)
+  const ics = form?.get('ics')
+  if (typeof ics !== 'string' || ics.length > ICS_MAX_BYTES) throw new UserError(400, 'Arquivo de calendário inválido.')
+  if (!ics.startsWith('BEGIN:VCALENDAR\r\n') || !ics.endsWith('END:VCALENDAR\r\n')) throw new UserError(400, 'Arquivo de calendário inválido.')
+  return new Response(ics, {
+    headers: {
+      ...SECURITY,
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Content-Disposition': 'inline; filename="atendimentos.ics"',
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex',
+    },
+  })
+}
+
 async function manage(env, request, url) {
   if (!['GET', 'PUT', 'DELETE'].includes(request.method)) throw new UserError(405, 'Pedido não aceito.')
   const space = await callerSpace(env, request, url)
@@ -174,6 +201,7 @@ export default {
     } : SECURITY
     if (api && request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     try {
+      if (slug === 'api' && path === '/agenda.ics') return await echoCalendar(request)
       if (api) {
         if (!env.FIREBASE_PROJECT_ID || !env.APP_ORIGIN) throw new Error('Faltam variáveis: FIREBASE_PROJECT_ID e APP_ORIGIN')
         const handler = isGoogle ? google(env, request, url, path) : (path === '/horarios' ? updateTimes : manage)(env, request, url)

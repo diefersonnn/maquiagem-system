@@ -14,6 +14,7 @@ import { EmptyState, ErrorState, Loading, Segmented } from '@/components/ui/bits
 import AppointmentRow from '@/components/appointments/AppointmentRow'
 import { useAgendaActions } from '@/components/appointments/AgendaActions'
 import BlockSheet from '@/components/appointments/BlockSheet'
+import CalendarExportSheet from '@/components/appointments/CalendarExportSheet'
 import { useAppointmentsBetween, useBlocksFrom } from '@/lib/live'
 import { deleteBlock } from '@/lib/firestore'
 import { useWrite } from '@/lib/useWrite'
@@ -73,6 +74,7 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
   const blocks = useBlocksFrom(weekStart)
   const { busy: removing, run } = useWrite()
   const [blocking, setBlocking] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const counts = useMemo(() => countByDay(week), [week])
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
 
@@ -203,11 +205,17 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
         </>
       )}
       {week !== undefined && !query.error && (
-        <button type="button" className="btn-ghost text-muted mt-1 -ml-3 flex" onClick={() => setBlocking(true)}>
-          <Ban size={20} /> Bloquear horário
-        </button>
+        <>
+          <button type="button" className="btn-ghost text-muted mt-1 -ml-3 flex" onClick={() => setBlocking(true)}>
+            <Ban size={20} /> Bloquear horário
+          </button>
+          <button type="button" className="btn-ghost text-muted mt-1 -ml-3 flex" onClick={() => setExporting(true)}>
+            <CalendarPlus size={20} /> Pôr na agenda do celular
+          </button>
+        </>
       )}
       {blocking && <BlockSheet day={selected} onClose={() => setBlocking(false)} />}
+      {exporting && <CalendarExportSheet weekStart={weekStart} weekEnd={weekEnd} now={now} onClose={() => setExporting(false)} />}
     </>
   )
 }
