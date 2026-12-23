@@ -16,6 +16,7 @@ import { sendVerification } from './auth'
 import { auth, db } from './firebase'
 import { toDate } from './firestore'
 import { readFresh } from './fresh'
+import { serverUrl } from './server'
 import { trialEnd } from './domain/subscription'
 import { readSignupDraft, toSignupRequest, type SignupData, type SignupRequest, type SignupStatus } from './domain/signup'
 
@@ -54,6 +55,20 @@ export async function sendSignupRequest(user: User, data: SignupData) {
     tx.set(doc(db, 'signupRequests', user.uid), { ...data, email: user.email, status: 'pendente', createdAt: serverTimestamp() })
   })
   forgetSignupDraft(user.uid)
+  notifyOwner(user)
+}
+
+const NOTICE_URL = serverUrl(process.env.NEXT_PUBLIC_BILLING_URL)
+
+/**
+ * Pede ao servidor (cobranca/cadastro.mjs) o e-mail de aviso para o dono. Não espera a resposta:
+ * se falhar, o pedido já está na fila do suporte do mesmo jeito.
+ */
+function notifyOwner(user: User) {
+  if (!NOTICE_URL) return
+  user.getIdToken()
+    .then(token => fetch(`${NOTICE_URL}/cadastro`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, keepalive: true }))
+    .catch(() => { /* sem aviso: o suporte vê o pedido na primeira tela */ })
 }
 
 function fromSnap(snap: DocumentSnapshot<DocumentData>): SignupRequest | null {

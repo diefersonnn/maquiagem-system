@@ -14,5 +14,8 @@
   "triggers": { "crons": ["0 9 * * *"] },
   // Guarda o registro (avisos do Asaas e erros do app) para ver depois em Workers › blush-cobranca › Logs.
   // Grátis até 200 mil linhas por dia; cada linha fica 3 dias.
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // E-mail para o dono a cada cadastro novo (cadastro.mjs). O destino fica no segredo AVISO_EMAIL, e o
+  // plano grátis só entrega para endereços verificados na conta da Cloudflare
+  "send_email": [{ "name": "EMAIL_AVISO", "allowed_sender_addresses": ["avisos@meubrush.com.br"] }]
 }

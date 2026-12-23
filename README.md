@@ -139,6 +139,10 @@ As telas são as mesmas. Tudo fica em `src/lib/domain/tenantType.ts`; para criar
   um pedido sem ela. Os textos ficam no site: sem a variável `NEXT_PUBLIC_SITE_URL`, o cadastro fica fechado. Quem já tinha
   conta antes disso não passou pelo aceite: envie os links e guarde a resposta.
 - O app não envia e-mail de aprovação (exigiria um servidor). Depois de decidir, um botão abre o WhatsApp da pessoa com a mensagem pronta.
+- **Aviso de cadastro novo**: com o pedido gravado, o app pede ao servidor de cobrança (`POST /cadastro`, em `cobranca/cadastro.mjs`)
+  um e-mail para o dono, com nome, negócio, tipo, e-mail e o link da aprovação. O app não espera a resposta, e uma falha não muda nada
+  no cadastro. O servidor lê o pedido com o login da própria pessoa e só avisa pedido pendente feito nos últimos 15 minutos, uma vez
+  por conta. Veja "Na Cloudflare", em "Cobrança".
 - `NEXT_PUBLIC_SUPPORT_WHATSAPP` é o número que recebe os avisos, com DDD e só números. Ele fica visível para quem
   abre o site. Sem ele, os botões não aparecem.
 - Limites do plano grátis: 1.000 e-mails de confirmação e 150 de senha por dia, e 100 contas novas por hora em cada
@@ -252,6 +256,12 @@ Quem paga vê na fatura o nome, o CPF ou CNPJ e o e-mail da conta do Asaas.
 | `ASAAS_KEY` | segredo | chave de API do Asaas |
 | `ASAAS_WEBHOOK_TOKEN` | segredo | o token do webhook |
 | `BILLING_EMAIL` e `BILLING_PASSWORD` | segredo | a conta de cobrança no Firebase |
+| `AVISO_EMAIL` | segredo | quem recebe o aviso de cadastro novo. Sem ele, o aviso não sai |
+
+Para o aviso de cadastro sair, a Cloudflare também precisa de: **Email Service › Envio** com o domínio `meubrush.com.br` (ela cria
+registros só em `cf-bounce`, sem mexer no e-mail que o domínio já recebe) e o endereço do `AVISO_EMAIL` verificado em
+**Email Routing › Endereços de destino**. No plano grátis, a Cloudflare só entrega para endereços verificados. O remetente é
+`avisos@meubrush.com.br`, fixo no `wrangler.jsonc` e no `cadastro.mjs`.
 
 O servidor se recusa a funcionar com a chave de produção do Asaas e o banco de testes, ou o contrário.
 Testes: `npm test` em `cobranca/` (sem banco) e em `tools/` (o caminho inteiro, no emulador).
