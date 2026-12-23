@@ -9,7 +9,7 @@ test('etiqueta no cadastro filtra a lista e monta a mensagem do grupo', async ({
   await page.getByText('Cliente Exemplo Dois').first().click()
   await page.waitForURL('**/cliente**')
 
-  await page.getByRole('button', { name: 'Editar' }).first().click()
+  await page.getByRole('button', { name: 'Editar' }).click()
   const folha = page.getByRole('dialog')
   await folha.getByLabel('Etiquetas').fill('Noiva 2027')
   await folha.getByRole('button', { name: 'Pôr' }).click()
