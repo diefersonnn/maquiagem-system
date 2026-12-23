@@ -31,7 +31,7 @@ function toAccount(uid, { fields = {} }) {
 }
 
 /** UID dentro do token. Quem confere se o token é verdadeiro é o Firestore, na leitura seguinte. */
-function tokenUid(token) {
+export function tokenUid(token) {
   try {
     const payload = token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')
     return JSON.parse(atob(payload)).user_id ?? null
