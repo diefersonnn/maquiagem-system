@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanSignup, readSignupDraft, SIGNUP_NAME_MAX, toSignupRequest } from './signup'
+import { cleanSignup, readSignupDraft, SIGNUP_NAME_MAX, signupErrors, toSignupRequest } from './signup'
 import { TERMS_VERSION } from './terms'
 
 const valid = { nome: ' Bia  Teste ', whatsapp: '(00) 90000-0000', negocio: ' Studio  Novo ', type: 'estetica' as const, aceite: true }
@@ -18,6 +18,15 @@ describe('cleanSignup', () => {
     expect(() => cleanSignup({ ...valid, type: null })).toThrow('tipo')
     expect(() => cleanSignup({ ...valid, aceite: false })).toThrow('termos')
     for (const whatsapp of ['', '90000-0000', '123456789012']) expect(() => cleanSignup({ ...valid, whatsapp })).toThrow('DDD')
+  })
+})
+
+describe('signupErrors', () => {
+  it('diz tudo que falta de uma vez, na ordem da tela', () => {
+    expect(signupErrors(valid)).toEqual({})
+    expect(Object.keys(signupErrors({ nome: '', whatsapp: '', negocio: '', type: null, aceite: false })))
+      .toEqual(['nome', 'whatsapp', 'negocio', 'type', 'aceite'])
+    expect(signupErrors({ ...valid, whatsapp: '9000' })).toEqual({ whatsapp: expect.stringContaining('DDD') })
   })
 })
 

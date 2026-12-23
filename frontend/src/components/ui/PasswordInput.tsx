@@ -2,13 +2,15 @@
 
 import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
+import { errorProps } from './FieldError'
 
 /** Campo de senha com o botão de mostrar e esconder. */
-export default function PasswordInput({ id, value, onChange, autoComplete }: {
+export default function PasswordInput({ id, value, onChange, autoComplete, error }: {
   id: string
   value: string
   onChange: (value: string) => void
   autoComplete: 'current-password' | 'new-password'
+  error?: string
 }) {
   const [visible, setVisible] = useState(false)
   return (
@@ -21,6 +23,7 @@ export default function PasswordInput({ id, value, onChange, autoComplete }: {
         value={value}
         onChange={e => onChange(e.target.value)}
         required
+        {...errorProps(id, error)}
       />
       <button
         type="button"
