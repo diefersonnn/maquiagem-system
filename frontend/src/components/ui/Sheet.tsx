@@ -7,6 +7,8 @@ import { X } from 'lucide-react'
 // Folhas abertas, da de baixo para a de cima: só a de cima responde ao Esc
 const stack: string[] = []
 
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), iframe, [tabindex]:not([tabindex="-1"])'
+
 interface SheetProps {
   open: boolean
   onClose: () => void
@@ -40,6 +42,25 @@ export default function Sheet({ open, onClose, title, subtitle, children, footer
       if (stack.length === 0) document.body.style.overflow = ''
       previous?.focus?.({ preventScroll: true })
     }
+  }, [open, id])
+
+  // O Tab dá a volta dentro da folha de cima. O que está atrás não fica inert: os avisos moram lá e precisam ser lidos
+  useEffect(() => {
+    if (!open) return
+    const onTab = (e: KeyboardEvent) => {
+      const panel = panelRef.current
+      if (e.key !== 'Tab' || !panel || stack[stack.length - 1] !== id) return
+      const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => el.getClientRects().length > 0)
+      const edge = e.shiftKey ? items[0] : items[items.length - 1]
+      const at = document.activeElement
+      const leaving = at === edge || !panel.contains(at) || (e.shiftKey && at === panel)
+      if (!leaving) return
+      e.preventDefault()
+      const next = e.shiftKey ? items[items.length - 1] : items[0]
+      next?.focus()
+    }
+    window.addEventListener('keydown', onTab)
+    return () => window.removeEventListener('keydown', onTab)
   }, [open, id])
 
   if (!open || typeof document === 'undefined') return null
