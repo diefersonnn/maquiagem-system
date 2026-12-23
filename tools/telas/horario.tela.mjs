@@ -41,6 +41,7 @@ test('horário de trabalho: não sugere o almoço, avisa antes e bloqueia horár
   await expect(folha.getByText('Pega o horário do almoço (12:00 às 13:00).')).toBeVisible()
   await expect(folha.getByRole('button', { name: 'Agendar mesmo assim' })).toBeVisible()
   await page.keyboard.press('Escape')
+  await folha.getByRole('button', { name: 'Descartar' }).click()
   await expect(folha).toBeHidden()
 
   // Bloquear uma faixa na Agenda e liberar de novo

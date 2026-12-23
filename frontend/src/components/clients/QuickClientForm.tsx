@@ -6,6 +6,7 @@ import { createClient, errorMessage } from '@/lib/firestore'
 import { fullName } from '@/lib/domain/clients'
 import { onlyDigits } from '@/lib/domain/text'
 import { useToast } from '@/app/providers'
+import { useUnsaved } from '@/components/ui/Sheet'
 import ContactField, { useContactInput } from './ContactField'
 import { findDuplicate } from './duplicates'
 
@@ -26,6 +27,7 @@ export default function QuickClientForm({
   const contact = useContactInput()
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  useUnsaved(!!(firstName.trim() || lastName.trim() || contact.value))
 
   const duplicate = contact.valid ? findDuplicate(ref.clients, contact.type, contact.value) : null
 

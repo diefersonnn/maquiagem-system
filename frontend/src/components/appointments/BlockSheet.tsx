@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import Sheet from '@/components/ui/Sheet'
+import Sheet, { useChanged } from '@/components/ui/Sheet'
 import { Switch } from '@/components/ui/bits'
 import { saveBlock } from '@/lib/firestore'
 import { useWrite } from '@/lib/useWrite'
@@ -17,6 +17,7 @@ export default function BlockSheet({ day, onClose }: { day: Date; onClose: () =>
   const [to, setTo] = useState('13:00')
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
+  const dirty = useChanged([allDay, from, to, reason])
 
   const submit = async () => {
     const plan = planBlock(day, allDay, from, to)
@@ -29,6 +30,7 @@ export default function BlockSheet({ day, onClose }: { day: Date; onClose: () =>
     <Sheet
       open
       onClose={onClose}
+      dirty={dirty}
       title="Bloquear horário"
       subtitle={capitalize(longDay(day))}
       footer={

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import type { InventoryItem } from '@/types'
-import Sheet from '@/components/ui/Sheet'
+import Sheet, { useChanged } from '@/components/ui/Sheet'
 import { Loading } from '@/components/ui/bits'
 import { useInventoryItem } from '@/lib/live'
 import { deletePurchase, savePurchase } from '@/lib/firestore'
@@ -26,6 +26,7 @@ function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => 
   const [quantity, setQuantity] = useState(item?.quantity != null ? String(item.quantity) : '')
   const [minQuantity, setMinQuantity] = useState(item?.minQuantity != null ? String(item.minQuantity) : '')
   const [error, setError] = useState('')
+  const dirty = useChanged([name, value, day, category, notes, quantity, minQuantity])
 
   const submit = async () => {
     setError('')
@@ -47,6 +48,7 @@ function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => 
     <Sheet
       open
       onClose={onClose}
+      dirty={dirty}
       title={item ? 'Editar compra' : 'Nova compra'}
       subtitle="A saída entra no Caixa na data da compra."
       footer={

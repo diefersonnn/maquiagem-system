@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, endOfDay, format, startOfDay } from 'date-fns'
 import { AlertTriangle, MessageSquarePlus } from 'lucide-react'
 import type { AppointmentStatus, AppointmentView } from '@/types'
-import Sheet from '@/components/ui/Sheet'
+import Sheet, { useChanged } from '@/components/ui/Sheet'
 import { Avatar } from '@/components/ui/bits'
 import ClientContact from '@/components/clients/ClientContact'
 import ClientPicker from '@/components/clients/ClientPicker'
@@ -75,6 +75,7 @@ export default function BookingSheet({
   const [status, setStatus] = useState<AppointmentStatus>(appointment?.status ?? 'SCHEDULED')
   const [pastOutcome, setPastOutcome] = useState<'COMPLETED' | 'NO_SHOW'>('COMPLETED')
   const [saving, setSaving] = useState(false)
+  const dirty = useChanged([clientId, serviceIds, day, time, value, duration, paymentMethodId, hasDeposit, deposit, notes, status])
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState<AppointmentView | null>(null)
 
@@ -247,6 +248,7 @@ export default function BookingSheet({
     <Sheet
       open
       onClose={onClose}
+      dirty={dirty}
       title={focus === 'date' ? 'Remarcar' : editing ? 'Editar atendimento' : 'Novo agendamento'}
       subtitle={focus === 'date' && appointment ? `${appointment.clientLabel} · ${appointment.serviceLabel}` : undefined}
       footer={

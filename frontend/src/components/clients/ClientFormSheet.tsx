@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { Client } from '@/types'
-import Sheet from '@/components/ui/Sheet'
+import Sheet, { useChanged } from '@/components/ui/Sheet'
 import { useToast } from '@/app/providers'
 import { useRefData } from '@/lib/refdata'
 import { createClient, errorMessage, updateClient, type ClientInput } from '@/lib/firestore'
@@ -43,6 +43,7 @@ export default function ClientFormSheet({
   const [tags, setTags] = useState<string[]>(client?.tags ?? [])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const dirty = useChanged([firstName, lastName, contact.type, contact.value, bDay, bMonth, skinType, allergies, consent, preferences, notes, tags])
 
   const duplicate = contact.valid ? findDuplicate(ref.clients, contact.type, contact.value, client?.id) : null
   // Cadastros antigos com telefone fora do formato podem ser salvos sem mexer no telefone
@@ -87,6 +88,7 @@ export default function ClientFormSheet({
     <Sheet
       open
       onClose={onClose}
+      dirty={dirty}
       title={editing ? 'Editar cliente' : 'Cadastrar cliente'}
       footer={
         <div className="space-y-2">
