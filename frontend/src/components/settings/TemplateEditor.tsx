@@ -55,7 +55,7 @@ export default function TemplateEditor({
   return (
     <section className="card p-4 sm:p-5 space-y-3">
       <div>
-        <h3 className="font-semibold text-[17px]">{title}</h3>
+        <h2 className="font-semibold text-[17px]">{title}</h2>
         <p className="text-[15px] text-muted">{description}</p>
       </div>
       <textarea

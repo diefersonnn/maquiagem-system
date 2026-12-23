@@ -175,7 +175,7 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
       </section>
 
       <section className="card p-4 sm:p-5">
-        <h3 className="font-semibold text-[17px]">Serviços na página</h3>
+        <h2 className="font-semibold text-[17px]">Serviços na página</h2>
         {activeServices.length === 0 ? (
           <p className="text-[15px] text-muted mt-1">Cadastre em Ajustes › Serviços, por exemplo “{texts.examples.service}”. A página também funciona sem eles.</p>
         ) : (

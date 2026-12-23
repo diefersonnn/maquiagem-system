@@ -137,7 +137,7 @@ function CurrentPlan({ plan, onChange, onCancel }: { plan: BillingPlan; onChange
   return (
     <section className="card p-4 sm:p-5 space-y-4">
       <div>
-        <h3 className="font-semibold text-[17px]">Assinatura {PLANS[plan.plano].label.toLowerCase()}</h3>
+        <h2 className="font-semibold text-[17px]">Assinatura {PLANS[plan.plano].label.toLowerCase()}</h2>
         <p className="text-[15px] text-muted num">{formatCurrency(plan.valor)} {PERIOD[plan.plano]}, {plan.forma === 'pix' ? 'no Pix' : 'no cartão de crédito'}</p>
       </div>
       {!cobranca ? <p className="text-[15px]">Nenhuma cobrança em aberto.</p> : automatic ? (

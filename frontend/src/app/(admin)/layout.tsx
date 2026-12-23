@@ -61,10 +61,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <RefDataProvider support={access.support} subscription={access.subscription}>
       <AgendaActionsProvider>
+        {/* Teclado no computador: o primeiro Tab pula o menu. Escondido até receber o foco */}
+        <a href="#conteudo" className="btn-primary fixed left-4 top-4 z-[80] -translate-y-24 focus:translate-y-0">Pular para o conteúdo</a>
         <Sidebar />
         <div className="lg:pl-64">
           {access.support && <SupportBanner uid={user.uid} />}
-          <main className="max-w-3xl mx-auto px-4 sm:px-6 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-12">
+          <main id="conteudo" tabIndex={-1} className="outline-none max-w-3xl mx-auto px-4 sm:px-6 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-12">
             <Suspense fallback={null}><AccessNotice subscription={access.subscription} email={user.email} /></Suspense>
             <RefDataError />
             {children}

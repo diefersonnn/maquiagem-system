@@ -127,7 +127,7 @@ function AgendaSection() {
   return (
     <section className="card p-4 sm:p-5 space-y-4">
       <div>
-        <h3 className="font-semibold text-[17px]">Intervalo mínimo entre atendimentos</h3>
+        <h2 className="font-semibold text-[17px]">Intervalo mínimo entre atendimentos</h2>
         <p className="text-[15px] text-muted">
           Se dois atendimentos ficarem mais perto que isso, o app avisa antes de agendar e não sugere o horário.
           “Livre” desliga o aviso.
