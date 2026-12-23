@@ -71,14 +71,14 @@ test('o telefone aparece inteiro ao cadastrar, também no cadastro rápido', asy
     await expect(folha.getByRole('textbox', { name: 'Instagram' })).toHaveValue('')
     await sistema.getByRole('button', { name: 'WhatsApp' }).click()
     await expect(folha.getByRole('textbox', { name: 'WhatsApp' })).toHaveValue('(00) 90000-0123')
-    await folha.getByRole('button', { name: 'Fechar' }).click()
+    await page.reload() // sai da folha sem salvar
 
     await page.getByRole('button', { name: 'Novo agendamento' }).click()
     await folha.getByLabel('Buscar cliente').fill('Pessoa que não existe')
     await folha.getByRole('button', { name: /Cadastrar/ }).click()
     await folha.getByRole('textbox', { name: 'WhatsApp' }).fill('00900000123')
     expect(await cabeInteiro(folha.getByRole('textbox', { name: 'WhatsApp' }))).toBe(true)
-    await folha.getByRole('button', { name: 'Fechar' }).click()
+    await page.reload() // sai da folha sem salvar
   }
 
   // Quem já tem contato abre com o sistema certo marcado
