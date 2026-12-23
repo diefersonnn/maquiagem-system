@@ -118,7 +118,7 @@ function ClientProfile() {
         )}
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <MessageButton
           client={client}
           message={birthdayToday ? fillTemplate(ref.settings.birthdayTemplate, { nome: client.firstName }) : winBack ? winBackMessage : undefined}
@@ -126,9 +126,6 @@ function ClientProfile() {
         />
         <button type="button" className="btn-primary px-3" onClick={() => newAppointment({ clientId: client.id })}>
           <CalendarPlus size={20} /> Agendar
-        </button>
-        <button type="button" className="btn-outline px-3" onClick={() => setEditing(true)}>
-          <Pencil size={18} /> Editar
         </button>
       </div>
 
@@ -165,7 +162,13 @@ function ClientProfile() {
         </>
       )}
 
-      <SectionTitle action={<button type="button" className="text-brand font-semibold min-h-12 px-1" onClick={() => setEditing(true)}>Editar</button>}>
+      <SectionTitle
+        action={
+          <button type="button" className="text-brand font-semibold min-h-12 px-1 inline-flex items-center gap-1.5" onClick={() => setEditing(true)}>
+            <Pencil size={17} /> Editar
+          </button>
+        }
+      >
         Ficha
       </SectionTitle>
       {hasFicha ? (

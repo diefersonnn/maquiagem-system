@@ -13,7 +13,7 @@ test('alergia só salva com a autorização marcada, e a data fica', async ({ pa
   await entrar(page)
   await abrirCliente(page, 'Cliente Exemplo Um')
 
-  await page.getByRole('button', { name: 'Editar' }).first().click()
+  await page.getByRole('button', { name: 'Editar' }).click()
   const folha = page.getByRole('dialog')
   await expect(folha.getByLabel('Alergias')).toHaveValue('Látex')
   const autorizou = folha.getByRole('checkbox', { name: /autorizou anotar/ })
@@ -26,7 +26,7 @@ test('alergia só salva com a autorização marcada, e a data fica', async ({ pa
   await folha.getByRole('button', { name: /Salvar/ }).click()
   await expect(folha).toBeHidden()
 
-  await page.getByRole('button', { name: 'Editar' }).first().click()
+  await page.getByRole('button', { name: 'Editar' }).click()
   await expect(page.getByRole('dialog').getByRole('checkbox', { name: /autorizou anotar/ })).toBeChecked()
   await expect(page.getByRole('dialog').getByText(/^Desde \d{2}\/\d{2}\/\d{4}$/)).toBeVisible()
   conferir()
