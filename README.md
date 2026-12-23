@@ -325,6 +325,30 @@ todas do tipo texto:
 | `APP_ORIGIN` | endereço do app, sem barra no fim |
 | `PAGES_DOMAIN` | `meubrush.com.br`. Sem ela, a página fica em `<endereço do servidor>/<nome>` |
 
+### Google Agenda
+
+O mesmo servidor (`pagina/google.mjs`) põe os atendimentos no Google Agenda, num sentido só: ela marca no Blush e o evento
+entra na agenda do Google que escolher, a dela ou a compartilhada da clínica. O Blush nunca lê os eventos do Google.
+
+- Ela conecta em Ajustes com a conta Google. O Google volta ao servidor, que guarda o acesso como pendente, e o app confirma
+  com o login dela. Assim ninguém liga a própria agenda ao espaço de outra pessoa.
+- O acesso do Google (refresh token) fica cifrado no D1 (AES-GCM). Desconectar devolve o acesso ao Google e apaga o guardado.
+- No evento vão o horário, a duração e o título: "Cliente · Serviço" ou só o serviço, como ela escolher. Telefone, valores
+  e anotações nunca vão. O id do evento sai do id do atendimento, então mandar de novo atualiza em vez de duplicar.
+- Até 20 atendimentos por pedido (limite de chamadas do plano grátis da Cloudflare).
+- Sem as três variáveis abaixo, o servidor responde `disponivel: false` e o app esconde a opção.
+
+| Nome | Valor |
+|---|---|
+| `GOOGLE_CLIENT_ID` | do cliente OAuth "Aplicativo da Web" no Google Cloud |
+| `GOOGLE_CLIENT_SECRET` | do mesmo cliente (tipo segredo) |
+| `GOOGLE_TOKEN_KEY` | 32 bytes aleatórios em base64 (tipo segredo): `openssl rand -base64 32`. Trocar desconecta todas |
+
+**No Google Cloud** (o projeto do Firebase): ative a Google Calendar API; na tela de consentimento OAuth, publique o app
+("Em produção") com os escopos `calendar.events` e `calendar.calendarlist.readonly`; no cliente OAuth, o endereço de
+retorno é `https://pagina.<domínio>/api/google/volta`. Esses escopos pedem a verificação do Google. Até ela sair, a tela do
+Google avisa que o app não foi verificado e aceita até 100 contas.
+
 **Apagar de vez** só a página, quando a pessoa pedir: no painel do D1, `DELETE FROM pages WHERE slug = 'nome';`.
 Antes do lançamento, apague as páginas de teste com `DELETE FROM pages;`.
 
