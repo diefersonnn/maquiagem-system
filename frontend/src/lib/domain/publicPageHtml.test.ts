@@ -30,6 +30,9 @@ describe('página pública', () => {
     expect(html).not.toMatch(/wa\.me|og:|canonical|<img|Serviços<|undefined|null/)
     expect(text(html)).toContain('Agendar pelo Instagram')
     expect(html).toContain('<span aria-hidden="true">A</span>')
+    // Sem foto, a página usa o arco pequeno no celular; com foto, não muda
+    expect(html).toContain('<main class="page plain">')
+    expect(renderPage(page, context)).toContain('<main class="page">')
   })
 
   it('o que a pessoa escreve nunca vira código', () => {
