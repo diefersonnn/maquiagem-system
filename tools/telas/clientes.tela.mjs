@@ -32,6 +32,24 @@ test('alergia só salva com a autorização marcada, e a data fica', async ({ pa
   conferir()
 })
 
+test('a busca continua ao voltar da ficha, e tocar em Clientes começa de novo', async ({ page }) => {
+  const conferir = semErrosNoConsole(page)
+  await entrar(page)
+  await abrirCliente(page, 'Exemplo Três')
+
+  await page.getByRole('button', { name: 'Voltar' }).click()
+  const busca = page.getByLabel(/Buscar/)
+  await expect(busca).toHaveValue('Exemplo Três')
+  await expect(page.getByText('Cliente Exemplo Um')).toHaveCount(0)
+  // Nome ou telefone de cliente não vai para o endereço da página
+  expect(new URL(page.url()).search).toBe('')
+
+  await page.getByRole('link', { name: 'Clientes' }).click()
+  await expect(busca).toHaveValue('')
+  await expect(page.getByText('Cliente Exemplo Um')).toBeVisible()
+  conferir()
+})
+
 test('baixa os dados de uma pessoa num arquivo de texto', async ({ page }) => {
   await entrar(page)
   await abrirCliente(page, 'Cliente Exemplo Três')

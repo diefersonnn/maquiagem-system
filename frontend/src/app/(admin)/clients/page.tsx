@@ -13,6 +13,7 @@ import MessageButton from '@/components/clients/MessageButton'
 import { useCompletedAppointments, useOpenAppointments } from '@/lib/live'
 import { useRefData } from '@/lib/refdata'
 import { useDebounced, useNow } from '@/lib/hooks'
+import { clearClientSearch, setClientSearch, useClientSearch } from '@/lib/clientSearch'
 import { cn } from '@/lib/utils'
 import {
   WIN_BACK_DAYS, birthdaysInMonth, fullName, matchesClient, parseBirthday, searchClients, visitStats, winBackList,
@@ -225,7 +226,7 @@ function ClientsPage() {
   const pathname = usePathname()
   const params = useSearchParams()
   const now = useNow()
-  const [search, setSearch] = useState('')
+  const search = useClientSearch()
   const [creating, setCreating] = useState(false)
   const query = useDebounced(search, 300)
 
@@ -264,13 +265,13 @@ function ClientsPage() {
           className="input pl-12 pr-12"
           placeholder="Nome, @ ou telefone"
           value={search}
-          onChange={e => setSearch(e.target.value)}
+          onChange={e => setClientSearch(e.target.value)}
           inputMode={onlyDigits(search).length > 2 && !/[a-z]/i.test(search) ? 'tel' : 'text'}
           aria-label="Buscar cliente"
           autoComplete="off"
         />
         {search && (
-          <button type="button" className="icon-btn absolute right-0 top-1/2 -translate-y-1/2" onClick={() => setSearch('')} aria-label="Limpar busca">
+          <button type="button" className="icon-btn absolute right-0 top-1/2 -translate-y-1/2" onClick={clearClientSearch} aria-label="Limpar busca">
             <X size={20} />
           </button>
         )}

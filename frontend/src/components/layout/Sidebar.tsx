@@ -39,6 +39,7 @@ export default function Sidebar() {
             <Link
               key={item.href}
               href={item.href}
+              onClick={item.onOpen}
               aria-current={active ? 'page' : undefined}
               className={cn(
                 'flex items-center gap-3 min-h-12 px-3 rounded-2xl text-[16px] font-semibold transition-colors',

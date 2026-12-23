@@ -19,6 +19,7 @@ export default function BottomNav() {
       <Link
         key={item.href}
         href={item.href}
+        onClick={item.onOpen}
         aria-current={active ? 'page' : undefined}
         className={cn(
           'flex flex-col items-center justify-center gap-1 min-h-16 text-[13px] font-semibold transition-colors',
