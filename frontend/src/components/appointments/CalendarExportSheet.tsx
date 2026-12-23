@@ -8,7 +8,7 @@ import Sheet from '@/components/ui/Sheet'
 import { EmptyState, ErrorState, Loading, Segmented } from '@/components/ui/bits'
 import { useAppointmentsBetween } from '@/lib/live'
 import { useAppointmentViews, useRefData } from '@/lib/refdata'
-import { downloadText } from '@/lib/backup'
+import { openCalendarFile } from '@/lib/calendarFile'
 import { cn, formatCurrency, formatTime } from '@/lib/utils'
 import { calendarIcs, type CalendarEvent } from '@/lib/domain/calendar'
 import { longDay, toDateInput } from '@/lib/domain/dates'
@@ -81,7 +81,7 @@ export default function CalendarExportSheet({
 
   const download = () => {
     const events = chosen.map(a => appointmentEvent(a, ref.settings.intervalMinutes))
-    downloadText(`atendimentos-${toDateInput(opened)}.ics`, calendarIcs(events, new Date()), 'text/calendar;charset=utf-8')
+    openCalendarFile(`atendimentos-${toDateInput(opened)}.ics`, calendarIcs(events, new Date()))
     onClose()
   }
 

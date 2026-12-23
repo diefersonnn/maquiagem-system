@@ -22,7 +22,7 @@ import { isOpen } from '@/lib/domain/status'
 import { capitalize } from '@/lib/domain/text'
 import StatusTag from './StatusTag'
 import { HoldButton } from '@/components/ui/HoldButton'
-import { downloadText } from '@/lib/backup'
+import { openCalendarFile } from '@/lib/calendarFile'
 import { eventIcs } from '@/lib/domain/calendar'
 import { appointmentEvent } from './CalendarExportSheet'
 
@@ -171,7 +171,7 @@ export default function AppointmentSheet({
               <button
                 type="button"
                 className="btn-outline"
-                onClick={() => downloadText(`atendimento-${view.id}.ics`, eventIcs(appointmentEvent(view, ref.settings.intervalMinutes), new Date()), 'text/calendar;charset=utf-8')}
+                onClick={() => openCalendarFile(`atendimento-${view.id}.ics`, eventIcs(appointmentEvent(view, ref.settings.intervalMinutes), new Date()))}
               >
                 <CalendarPlus size={20} /> Pôr na agenda do celular
               </button>

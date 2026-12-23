@@ -76,7 +76,8 @@ export function buildPolicy(env: CspEnv, scriptHashes: string[]): string {
     ['manifest-src', ["'self'"]],
     ['object-src', ["'none'"]],
     ['base-uri', ["'none'"]],
-    ['form-action', ["'self'"]],
+    // No iPhone, o arquivo de calendário vai num formulário ao servidor das páginas (lib/calendarFile.ts)
+    ['form-action', ["'self'", ...(pages ? [pages] : [])]],
   ]
   return directives.map(([name, values]) => `${name} ${values.join(' ')}`).join('; ')
 }
