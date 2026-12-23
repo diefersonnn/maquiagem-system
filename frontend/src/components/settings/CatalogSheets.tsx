@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { PaymentMethod, Service } from '@/types'
-import Sheet from '@/components/ui/Sheet'
+import Sheet, { useChanged } from '@/components/ui/Sheet'
 import { saveService, savePaymentMethod, setPaymentMethodActive, setServiceActive } from '@/lib/firestore'
 import { useRefData } from '@/lib/refdata'
 import { useWrite } from '@/lib/useWrite'
@@ -16,6 +16,7 @@ export function ServiceSheet({ service, onClose }: { service?: Service; onClose:
   const [price, setPrice] = useState(service ? moneyInput(service.price) : '')
   const [duration, setDuration] = useState(service?.duration ? String(service.duration) : '')
   const [error, setError] = useState('')
+  const dirty = useChanged([name, price, duration])
 
   const submit = async () => {
     setError('')
@@ -37,6 +38,7 @@ export function ServiceSheet({ service, onClose }: { service?: Service; onClose:
     <Sheet
       open
       onClose={onClose}
+      dirty={dirty}
       title={service ? 'Editar serviço' : 'Novo serviço'}
       footer={
         <div className="space-y-2">
@@ -96,6 +98,7 @@ export function PaymentMethodSheet({ method, onClose }: { method?: PaymentMethod
   const { busy, run } = useWrite()
   const [name, setName] = useState(method?.name ?? '')
   const [error, setError] = useState('')
+  const dirty = useChanged(name)
 
   const submit = async () => {
     setError('')
@@ -113,6 +116,7 @@ export function PaymentMethodSheet({ method, onClose }: { method?: PaymentMethod
     <Sheet
       open
       onClose={onClose}
+      dirty={dirty}
       title={method ? 'Editar forma de pagamento' : 'Nova forma de pagamento'}
       footer={
         <div className="space-y-2">

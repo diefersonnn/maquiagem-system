@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { Financial, FinancialType } from '@/types'
-import Sheet from '@/components/ui/Sheet'
+import Sheet, { useChanged } from '@/components/ui/Sheet'
 import { useRefData } from '@/lib/refdata'
 import { deleteEntry, saveEntry } from '@/lib/firestore'
 import { useWrite } from '@/lib/useWrite'
@@ -30,6 +30,7 @@ export default function EntrySheet({
   const [category, setCategory] = useState<string | null>(entry?.category ?? null)
   const [paymentMethodId, setPaymentMethodId] = useState<string | null>(entry?.paymentMethodId ?? null)
   const [error, setError] = useState('')
+  const dirty = useChanged([description, value, day, category, paymentMethodId])
 
   const categories = withCurrent(income ? INCOME_CATEGORIES : EXPENSE_CATEGORIES, entry?.category)
   const methods = ref.activePaymentMethods.some(p => p.id === paymentMethodId) || !paymentMethodId
@@ -55,6 +56,7 @@ export default function EntrySheet({
     <Sheet
       open
       onClose={onClose}
+      dirty={dirty}
       title={entry ? 'Editar lançamento' : income ? 'Nova entrada' : 'Nova saída'}
       footer={
         <div className="space-y-2">

@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom'
 import { addDays, endOfDay, format, startOfDay } from 'date-fns'
 import { AlertTriangle, MessageSquarePlus } from 'lucide-react'
 import type { AppointmentStatus, AppointmentView } from '@/types'
-import Sheet from '@/components/ui/Sheet'
+import Sheet, { useChanged } from '@/components/ui/Sheet'
 import { Avatar } from '@/components/ui/bits'
 import { errorProps, FieldError, focusField } from '@/components/ui/FieldError'
 import ClientContact from '@/components/clients/ClientContact'
@@ -85,6 +85,7 @@ export default function BookingSheet({
   const [status, setStatus] = useState<AppointmentStatus>(appointment?.status ?? 'SCHEDULED')
   const [pastOutcome, setPastOutcome] = useState<'COMPLETED' | 'NO_SHOW'>('COMPLETED')
   const [saving, setSaving] = useState(false)
+  const dirty = useChanged([clientId, serviceIds, day, time, value, duration, paymentMethodId, hasDeposit, deposit, notes, status])
   const [error, setError] = useState('')
   // O que o servidor achou ao gravar, e para qual horário
   const [conflict, setConflict] = useState<{ apt: AppointmentView; at: number } | null>(null)
@@ -295,6 +296,7 @@ export default function BookingSheet({
     <Sheet
       open
       onClose={onClose}
+      dirty={dirty}
       title={focus === 'date' ? 'Remarcar' : editing ? 'Editar atendimento' : 'Novo agendamento'}
       subtitle={focus === 'date' && appointment ? `${appointment.clientLabel} · ${appointment.serviceLabel}` : undefined}
       footer={
