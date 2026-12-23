@@ -46,7 +46,7 @@ export default function WorkingHoursEditor() {
   return (
     <section className="card p-4 sm:p-5 space-y-4">
       <div>
-        <h2 className="font-semibold text-[17px]">Horário de trabalho</h2>
+        <h2 className="font-semibold text-[17px]">Dias e horários</h2>
         <p className="text-[15px] text-muted">
           O app só sugere horários dentro do expediente e fora do almoço. Dá para agendar fora dele: o app avisa antes.
         </p>
