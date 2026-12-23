@@ -3,7 +3,8 @@
  * do Google que escolher (a dela ou a compartilhada da clínica). O Blush nunca lê os eventos do Google.
  *
  *   POST   /api/google/conectar   endereço do Google para ela autorizar
- *   GET    /api/google/volta      o Google volta aqui; o acesso fica guardado à espera de confirmação
+ *   GET    /api/google/volta      o Google volta aqui, na janela que abriu por cima do app; o acesso
+ *                                 fica guardado à espera de confirmação e a página manda voltar ao Blush
  *   POST   /api/google/confirmar  o app confirma, com o login dela, que a autorização é deste espaço
  *   GET    /api/google            conectado ou não, com qual conta, em qual agenda e o que aparece
  *   PUT    /api/google            escolhe a agenda e o que aparece no evento
@@ -134,16 +135,53 @@ export async function startConnect(env, space, origin) {
     include_granted_scopes: 'true',
     state,
   })
-  return { url: `${accountsUrl(env)}/o/oauth2/v2/auth?${params}` }
+  // O app guarda a ligação e confirma quando ela volta: no iPhone, com o Blush na tela inicial, o Google
+  // abre numa janela por cima, sem o login do app, e a volta não chega ao app.
+  return { url: `${accountsUrl(env)}/o/oauth2/v2/auth?${params}`, ligacao: state }
+}
+
+/** Autorização pronta, à espera de o app confirmar. */
+const readyId = state => `ok:${state}`
+
+/** Por que a volta do Google não conectou. */
+const RETURN_MESSAGES = {
+  conectado: 'Pronto! Volte ao Blush para terminar. Pode fechar esta janela.',
+  expirou: 'A conexão demorou demais. Volte ao Blush e tente de novo.',
+  recusado: 'A conexão foi cancelada no Google. Volte ao Blush para tentar de novo.',
+  'sem-permissao': 'Para conectar, marque no Google a permissão de ver e editar eventos. Volte ao Blush e tente de novo.',
+  erro: 'O Google não respondeu. Volte ao Blush e tente de novo daqui a pouco.',
+}
+
+const escapeHtml = value => value.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+
+/** Página curta na janela do Google, com o caminho de volta ao app. */
+export function returnPage(env, reason) {
+  const message = RETURN_MESSAGES[reason] ?? RETURN_MESSAGES.erro
+  const back = new URL('/settings?tab=google', env.APP_ORIGIN).toString()
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Google Agenda · Blush</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;background:#faf5f6;color:#2a1a20}
+main{max-width:22rem;padding:2rem 1.5rem;text-align:center}h1{font-size:1.25rem;margin:0 0 .75rem}p{font-size:1rem;line-height:1.5;margin:0 0 1.5rem}
+a{display:inline-block;background:#b5135c;color:#fff;text-decoration:none;padding:.85rem 1.5rem;border-radius:999px;font-weight:600}</style>
+</head><body><main><h1>Google Agenda</h1><p>${escapeHtml(message)}</p><a href="${escapeHtml(back)}">Voltar ao Blush</a></main></body></html>`
+  return new Response(html, {
+    status: reason === 'conectado' ? 200 : 400,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'X-Robots-Tag': 'noindex',
+    },
+  })
 }
 
 /**
- * O Google volta aqui com o código. Guarda o acesso como pendente e manda de volta ao app, que
- * confirma com o login dela: assim, ninguém liga a própria agenda ao espaço de outra pessoa.
+ * O Google volta aqui com o código. Guarda o acesso como pendente, e o app, que guardou a ligação ao
+ * abrir o Google, confirma com o login dela: só o espaço que pediu a conexão consegue confirmar.
  */
 export async function finishConnect(env, url) {
-  const back = new URL('/settings?tab=google', env.APP_ORIGIN)
-  const fail = reason => { back.searchParams.set('google', reason); return Response.redirect(back.toString(), 302) }
+  const fail = reason => returnPage(env, reason)
   const state = url.searchParams.get('state') ?? ''
   const code = url.searchParams.get('code')
   const pending = state && await takePendingGoogle(env.DB, state, Date.now() - PENDING_MINUTES * 60_000)
@@ -169,21 +207,22 @@ export async function finishConnect(env, url) {
   }
   const tokens = await response.json()
   if (!tokens.refresh_token) return fail('erro')
-  const confirm = crypto.randomUUID()
   await savePendingGoogle(env.DB, {
-    id: confirm, space: pending.space, email: tokenEmail(tokens.id_token ?? ''),
+    id: readyId(state), space: pending.space, email: tokenEmail(tokens.id_token ?? ''),
     refresh: await seal(env, tokens.refresh_token), createdAt: Date.now(),
   })
-  back.searchParams.set('google', 'confirmar')
-  back.searchParams.set('ligacao', confirm)
-  return Response.redirect(back.toString(), 302)
+  return returnPage(env, 'conectado')
 }
 
-/** O app confirma que a autorização é deste espaço. A agenda começa na principal da conta. */
+/**
+ * O app confirma que a autorização é deste espaço. A agenda começa na principal da conta.
+ * Enquanto ela não terminou no Google, responde que ainda está esperando.
+ */
 export async function confirmConnect(env, space, body) {
-  const id = typeof body?.ligacao === 'string' ? body.ligacao : ''
-  const pending = id && await takePendingGoogle(env.DB, id, Date.now() - PENDING_MINUTES * 60_000)
-  if (!pending || !pending.refresh) throw new UserError(400, 'A conexão com o Google expirou. Tente de novo.')
+  const state = typeof body?.ligacao === 'string' && /^[0-9a-f-]{36}$/.test(body.ligacao) ? body.ligacao : ''
+  if (!state) throw new UserError(400, 'A conexão com o Google expirou. Tente de novo.')
+  const pending = await takePendingGoogle(env.DB, readyId(state), Date.now() - PENDING_MINUTES * 60_000)
+  if (!pending) return { aguardando: true }
   if (pending.space !== space) throw new UserError(403, 'Esta autorização do Google é de outra conta.')
   const previous = await googleLinkOf(env.DB, space)
   await saveGoogleLink(env.DB, space, {

@@ -98,3 +98,26 @@ export function applyResult(sent: SentMap, batch: { eventos: SyncEvent[]; apagar
   for (const id of batch.apagar) if (!bad.has(id)) delete next[id]
   return next
 }
+
+/** Tempo que o servidor guarda a autorização do Google à espera do app. */
+export const CONNECT_MINUTES = 10
+
+/** Conexão começada neste aparelho: a ligação que o app confirma quando ela volta do Google. */
+export interface PendingConnect {
+  ligacao: string
+  url: string
+  desde: number
+}
+
+/** A conexão guardada, se ainda dá tempo de confirmar. */
+export function freshConnect(raw: string | null, now: number): PendingConnect | null {
+  if (!raw) return null
+  try {
+    const saved = JSON.parse(raw) as Partial<PendingConnect>
+    if (typeof saved.ligacao !== 'string' || typeof saved.url !== 'string' || typeof saved.desde !== 'number') return null
+    const age = now - saved.desde
+    return age >= 0 && age < CONNECT_MINUTES * 60_000 ? { ligacao: saved.ligacao, url: saved.url, desde: saved.desde } : null
+  } catch {
+    return null
+  }
+}

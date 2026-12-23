@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyResult, batches, eventSig, planSync, SYNC_BATCH, toSyncEvent, type SentMap, type SyncSource } from './googleSync'
+import { applyResult, batches, CONNECT_MINUTES, eventSig, freshConnect, planSync, SYNC_BATCH, toSyncEvent, type SentMap, type SyncSource } from './googleSync'
 
 const now = new Date('2026-12-23T12:00:00Z')
 const apt = (id: string, hoursFromNow: number, extra: Partial<SyncSource> = {}): SyncSource => ({
@@ -52,5 +52,19 @@ describe('batches e applyResult', () => {
     const a = toSyncEvent(apt('a', 1), 60), b = toSyncEvent(apt('b', 2), 60)
     const next = applyResult({ x: { sig: '', start: 0 }, y: { sig: '', start: 0 } }, { eventos: [a, b], apagar: ['x', 'y'] }, ['b', 'y'])
     expect(Object.keys(next).sort()).toEqual(['a', 'y'])
+  })
+})
+
+describe('freshConnect', () => {
+  const saved = { ligacao: 'abc', url: 'https://accounts.google.com/x', desde: 1_000_000 }
+  it('devolve a conexão enquanto o servidor ainda guarda a autorização', () => {
+    expect(freshConnect(JSON.stringify(saved), 1_000_000 + 60_000)).toEqual(saved)
+  })
+  it('vencida, do futuro, incompleta ou ilegível: nada', () => {
+    expect(freshConnect(JSON.stringify(saved), 1_000_000 + CONNECT_MINUTES * 60_000)).toBeNull()
+    expect(freshConnect(JSON.stringify(saved), 999_000)).toBeNull()
+    expect(freshConnect(JSON.stringify({ ligacao: 'abc' }), 1_000_000)).toBeNull()
+    expect(freshConnect('{', 1_000_000)).toBeNull()
+    expect(freshConnect(null, 1_000_000)).toBeNull()
   })
 })

@@ -75,13 +75,12 @@ const api = async (uid, method, path, body) => {
   return { status: response.status, ...await response.json() }
 }
 
-/** Conecta como faria o navegador: pede o endereço, volta do Google e confirma no app. */
+/** Conecta como faria o app: pede o endereço, guarda a ligação, e o Google volta numa outra janela. */
 async function connect(uid) {
-  const { url } = await api(uid, 'POST', '/google/conectar')
+  const { url, ligacao } = await api(uid, 'POST', '/google/conectar')
   const state = new URL(url).searchParams.get('state')
   const back = await visit(`/api/google/volta?state=${state}&code=codigo-${uid}&scope=${encodeURIComponent('email https://www.googleapis.com/auth/calendar.events')}`)
-  const location = new URL(back.headers.get('Location'))
-  return { back, location, ligacao: location.searchParams.get('ligacao') }
+  return { back, ligacao, state }
 }
 
 const appointment = (id, day = 3) => ({ id, inicio: new Date(Date.now() + day * DAY).toISOString(), minutos: 90, cliente: 'Ana Souza', servico: 'Noiva' })
@@ -101,11 +100,15 @@ test('conecta, confirma e guarda o acesso cifrado', async () => {
   assert.equal(auth.searchParams.get('access_type'), 'offline')
   assert.match(auth.searchParams.get('scope'), /calendar\.events/)
 
-  const { back, location, ligacao } = await connect('ana')
-  assert.equal(back.status, 302)
-  assert.equal(location.origin + location.pathname, 'https://app.exemplo.com.br/settings')
-  assert.equal(location.searchParams.get('tab'), 'google')
-  assert.equal(location.searchParams.get('google'), 'confirmar')
+  const { back, ligacao, state: sent } = await connect('ana')
+  assert.equal(ligacao, sent)
+  // A janela do Google mostra uma página curta, com o caminho de volta ao app
+  assert.equal(back.status, 200)
+  assert.match(back.headers.get('Content-Type'), /text\/html/)
+  assert.match(back.headers.get('Content-Security-Policy'), /default-src 'none'/)
+  const page = await back.text()
+  assert.match(page, /Volte ao Blush/)
+  assert.match(page, /href="https:\/\/app\.exemplo\.com\.br\/settings\?tab=google"/)
   // Antes de o app confirmar, nada está conectado
   assert.equal((await api('ana', 'GET', '/google')).conectado, false)
 
@@ -115,7 +118,14 @@ test('conecta, confirma e guarda o acesso cifrado', async () => {
   assert.doesNotMatch(row.refresh, /refresh-ana/)
   assert.equal(await unseal(env, row.refresh), 'refresh-ana')
   // A confirmação vale uma vez só
-  assert.equal((await api('ana', 'POST', '/google/confirmar', { ligacao })).status, 400)
+  assert.deepEqual(await api('ana', 'POST', '/google/confirmar', { ligacao }), { status: 200, aguardando: true })
+})
+
+test('enquanto ela não terminou no Google, o app continua esperando', async () => {
+  const { ligacao } = await api('ana', 'POST', '/google/conectar')
+  assert.deepEqual(await api('ana', 'POST', '/google/confirmar', { ligacao }), { status: 200, aguardando: true })
+  assert.equal((await api('ana', 'POST', '/google/confirmar', { ligacao: 'qualquer-coisa' })).status, 400)
+  assert.equal((await api('ana', 'GET', '/google')).conectado, false)
 })
 
 test('ninguém liga a própria agenda ao espaço de outra pessoa', async () => {
@@ -125,13 +135,17 @@ test('ninguém liga a própria agenda ao espaço de outra pessoa', async () => {
 })
 
 test('volta do Google sem autorização, expirada ou sem a permissão da agenda', async () => {
-  const reason = async query => new URL((await visit(`/api/google/volta?${query}`)).headers.get('Location')).searchParams.get('google')
-  assert.equal(await reason('state=inexistente&code=x'), 'expirou')
+  const page = async query => {
+    const response = await visit(`/api/google/volta?${query}`)
+    assert.equal(response.status, 400)
+    return response.text()
+  }
+  assert.match(await page('state=inexistente&code=x'), /demorou demais/)
   const { url } = await api('ana', 'POST', '/google/conectar')
   const state = new URL(url).searchParams.get('state')
-  assert.equal(await reason(`state=${state}&error=access_denied`), 'recusado')
+  assert.match(await page(`state=${state}&error=access_denied`), /cancelada no Google/)
   const again = new URL((await api('ana', 'POST', '/google/conectar')).url).searchParams.get('state')
-  assert.equal(await reason(`state=${again}&code=codigo-ana&scope=email`), 'sem-permissao')
+  assert.match(await page(`state=${again}&code=codigo-ana&scope=email`), /permissão de ver e editar/)
 })
 
 test('lista as agendas, com a principal primeiro, e escolhe a da clínica', async () => {
