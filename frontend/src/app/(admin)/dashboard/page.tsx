@@ -19,7 +19,7 @@ import { syncFromView, useAppointmentViews, useRefData } from '@/lib/refdata'
 import { setAppointmentStatus } from '@/lib/firestore'
 import { useNow } from '@/lib/hooks'
 import { useWrite } from '@/lib/useWrite'
-import { cn, formatCurrency, formatTime } from '@/lib/utils'
+import { formatCurrency, formatTime } from '@/lib/utils'
 import { fullName, isBirthdayToday } from '@/lib/domain/clients'
 import { greetingTitle, longDay, parseDateInput, toDateInput, untilLabel } from '@/lib/domain/dates'
 import { dayCloseSummary, expectedTotal, remaining } from '@/lib/domain/finance'
@@ -38,10 +38,10 @@ function List({ items, now, onOpen, showDay }: { items: AppointmentView[]; now: 
 }
 
 /** Atendimentos de outros dias que ficaram como Agendado, numa linha. */
-function PendingNotice({ count, onlyYesterday, className }: { count: number; onlyYesterday: boolean; className?: string }) {
+function PendingNotice({ count, onlyYesterday, className }: { count: number; onlyYesterday: boolean; className: string }) {
   if (count === 0) return null
   return (
-    <Link href="/close-day" className={cn('card min-h-12 px-4 py-2.5 flex items-center gap-3 bg-goldbg text-goldink font-semibold shadow-none', className)}>
+    <Link href="/close-day" className={`card min-h-12 px-4 py-2.5 flex items-center gap-3 bg-goldbg text-goldink font-semibold shadow-none ${className}`}>
       <AlertTriangle size={20} className="shrink-0" aria-hidden />
       <span className="flex-1 min-w-0">{count} de {onlyYesterday ? 'ontem' : 'outros dias'} sem desfecho</span>
       <ChevronRight size={18} className="shrink-0" aria-hidden />
