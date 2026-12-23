@@ -264,7 +264,7 @@ export default function GoogleCalendarPanel() {
         </section>
         <div className="grid gap-2">
           <button type="button" className="btn-soft" onClick={() => openGoogle(waiting.url)}>Abrir o Google de novo</button>
-          <button type="button" className="btn-ghost text-muted" onClick={stopWaiting}>Cancelar</button>
+          <button type="button" className="btn-ghost" onClick={stopWaiting}>Cancelar</button>
         </div>
       </div>
     )
