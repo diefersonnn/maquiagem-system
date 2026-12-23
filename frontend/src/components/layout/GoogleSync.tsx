@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { addDays, endOfDay, startOfDay } from 'date-fns'
 import { useAppointmentsBetween } from '@/lib/live'
 import { useAppointmentViews, useRefData } from '@/lib/refdata'
@@ -9,6 +9,24 @@ import { SYNC_FUTURE_DAYS, SYNC_PAST_DAYS } from '@/lib/domain/googleSync'
 
 /** Ajustes › Google Agenda avisa por este evento quando conecta, troca a agenda ou desconecta. */
 export const GOOGLE_CHANGED = 'blush-google-mudou'
+
+// Conectado ou não, para outras telas (a Agenda mostra "Enviar ao Google Agenda" só para quem conectou)
+let connectedNow = false
+const listeners = new Set<() => void>()
+function setConnectedNow(value: boolean) {
+  if (connectedNow === value) return
+  connectedNow = value
+  listeners.forEach(listener => listener())
+}
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+/** O Google Agenda está conectado neste espaço. */
+export function useGoogleConnected(): boolean {
+  return useSyncExternalStore(subscribe, () => connectedNow, () => false)
+}
 
 /**
  * Com o Google Agenda conectado, leva cada mudança da agenda para lá: ao abrir o app e a cada
@@ -56,5 +74,7 @@ export default function GoogleSync() {
     return () => { alive = false; window.removeEventListener(GOOGLE_CHANGED, check) }
   }, [enabled])
 
-  return enabled && connected ? <Sync /> : null
+  const on = enabled && connected
+  useEffect(() => { setConnectedNow(on) }, [on])
+  return on ? <Sync /> : null
 }

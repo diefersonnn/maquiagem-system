@@ -37,8 +37,7 @@ describe('buildPolicy', () => {
     const connect = policy.split('; ').find(d => d.startsWith('connect-src'))
     expect(connect).toBe("connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://cobranca.exemplo https://paginas.exemplo https://cloudflareinsights.com/cdn-cgi/rum")
     expect(policy).toContain("img-src 'self' data: blob: https://paginas.exemplo")
-    // O arquivo de calendário do iPhone vai num formulário ao servidor das páginas
-    expect(policy).toContain("form-action 'self' https://paginas.exemplo")
+    expect(policy.endsWith("form-action 'self'")).toBe(true)
   })
   it('libera só o script e o envio do Cloudflare Web Analytics', () => {
     const policy = buildPolicy({}, [])
