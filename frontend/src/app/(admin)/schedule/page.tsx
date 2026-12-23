@@ -7,14 +7,16 @@ import {
   startOfDay, startOfMonth, startOfWeek,
 } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { Ban, CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { Ban, CalendarCheck, CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import type { AppointmentView } from '@/types'
+import { useToast } from '@/app/providers'
 import PageHeader from '@/components/layout/PageHeader'
 import { EmptyState, ErrorState, Loading, Segmented } from '@/components/ui/bits'
 import AppointmentRow from '@/components/appointments/AppointmentRow'
 import { useAgendaActions } from '@/components/appointments/AgendaActions'
 import BlockSheet from '@/components/appointments/BlockSheet'
-import CalendarExportSheet from '@/components/appointments/CalendarExportSheet'
+import { GOOGLE_CHANGED, useGoogleConnected } from '@/components/layout/GoogleSync'
+import { forgetSent } from '@/lib/googleCalendar'
 import { useAppointmentsBetween, useBlocksFrom } from '@/lib/live'
 import { deleteBlock } from '@/lib/firestore'
 import { useWrite } from '@/lib/useWrite'
@@ -74,7 +76,14 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
   const blocks = useBlocksFrom(weekStart)
   const { busy: removing, run } = useWrite()
   const [blocking, setBlocking] = useState(false)
-  const [exporting, setExporting] = useState(false)
+  const google = useGoogleConnected()
+  const { addToast } = useToast()
+  // A agenda já vai sozinha; isto manda tudo de novo, para quando ela mexeu nos eventos lá no Google
+  const sendToGoogle = () => {
+    forgetSent()
+    window.dispatchEvent(new Event(GOOGLE_CHANGED))
+    addToast('success', 'Enviando os atendimentos ao Google Agenda')
+  }
   const counts = useMemo(() => countByDay(week), [week])
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
 
@@ -209,13 +218,14 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
           <button type="button" className="btn-ghost text-muted mt-1 -ml-3 flex" onClick={() => setBlocking(true)}>
             <Ban size={20} /> Bloquear horário
           </button>
-          <button type="button" className="btn-ghost text-muted mt-1 -ml-3 flex" onClick={() => setExporting(true)}>
-            <CalendarPlus size={20} /> Pôr na agenda do celular
-          </button>
+          {google && (
+            <button type="button" className="btn-ghost text-muted mt-1 -ml-3 flex" onClick={sendToGoogle}>
+              <CalendarCheck size={20} /> Enviar ao Google Agenda
+            </button>
+          )}
         </>
       )}
       {blocking && <BlockSheet day={selected} onClose={() => setBlocking(false)} />}
-      {exporting && <CalendarExportSheet weekStart={weekStart} weekEnd={weekEnd} now={now} onClose={() => setExporting(false)} />}
     </>
   )
 }
