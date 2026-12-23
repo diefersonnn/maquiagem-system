@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { entrar, semErrosNoConsole, semProblemasGraves } from './ajuda.mjs'
+import { CONTA } from './preparar.mjs'
 
 /** A quarta-feira de daqui a três semanas: uma semana sem nada nos dados de exemplo. */
 function quarta() {
@@ -19,6 +20,9 @@ test('no computador, a semana aparece em grade e agenda no horário clicado', as
   await page.goto(`/schedule?dia=${iso(dia)}`)
   const folha = page.getByRole('dialog')
   const coluna = page.getByRole('group', { name: new RegExp(`^${nome}$`, 'i') })
+
+  // A barra lateral mostra o nome do espaço quando ele acaba de carregar
+  await expect(page.getByRole('complementary').getByText(CONTA.tenantName)).toBeVisible()
 
   // Sete dias lado a lado, sem passar da largura
   await expect(page.getByRole('group', { name: 'Dias da semana' }).getByRole('button')).toHaveCount(7)
