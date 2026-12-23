@@ -15,13 +15,14 @@ import { EmptyState, ErrorState, Loading, Segmented } from '@/components/ui/bits
 import AppointmentRow from '@/components/appointments/AppointmentRow'
 import { useAgendaActions } from '@/components/appointments/AgendaActions'
 import BlockSheet from '@/components/appointments/BlockSheet'
+import WeekGrid from '@/components/appointments/WeekGrid'
 import { GOOGLE_CHANGED, useGoogleConnected } from '@/components/layout/GoogleSync'
 import { forgetSent } from '@/lib/googleCalendar'
 import { useAppointmentsBetween, useBlocksFrom } from '@/lib/live'
 import { deleteBlock } from '@/lib/firestore'
 import { useWrite } from '@/lib/useWrite'
 import { useAppointmentViews, useRefData } from '@/lib/refdata'
-import { useNow } from '@/lib/hooks'
+import { useMediaQuery, useNow } from '@/lib/hooks'
 import { cn, formatCurrency, formatTime } from '@/lib/utils'
 import { atNoon, longDay, monthLabel, parseDateInput, toDateInput } from '@/lib/domain/dates'
 import { expectedTotal } from '@/lib/domain/finance'
@@ -33,6 +34,7 @@ import { blockLabel, blocksOnDay, dayHoursLabel, unavailableAsBusy, type Block }
 type View = 'semana' | 'mes'
 
 const WEEK_OPTS = { weekStartsOn: 0 as const }
+const NO_BLOCKS: Block[] = []
 
 /**
  * Mapa de calor do mês: uma cor só, do claro (pouco) ao escuro (cheio).
@@ -66,7 +68,20 @@ function Arrow({ dir, label, onClick }: { dir: 'prev' | 'next'; label: string; o
   )
 }
 
-function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: Date, view?: View) => void }) {
+function WeekArrows({ selected, go }: { selected: Date; go: (day: Date) => void }) {
+  return (
+    <>
+      <Arrow dir="prev" label="Semana anterior" onClick={() => go(addWeeks(selected, -1))} />
+      <span className="text-[15px] font-semibold text-muted">
+        {format(startOfWeek(selected, WEEK_OPTS), 'd MMM', { locale: ptBR })} - {format(endOfWeek(selected, WEEK_OPTS), 'd MMM', { locale: ptBR })}
+      </span>
+      <Arrow dir="next" label="Próxima semana" onClick={() => go(addWeeks(selected, 1))} />
+    </>
+  )
+}
+
+/** `wide`: no computador, os sete dias em grade no lugar da lista de um dia. A leitura do banco é a mesma. */
+function WeekView({ selected, now, go, wide }: { selected: Date; now: Date; go: (day: Date, view?: View) => void; wide: boolean }) {
   const ref = useRefData()
   const { showAppointment, newAppointment } = useAgendaActions()
   const weekStart = startOfWeek(selected, WEEK_OPTS)
@@ -85,7 +100,8 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
     addToast('success', 'Enviando os atendimentos ao Google Agenda')
   }
   const counts = useMemo(() => countByDay(week), [week])
-  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
+  const weekKey = weekStart.getTime()
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(new Date(weekKey), i)), [weekKey])
 
   const dayList = useMemo(() => (week ?? []).filter(a => isSameDay(a.date, selected)), [week, selected])
   const active = dayList.filter(a => isActive(a.status))
@@ -109,15 +125,39 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
     return items.sort((a, b) => a.at - b.at)
   }, [dayList, dayBlocks, hours, selected, ref.settings.intervalMinutes, now])
 
+  const summary = (
+    <>
+      {plural(active.length, 'atendimento', 'atendimentos')}{expected > 0 && ` · ${formatCurrency(expected)}`}
+      {' · '}{hours.days[selected.getDay()] ? `Atende ${dayHoursLabel(hours, selected.getDay())}` : 'Folga'}
+    </>
+  )
+  const unblock = (id: string) => run(`unblock-${id}`, () => deleteBlock(id), 'Horário liberado')
+
+  if (wide) {
+    if (query.error) return <ErrorState />
+    return (
+      <>
+        <div className="flex items-center gap-2 mb-2">
+          <div className="flex-1 min-w-0 flex flex-wrap items-baseline gap-x-3">
+            <h2 className="font-display text-[20px] font-semibold leading-tight">{capitalize(longDay(selected))}</h2>
+            <p className="text-[15px] text-muted">{summary}</p>
+          </div>
+          {google && <button type="button" className="btn-ghost text-muted px-3" onClick={sendToGoogle}><CalendarCheck size={20} /> Enviar ao Google Agenda</button>}
+          <button type="button" className="btn-ghost text-muted px-3" onClick={() => setBlocking(true)}><Ban size={20} /> Bloquear horário</button>
+        </div>
+        <WeekGrid
+          days={days} selected={selected} now={now} week={week} blocks={blocks.data ?? NO_BLOCKS} hours={hours}
+          intervalMinutes={ref.settings.intervalMinutes} unblocking={!!removing} onUnblock={unblock}
+          onSelectDay={go} onOpen={showAppointment} onNew={date => newAppointment({ date, withTime: true })}
+        />
+        {blocking && <BlockSheet day={selected} onClose={() => setBlocking(false)} />}
+      </>
+    )
+  }
+
   return (
     <>
-      <div className="flex items-center justify-between -mx-2 mb-1">
-        <Arrow dir="prev" label="Semana anterior" onClick={() => go(addWeeks(selected, -1))} />
-        <span className="text-[15px] font-semibold text-muted">
-          {format(weekStart, 'd MMM', { locale: ptBR })} - {format(weekEnd, 'd MMM', { locale: ptBR })}
-        </span>
-        <Arrow dir="next" label="Próxima semana" onClick={() => go(addWeeks(selected, 1))} />
-      </div>
+      <div className="flex items-center justify-between -mx-2 mb-1"><WeekArrows selected={selected} go={go} /></div>
 
       <div className="grid grid-cols-7 gap-1 card p-1.5" role="group" aria-label="Dias da semana">
         {days.map(d => {
@@ -154,8 +194,7 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
         <div>
           <h2 className="font-display text-[22px] font-semibold leading-tight">{capitalize(longDay(selected))}</h2>
           <p className="text-[15px] text-muted">
-            {plural(active.length, 'atendimento', 'atendimentos')}{expected > 0 && ` · ${formatCurrency(expected)}`}
-            {' · '}{hours.days[selected.getDay()] ? `Atende ${dayHoursLabel(hours, selected.getDay())}` : 'Folga'}
+            {summary}
           </p>
         </div>
         {!isSameDay(selected, now) && (
@@ -193,7 +232,7 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
                   className="btn-ghost min-h-12 px-3"
                   disabled={!!removing}
                   aria-label={`Liberar o bloqueio ${blockLabel(row.block, selected)}`}
-                  onClick={() => run(`unblock-${row.block.id}`, () => deleteBlock(row.block.id), 'Horário liberado')}
+                  onClick={() => unblock(row.block.id)}
                 >
                   Liberar
                 </button>
@@ -305,6 +344,8 @@ function SchedulePage() {
   const router = useRouter()
   const pathname = usePathname()
   const now = useNow()
+  // A partir de 1024 px, onde aparece a barra lateral (lg)
+  const wide = useMediaQuery('(min-width: 1024px)')
 
   const view: View = params.get('ver') === 'mes' ? 'mes' : 'semana'
   const dayParam = params.get('dia') ?? ''
@@ -322,21 +363,27 @@ function SchedulePage() {
     router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false })
   }, [router, pathname, view])
 
+  const grid = wide && view === 'semana'
+
   return (
     <>
       <PageHeader
         eyebrow={selected.getFullYear() !== now.getFullYear() ? String(selected.getFullYear()) : undefined}
         title={monthLabel(selected, now).replace(/ de \d{4}$/, '')}
       />
-      <Segmented<View>
-        label="Visualização da agenda"
-        value={view}
-        onChange={v => go(selected, v)}
-        options={[{ value: 'semana', label: 'Semana' }, { value: 'mes', label: 'Mês' }]}
-        className="mb-4"
-      />
+      <div className={cn('mb-4', grid && 'flex items-center gap-1 -mt-2 mb-2')}>
+        <Segmented<View>
+          label="Visualização da agenda"
+          value={view}
+          onChange={v => go(selected, v)}
+          options={[{ value: 'semana', label: 'Semana' }, { value: 'mes', label: 'Mês' }]}
+          className={grid ? 'w-72 mr-3' : undefined}
+        />
+        {grid && <WeekArrows selected={selected} go={go} />}
+        {grid && !isSameDay(selected, now) && <button type="button" className="btn-ghost text-brand px-3" onClick={() => go(now)}>Hoje</button>}
+      </div>
       {view === 'semana'
-        ? <WeekView selected={selected} now={now} go={go} />
+        ? <WeekView selected={selected} now={now} go={go} wide={wide} />
         : <MonthView selected={selected} now={now} go={go} />}
     </>
   )

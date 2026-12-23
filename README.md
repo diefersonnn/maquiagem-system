@@ -10,7 +10,8 @@ no **plano gratuito (Spark)** do Firebase.
 - **Hoje**: a agenda do dia primeiro, com a próxima cliente em destaque, WhatsApp e **Feito** a um toque.
   Avisa atendimentos de outros dias que ficaram sem desfecho e lembra do backup semanal.
 - **Agenda**: faixa da semana com a carga de cada dia, lista do dia com horários livres (**Encaixar**)
-  e o mês como mapa de calor (tocar num dia abre a lista).
+  e o mês como mapa de calor (tocar num dia abre a lista). No computador, a semana é uma grade com os sete dias por horário:
+  clicar num atendimento abre o detalhe, e num horário vazio, o agendamento já com dia e hora (`lib/domain/weekGrid.ts`).
 - **Duração por serviço** (Ajustes › Serviços): cada atendimento ocupa a agenda do início até o fim da duração. Sem duração
   (e nos atendimentos antigos), vale o intervalo entre atendimentos. Horários livres, Encaixar e o aviso de conflito usam o fim real.
 - **Horário de trabalho e bloqueios** (Ajustes › Agenda e botão **Bloquear horário** na Agenda): dias de atendimento,
