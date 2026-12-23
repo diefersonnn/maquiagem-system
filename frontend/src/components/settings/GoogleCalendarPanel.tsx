@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { addDays, endOfDay, startOfDay } from 'date-fns'
 import { CalendarCheck, RefreshCw } from 'lucide-react'
 import { useToast } from '@/app/providers'
@@ -12,20 +11,12 @@ import { useAppointmentsBetween } from '@/lib/live'
 import { useAppointmentViews, useRefData } from '@/lib/refdata'
 import {
   chooseGoogleCalendar, confirmGoogle, disconnectGoogle, forgetSent, loadGoogle, loadGoogleCalendars, pushToGoogle,
-  startGoogleConnect, type GoogleCalendarOption, type GoogleState, type ShowInEvent,
+  saveConnect, savedConnect, startGoogleConnect, type GoogleCalendarOption, type GoogleState, type ShowInEvent,
 } from '@/lib/googleCalendar'
-import { SYNC_FUTURE_DAYS, SYNC_PAST_DAYS } from '@/lib/domain/googleSync'
+import { CONNECT_MINUTES, SYNC_FUTURE_DAYS, SYNC_PAST_DAYS, type PendingConnect } from '@/lib/domain/googleSync'
 import { plural } from '@/lib/domain/text'
 
 const RETRY = 'O servidor não respondeu. Tente de novo daqui a pouco.'
-
-/** Por que a volta do Google não conectou. */
-const RETURN_ERRORS: Record<string, string> = {
-  expirou: 'A conexão demorou demais. Tente de novo.',
-  recusado: 'A conexão foi cancelada no Google.',
-  'sem-permissao': 'Para conectar, marque no Google a permissão de ver e editar eventos.',
-  erro: 'O Google não respondeu. Tente de novo daqui a pouco.',
-}
 
 const changed = () => window.dispatchEvent(new Event(GOOGLE_CHANGED))
 
@@ -149,52 +140,110 @@ function Connected({ state, onChange }: { state: GoogleState; onChange: (s: Goog
   )
 }
 
+/** Abre o Google por cima do app. Se o navegador não deixar, vai na mesma janela e volta pelo link. */
+function openGoogle(url: string) {
+  const opened = window.open(url, '_blank')
+  if (opened) opened.opener = null
+  else window.location.assign(url)
+}
+
+/** Enquanto ela autoriza no Google, o app pergunta ao servidor de tempos em tempos. */
+const POLL_MS = 3000
+
 /** Ajustes › Google Agenda: o que ela marca no Blush entra no Google Agenda (dela ou da clínica). */
 export default function GoogleCalendarPanel() {
   const { addToast } = useToast()
-  const params = useSearchParams()
-  const router = useRouter()
-  const pathname = usePathname()
   const [state, setState] = useState<GoogleState | null>(null)
   const [error, setError] = useState('')
-  const [connecting, setConnecting] = useState(false)
-  const handled = useRef(false)
+  // Endereço do Google pedido antes do toque: abrir a janela precisa ser no próprio toque
+  const [ready, setReady] = useState<PendingConnect | null>(null)
+  const [waiting, setWaiting] = useState<PendingConnect | null>(null)
+  const [preparing, setPreparing] = useState(false)
+  const checking = useRef(false)
 
   const load = useCallback(() => {
     setError('')
     loadGoogle().then(setState, err => setError(errorMessage(err, RETRY)))
   }, [])
 
+  // Voltou ao app (ou ele recarregou) no meio de uma conexão: continua esperando
   useEffect(() => {
-    if (handled.current) return
-    handled.current = true
-    const result = params.get('google')
-    const ligacao = params.get('ligacao')
-    if (!result) return load()
-    // Tira o resultado do endereço, para não confirmar de novo ao recarregar
-    router.replace(`${pathname}?tab=google`, { scroll: false })
-    if (result === 'confirmar' && ligacao) {
-      confirmGoogle(ligacao).then(s => {
-        setState({ ...s, disponivel: true })
-        changed()
-        addToast('success', 'Google Agenda conectado')
-      }, err => { addToast('error', errorMessage(err, RETRY)); load() })
-      return
-    }
-    addToast('error', RETURN_ERRORS[result] ?? RETURN_ERRORS.erro)
+    setWaiting(savedConnect())
     load()
-  }, [params, router, pathname, load, addToast])
+  }, [load])
 
-  const connect = async () => {
-    setConnecting(true)
+  const prepare = useCallback(async () => {
+    setPreparing(true)
     try {
-      const { url } = await startGoogleConnect()
-      window.location.assign(url)
+      const { url, ligacao } = await startGoogleConnect()
+      const next = { url, ligacao, desde: Date.now() }
+      setReady(next)
+      return next
     } catch (err) {
       addToast('error', errorMessage(err, RETRY))
-      setConnecting(false)
+      return null
+    } finally {
+      setPreparing(false)
     }
+  }, [addToast])
+
+  const notConnected = state?.disponivel === true && !state.conectado
+  useEffect(() => {
+    if (notConnected && !waiting && !ready) void prepare()
+  }, [notConnected, waiting, ready, prepare])
+
+  const connect = () => {
+    if (!ready || !savedFresh(ready)) {
+      setReady(null)
+      return
+    }
+    saveConnect(ready)
+    setWaiting(ready)
+    setReady(null)
+    openGoogle(ready.url)
   }
+
+  const stopWaiting = useCallback(() => {
+    saveConnect(null)
+    setWaiting(null)
+  }, [])
+
+  const check = useCallback(async () => {
+    if (!waiting || checking.current) return
+    if (!savedFresh(waiting)) {
+      stopWaiting()
+      addToast('error', 'A conexão demorou demais. Tente de novo.')
+      return
+    }
+    checking.current = true
+    try {
+      const result = await confirmGoogle(waiting.ligacao)
+      if ('aguardando' in result) return
+      stopWaiting()
+      setState({ ...result, disponivel: true })
+      changed()
+      addToast('success', 'Google Agenda conectado')
+    } catch (err) {
+      stopWaiting()
+      addToast('error', errorMessage(err, RETRY))
+    } finally {
+      checking.current = false
+    }
+  }, [waiting, stopWaiting, addToast])
+
+  useEffect(() => {
+    if (!waiting) return
+    const onVisible = () => { if (document.visibilityState === 'visible') void check() }
+    const timer = window.setInterval(onVisible, POLL_MS)
+    window.addEventListener('focus', onVisible)
+    document.addEventListener('visibilitychange', onVisible)
+    onVisible()
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onVisible)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [waiting, check])
 
   if (error) return <ErrorState message={error} onRetry={load} />
   if (!state) return <Loading label="Buscando a conexão…" />
@@ -202,6 +251,24 @@ export default function GoogleCalendarPanel() {
     return <p className="text-[15px] text-muted px-1">A conexão com o Google Agenda chega em breve.</p>
   }
   if (state.conectado) return <Connected state={state} onChange={s => setState({ ...s, disponivel: true })} />
+
+  if (waiting) {
+    return (
+      <div className="space-y-4">
+        <section className="card p-4 sm:p-5" aria-live="polite">
+          <Loading label="Esperando o Google…" className="py-2" />
+          <p className="text-[15px] text-muted mt-2">
+            Escolha a conta e permita o acesso à agenda na janela do Google. Depois, feche a janela e volte para cá:
+            o Blush termina a conexão sozinho.
+          </p>
+        </section>
+        <div className="grid gap-2">
+          <button type="button" className="btn-soft" onClick={() => openGoogle(waiting.url)}>Abrir o Google de novo</button>
+          <button type="button" className="btn-ghost" onClick={stopWaiting}>Cancelar</button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">
@@ -214,9 +281,12 @@ export default function GoogleCalendarPanel() {
         </p>
         <p className="text-[15px] text-muted mt-2">O Blush só cria eventos. Ele não lê a sua agenda do Google.</p>
       </section>
-      <button type="button" className="btn-primary w-full" disabled={connecting} aria-busy={connecting} onClick={connect}>
-        {connecting ? 'Abrindo o Google…' : 'Conectar Google Agenda'}
+      <button type="button" className="btn-primary w-full" disabled={!ready || preparing} aria-busy={preparing} onClick={connect}>
+        {ready ? 'Conectar Google Agenda' : 'Preparando…'}
       </button>
     </div>
   )
 }
+
+/** O servidor guarda a autorização por pouco tempo: um endereço velho precisa ser pedido de novo. */
+const savedFresh = (pending: PendingConnect) => Date.now() - pending.desde < (CONNECT_MINUTES - 1) * 60_000

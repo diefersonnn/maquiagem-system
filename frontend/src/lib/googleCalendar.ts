@@ -1,7 +1,7 @@
 /** Conversa com o servidor das páginas sobre o Google Agenda (pagina/google.mjs). */
 import { callServer, serverUrl } from './server'
 import { currentTenant } from './paths'
-import { applyResult, batches, planSync, type SentMap, type SyncSource } from './domain/googleSync'
+import { applyResult, batches, freshConnect, planSync, type PendingConnect, type SentMap, type SyncSource } from './domain/googleSync'
 
 const PAGES_URL = serverUrl(process.env.NEXT_PUBLIC_PAGES_URL)
 const url = (path: string) => `${PAGES_URL}/api${path}`
@@ -27,8 +27,29 @@ export interface GoogleCalendarOption {
 }
 
 export const loadGoogle = () => callServer<GoogleState>(url('/google'), 'GET')
-export const startGoogleConnect = () => callServer<{ url: string }>(url('/google/conectar'), 'POST', {})
-export const confirmGoogle = (ligacao: string) => callServer<GoogleState>(url('/google/confirmar'), 'POST', { ligacao })
+export const startGoogleConnect = () => callServer<{ url: string; ligacao: string }>(url('/google/conectar'), 'POST', {})
+/** Conectado, ou ainda esperando ela terminar no Google. */
+export const confirmGoogle = (ligacao: string) =>
+  callServer<GoogleState | { aguardando: true }>(url('/google/confirmar'), 'POST', { ligacao })
+
+// A conexão começada neste aparelho. No iPhone, com o Blush na tela inicial, o Google abre numa
+// janela por cima e o app pode até recarregar: a ligação fica guardada para confirmar na volta.
+const connectKey = () => `blush-google-conectando:${currentTenant()}`
+
+export function savedConnect(now = Date.now()): PendingConnect | null {
+  try {
+    return freshConnect(localStorage.getItem(connectKey()), now)
+  } catch {
+    return null
+  }
+}
+
+export function saveConnect(pending: PendingConnect | null) {
+  try {
+    if (pending) localStorage.setItem(connectKey(), JSON.stringify(pending))
+    else localStorage.removeItem(connectKey())
+  } catch { /* sem espaço: confirma só enquanto a tela estiver aberta */ }
+}
 export const loadGoogleCalendars = () => callServer<{ agendas: GoogleCalendarOption[] }>(url('/google/agendas'), 'GET')
 export const chooseGoogleCalendar = (agenda: string, nomeAgenda: string, mostrar: ShowInEvent) =>
   callServer<GoogleState>(url('/google'), 'PUT', { agenda, nomeAgenda, mostrar })

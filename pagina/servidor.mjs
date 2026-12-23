@@ -20,7 +20,7 @@ import { renderMissing, renderPage } from '../frontend/src/lib/domain/publicPage
 import { accessState, READ_ONLY_MESSAGE } from '../frontend/src/lib/domain/subscription.ts'
 import { cleanTimes, pageDays, upcomingTimes } from '../frontend/src/lib/domain/publicTimes.ts'
 import {
-  chooseCalendar, confirmConnect, disconnect, finishConnect, googleReady, linkState, listCalendars, startConnect, syncEvents,
+  chooseCalendar, confirmConnect, disconnect, finishConnect, googleReady, returnPage, linkState, listCalendars, startConnect, syncEvents,
 } from './google.mjs'
 import { pageOfSpace, publicPage, publicPhoto, publish, saveTimes, takeOffline, timesOf } from './banco.mjs'
 
@@ -187,7 +187,7 @@ export default {
     if (slug === 'api' && path === '/google/volta' && googleReady(env) && env.APP_ORIGIN) {
       return finishConnect(env, url).catch(err => {
         console.error(err.message)
-        return Response.redirect(`${env.APP_ORIGIN}/settings?tab=google&google=erro`, 302)
+        return returnPage(env, 'erro')
       })
     }
     const isGoogle = path === '/google' || path.startsWith('/google/')
