@@ -42,17 +42,12 @@ export function foldLine(line: string): string {
   return parts.join('\r\n ')
 }
 
-export function eventIcs(event: CalendarEvent, now: Date): string {
+function eventLines(event: CalendarEvent, stamp: string): string[] {
   const end = new Date(event.start.getTime() + event.minutes * 60_000)
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Agenda//PT-BR',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
+  return [
     'BEGIN:VEVENT',
     `UID:${event.id}@agenda`,
-    `DTSTAMP:${utc(now)}`,
+    `DTSTAMP:${stamp}`,
     `DTSTART:${utc(event.start)}`,
     `DTEND:${utc(end)}`,
     `SUMMARY:${icsText(event.title)}`,
@@ -65,7 +60,27 @@ export function eventIcs(event: CalendarEvent, now: Date): string {
       'END:VALARM',
     ] : []),
     'END:VEVENT',
+  ]
+}
+
+/**
+ * Vários atendimentos num arquivo só: o Calendário do iPhone oferece "Adicionar todos"
+ * e o Calendário Samsung salva todos com um toque.
+ */
+export function calendarIcs(events: CalendarEvent[], now: Date): string {
+  const stamp = utc(now)
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Agenda//PT-BR',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    ...events.flatMap(event => eventLines(event, stamp)),
     'END:VCALENDAR',
   ]
   return lines.map(foldLine).join('\r\n') + '\r\n'
+}
+
+export function eventIcs(event: CalendarEvent, now: Date): string {
+  return calendarIcs([event], now)
 }

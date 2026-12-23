@@ -24,6 +24,7 @@ import StatusTag from './StatusTag'
 import { HoldButton } from '@/components/ui/HoldButton'
 import { downloadText } from '@/lib/backup'
 import { eventIcs } from '@/lib/domain/calendar'
+import { appointmentEvent } from './CalendarExportSheet'
 
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -170,14 +171,7 @@ export default function AppointmentSheet({
               <button
                 type="button"
                 className="btn-outline"
-                onClick={() => downloadText(`atendimento-${view.id}.ics`, eventIcs({
-                  id: view.id,
-                  start: view.date,
-                  minutes: view.duration || ref.settings.intervalMinutes || 60,
-                  title: `${view.clientLabel} · ${view.serviceLabel}`,
-                  description: [formatCurrency(view.value), view.notes].filter(Boolean).join('\n'),
-                  alarmMinutes: 60,
-                }, new Date()), 'text/calendar;charset=utf-8')}
+                onClick={() => downloadText(`atendimento-${view.id}.ics`, eventIcs(appointmentEvent(view, ref.settings.intervalMinutes), new Date()), 'text/calendar;charset=utf-8')}
               >
                 <CalendarPlus size={20} /> Pôr na agenda do celular
               </button>
