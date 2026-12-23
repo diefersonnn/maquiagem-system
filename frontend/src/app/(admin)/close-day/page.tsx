@@ -46,18 +46,18 @@ function CloseRow({ apt, now, otherDay }: { apt: AppointmentView; now: Date; oth
   const showPayment = apt.status === 'COMPLETED' || otherDay
 
   const details = [otherDay ? relativeDay(apt.date, now) : null, formatTime(apt.date), apt.serviceLabel]
-  if (apt.deposit > 0) details.push(`sinal ${formatCurrency(apt.deposit)} abatido`)
 
   return (
     <div className="px-4 py-3 space-y-2.5">
-      <button type="button" className="flex items-start gap-3 w-full text-left" onClick={() => showAppointment(apt.id)}>
-        <span className="flex-1 min-w-0">
-          <span className="block font-semibold truncate">{apt.clientLabel}</span>
-          <span className="block text-[14px] text-muted truncate">{details.filter(Boolean).join(' · ')}</span>
+      <button type="button" className="block w-full text-left" onClick={() => showAppointment(apt.id)}>
+        <span className="flex items-start justify-between gap-3 font-semibold">
+          <span className="line-clamp-2 break-words min-w-0">{apt.clientLabel}</span>
+          <span className="num shrink-0">{formatCurrency(remaining(apt))}</span>
         </span>
-        <span className="font-semibold num shrink-0">{formatCurrency(remaining(apt))}</span>
+        <span className="line-clamp-2 break-words text-[14px] text-muted">{details.filter(Boolean).join(' · ')}</span>
+        {apt.deposit > 0 && <span className="block text-[14px] text-muted">Sinal de {formatCurrency(apt.deposit)} já abatido</span>}
       </button>
-      <div className="grid grid-cols-3 gap-2">
+      <div className={cn('grid gap-2', showPayment ? 'grid-cols-2' : 'grid-cols-3')}>
         <button type="button" className="chip px-2" aria-pressed={apt.status === 'COMPLETED'} disabled={!!busy} onClick={() => toggle('COMPLETED')}>
           <Check size={18} /> Feito
         </button>
@@ -65,20 +65,22 @@ function CloseRow({ apt, now, otherDay }: { apt: AppointmentView; now: Date; oth
           <UserX size={18} /> Faltou
         </button>
         {showPayment ? (
-          <select
-            className={cn('select min-h-12 pl-3 pr-7 font-semibold truncate', !apt.paymentMethodId && 'text-muted')}
-            style={{ backgroundPosition: 'right 6px center' }}
-            value={apt.paymentMethodId ?? ''}
-            disabled={!!busy}
-            aria-label={`Forma de pagamento de ${apt.clientLabel}`}
-            onChange={e => {
-              const id = e.target.value || null
-              run('pm', () => setAppointmentPayment(syncFromView(apt), id), id ? `Pagamento: ${ref.methodName(id)}` : 'Pagamento a definir')
-            }}
-          >
-            <option value="">Forma?</option>
-            {methods.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          <div className="relative col-span-2">
+            <span aria-hidden className="absolute left-4 top-1/2 -translate-y-1/2 text-[15px] text-muted pointer-events-none">Pagamento</span>
+            <select
+              className="select pl-[108px] font-semibold truncate"
+              value={apt.paymentMethodId ?? ''}
+              disabled={!!busy}
+              aria-label={`Forma de pagamento de ${apt.clientLabel}`}
+              onChange={e => {
+                const id = e.target.value || null
+                run('pm', () => setAppointmentPayment(syncFromView(apt), id), id ? `Pagamento: ${ref.methodName(id)}` : 'Pagamento a definir')
+              }}
+            >
+              <option value="">A definir</option>
+              {methods.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
         ) : (
           <button type="button" className="chip px-2" onClick={() => editAppointment(apt, 'date')}>Remarcar</button>
         )}
@@ -134,8 +136,8 @@ function CloseDay() {
             <ArrowLeft size={22} />
           </Link>
         }
-        eyebrow={`${capitalize(longDay(start))}${summary.total ? ` · ${summary.marked} de ${summary.total} marcados` : ''}`}
         title="Fechar o dia"
+        subtitle={capitalize(longDay(start))}
       />
 
       <div className="flex items-center justify-between -mx-2 -mt-2 mb-2">
@@ -158,6 +160,9 @@ function CloseDay() {
         </div>
       ) : (
         <>
+          <p className="px-1 mb-1.5 text-[15px] text-muted">
+            <strong className="font-semibold text-ink num">{summary.marked} de {summary.total}</strong> {summary.total === 1 ? 'marcado' : 'marcados'}
+          </p>
           <div className="card overflow-hidden divide-y divide-line">
             {list.map(a => <CloseRow key={a.id} apt={a} now={now} />)}
           </div>
