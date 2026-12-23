@@ -160,7 +160,7 @@ export default {
     if (slug === 'api' && path === '/google/volta' && googleReady(env) && env.APP_ORIGIN) {
       return finishConnect(env, url).catch(err => {
         console.error(err.message)
-        return Response.redirect(`${env.APP_ORIGIN}/settings?google=erro`, 302)
+        return Response.redirect(`${env.APP_ORIGIN}/settings?tab=google&google=erro`, 302)
       })
     }
     const isGoogle = path === '/google' || path.startsWith('/google/')

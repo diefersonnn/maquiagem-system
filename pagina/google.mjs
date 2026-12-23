@@ -142,7 +142,7 @@ export async function startConnect(env, space, origin) {
  * confirma com o login dela: assim, ninguém liga a própria agenda ao espaço de outra pessoa.
  */
 export async function finishConnect(env, url) {
-  const back = new URL('/settings', env.APP_ORIGIN)
+  const back = new URL('/settings?tab=google', env.APP_ORIGIN)
   const fail = reason => { back.searchParams.set('google', reason); return Response.redirect(back.toString(), 302) }
   const state = url.searchParams.get('state') ?? ''
   const code = url.searchParams.get('code')

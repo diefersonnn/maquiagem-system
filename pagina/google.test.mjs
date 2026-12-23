@@ -104,6 +104,7 @@ test('conecta, confirma e guarda o acesso cifrado', async () => {
   const { back, location, ligacao } = await connect('ana')
   assert.equal(back.status, 302)
   assert.equal(location.origin + location.pathname, 'https://app.exemplo.com.br/settings')
+  assert.equal(location.searchParams.get('tab'), 'google')
   assert.equal(location.searchParams.get('google'), 'confirmar')
   // Antes de o app confirmar, nada está conectado
   assert.equal((await api('ana', 'GET', '/google')).conectado, false)
