@@ -109,6 +109,29 @@ describe('planAppointmentFinancials', () => {
   })
 })
 
+describe('Feito seguido de Desfazer', () => {
+  let nextId = 0
+  /** Aplica o plano numa lista, como o banco faria. */
+  const apply = (list: LinkedFinancial[], over: Partial<SyncAppointment>) =>
+    planAppointmentFinancials(apt(over), list, NOW).reduce<LinkedFinancial[]>((now, op) => {
+      if (op.op === 'create') return [...now, { ...op.fields, id: `novo-${nextId++}` }]
+      if (op.op === 'delete') return now.filter(f => f.id !== op.id)
+      return now.map(f => (f.id === op.id ? { ...f, ...op.fields } : f))
+    }, list)
+
+  it.each(['SCHEDULED', 'CONFIRMED'] as const)('deixa o Caixa como estava, com e sem sinal (%s)', status => {
+    for (const deposit of [0, 200]) {
+      const before = apply([], { status, deposit })
+      expect(before).toHaveLength(deposit ? 1 : 0)
+      for (const marked of ['COMPLETED', 'NO_SHOW'] as const) {
+        const after = apply(before, { status: marked, deposit })
+        expect(after).toHaveLength((deposit ? 1 : 0) + (marked === 'COMPLETED' ? 1 : 0))
+        expect(apply(after, { status, deposit })).toEqual(before)
+      }
+    }
+  })
+})
+
 describe('somas', () => {
   const list = [
     { status: 'SCHEDULED' as const, value: 650, deposit: 200, paymentMethodId: null },

@@ -12,9 +12,9 @@ import { useAgendaActions } from '@/components/appointments/AgendaActions'
 import { useToast } from '@/app/providers'
 import { useAppointmentsBetween, useOpenAppointments } from '@/lib/live'
 import { syncFromView, useAppointmentViews, useRefData } from '@/lib/refdata'
-import { setAppointmentPayment, setAppointmentStatus } from '@/lib/firestore'
+import { setAppointmentPayment } from '@/lib/firestore'
 import { useNow } from '@/lib/hooks'
-import { useWrite } from '@/lib/useWrite'
+import { useStatusWrite } from '@/lib/useStatusWrite'
 import { cn, formatCurrency, formatTime } from '@/lib/utils'
 import { longDay, parseDateInput, relativeDay, toDateInput } from '@/lib/domain/dates'
 import { dayCloseSummary, remaining } from '@/lib/domain/finance'
@@ -33,12 +33,13 @@ const DONE_MESSAGE: Record<AppointmentStatus, string> = {
 function CloseRow({ apt, now, otherDay }: { apt: AppointmentView; now: Date; otherDay?: boolean }) {
   const ref = useRefData()
   const { editAppointment, showAppointment } = useAgendaActions()
-  const { busy, run } = useWrite()
+  const { busy, run, setStatus } = useStatusWrite()
 
-  const setStatus = (status: AppointmentStatus) =>
-    run(status, () => setAppointmentStatus(syncFromView(apt), status), DONE_MESSAGE[status])
   // Tocar de novo no que já está marcado desfaz
-  const toggle = (status: 'COMPLETED' | 'NO_SHOW') => setStatus(apt.status === status ? 'SCHEDULED' : status)
+  const toggle = (status: 'COMPLETED' | 'NO_SHOW') => {
+    const next = apt.status === status ? 'SCHEDULED' : status
+    return setStatus(apt, next, DONE_MESSAGE[next])
+  }
 
   const methods = ref.activePaymentMethods.some(p => p.id === apt.paymentMethodId) || !apt.paymentMethodId
     ? ref.activePaymentMethods
