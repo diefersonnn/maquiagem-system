@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { entrar, semErrosNoConsole } from './ajuda.mjs'
+import { entrar, semErrosNoConsole, semProblemasGraves } from './ajuda.mjs'
 
 async function abrirCliente(page, nome) {
   await page.getByRole('link', { name: 'Clientes' }).click()
@@ -47,3 +47,44 @@ test('baixa os dados de uma pessoa num arquivo de texto', async ({ page }) => {
   expect(texto).toContain('Observação: Chega 30 min antes')
 })
 
+/** O texto digitado cabe no campo, sem rolar para o lado. */
+const cabeInteiro = campo => campo.evaluate(el => el.scrollWidth <= el.clientWidth)
+
+test('o telefone aparece inteiro ao cadastrar, também no cadastro rápido', async ({ page }) => {
+  const conferir = semErrosNoConsole(page)
+  await entrar(page)
+
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 780 })
+
+    await page.getByRole('link', { name: 'Clientes' }).click()
+    await page.getByRole('button', { name: 'Cadastrar' }).first().click()
+    const folha = page.getByRole('dialog')
+    await folha.getByRole('textbox', { name: 'WhatsApp' }).fill('00900000123')
+    await expect(folha.getByRole('textbox', { name: 'WhatsApp' })).toHaveValue('(00) 90000-0123')
+    expect(await cabeInteiro(folha.getByRole('textbox', { name: 'WhatsApp' }))).toBe(true)
+    await semProblemasGraves(page)
+
+    // Trocar de sistema sem querer não apaga o número
+    const sistema = folha.getByRole('group', { name: 'Sistema de contato' })
+    await sistema.getByRole('button', { name: 'Instagram' }).click()
+    await expect(folha.getByRole('textbox', { name: 'Instagram' })).toHaveValue('')
+    await sistema.getByRole('button', { name: 'WhatsApp' }).click()
+    await expect(folha.getByRole('textbox', { name: 'WhatsApp' })).toHaveValue('(00) 90000-0123')
+    await folha.getByRole('button', { name: 'Fechar' }).click()
+
+    await page.getByRole('button', { name: 'Novo agendamento' }).click()
+    await folha.getByLabel('Buscar cliente').fill('Pessoa que não existe')
+    await folha.getByRole('button', { name: /Cadastrar/ }).click()
+    await folha.getByRole('textbox', { name: 'WhatsApp' }).fill('00900000123')
+    expect(await cabeInteiro(folha.getByRole('textbox', { name: 'WhatsApp' }))).toBe(true)
+    await folha.getByRole('button', { name: 'Fechar' }).click()
+  }
+
+  // Quem já tem contato abre com o sistema certo marcado
+  await abrirCliente(page, 'Cliente Exemplo Dois')
+  await page.getByRole('button', { name: 'Editar' }).first().click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Instagram' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Instagram' })).toHaveValue(/^@/)
+  conferir()
+})
