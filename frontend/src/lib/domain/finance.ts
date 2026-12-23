@@ -63,6 +63,18 @@ function changesFor(current: LinkedFinancial, wanted: IncomeChanges): IncomeChan
   return Object.keys(out).length ? out : null
 }
 
+/**
+ * O serviço dentro da descrição de uma receita de atendimento ("Sinal: Noiva - Ana Souza" → "Noiva"),
+ * para o Caixa mostrar a cliente primeiro. Fora desse formato (nome trocado depois, texto antigo),
+ * devolve null: a tela mostra a descrição inteira.
+ */
+export function serviceFromDescription(description: string, clientName: string): string | null {
+  const label = description.replace(/^Sinal: /, '')
+  const end = ` - ${clientName}`
+  if (!clientName || !label.endsWith(end)) return null
+  return label.slice(0, -end.length).trim() || null
+}
+
 export function planAppointmentFinancials(apt: SyncAppointment, linked: LinkedFinancial[], now: Date): FinancialOp[] {
   const ops: FinancialOp[] = []
   const value = safeMoney(apt.value)

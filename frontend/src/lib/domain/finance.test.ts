@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AppointmentStatus } from '@/types'
 import {
-  dayCloseSummary, expectedTotal, planAppointmentFinancials, receivable, remaining,
+  dayCloseSummary, expectedTotal, planAppointmentFinancials, receivable, remaining, serviceFromDescription,
   type LinkedFinancial, type SyncAppointment,
 } from './finance'
 
@@ -21,6 +21,27 @@ function fin(over: Partial<LinkedFinancial> = {}): LinkedFinancial {
     description: 'Noiva - Yasmin Martins', clientId: 'c1', ...over,
   }
 }
+
+describe('serviceFromDescription', () => {
+  it('separa o serviço do nome, no restante e no sinal', () => {
+    for (const over of [{}, { deposit: 200 }]) {
+      for (const op of planAppointmentFinancials(apt(over), [], NOW)) {
+        expect(op.op === 'create' && serviceFromDescription(op.fields.description, 'Yasmin Martins')).toBe('Noiva')
+      }
+    }
+  })
+
+  it('aceita hífen no serviço e no nome', () => {
+    expect(serviceFromDescription('Noiva - prova - Ana - irmã da Bia', 'Ana - irmã da Bia')).toBe('Noiva - prova')
+  })
+
+  it('fora do formato, não adivinha', () => {
+    expect(serviceFromDescription('Noiva - Yasmin Martins', 'Yasmin Souza')).toBeNull()
+    expect(serviceFromDescription('Acerto do mês', 'Yasmin Martins')).toBeNull()
+    expect(serviceFromDescription(' - Yasmin Martins', 'Yasmin Martins')).toBeNull()
+    expect(serviceFromDescription('Noiva - ', '')).toBeNull()
+  })
+})
 
 describe('planAppointmentFinancials', () => {
   it('cria a receita ao marcar Feito', () => {

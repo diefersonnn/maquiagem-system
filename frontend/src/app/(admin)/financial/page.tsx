@@ -16,7 +16,8 @@ import { useRefData } from '@/lib/refdata'
 import { useDebounced, useNow } from '@/lib/hooks'
 import { cn, formatCurrency, heroNumberClass } from '@/lib/utils'
 import { monthLabel, relativeDay, toDateInput } from '@/lib/domain/dates'
-import { receivable, sumValues } from '@/lib/domain/finance'
+import { receivable, serviceFromDescription, sumValues } from '@/lib/domain/finance'
+import { fullName } from '@/lib/domain/clients'
 import { round2 } from '@/lib/domain/money'
 import { normalizeText, plural } from '@/lib/domain/text'
 import { isLow, products } from '@/lib/domain/stock'
@@ -71,9 +72,14 @@ function DayGroups({ items, now, expense, onOpen }: { items: Financial[]; now: D
           </div>
           <div className="card overflow-hidden divide-y divide-line">
             {list.map(f => {
+              // Receita de atendimento: quem pagou em cima, o serviço embaixo
+              const client = f.appointmentId && f.clientId ? ref.clientsById.get(f.clientId) : undefined
+              const name = client ? fullName(client) : ''
+              const service = serviceFromDescription(f.description, name)
               const meta = [
-                f.paymentMethodId ? ref.methodName(f.paymentMethodId) : expense ? null : 'Sem forma definida',
+                service,
                 f.kind === 'deposit' ? 'sinal' : null,
+                f.paymentMethodId ? ref.methodName(f.paymentMethodId) : expense ? null : 'Sem forma definida',
                 f.inventoryId ? 'compra' : !f.appointmentId ? f.category ?? 'avulso' : null,
               ].filter(Boolean)
               return (
@@ -81,11 +87,11 @@ function DayGroups({ items, now, expense, onOpen }: { items: Financial[]; now: D
                   key={f.id}
                   type="button"
                   onClick={() => onOpen(f)}
-                  className="flex items-center gap-3 w-full min-h-[64px] px-4 py-2.5 text-left hover:bg-ink/[.03] active:bg-ink/[.06]"
+                  className="flex items-start gap-3 w-full min-h-[64px] px-4 py-2.5 text-left hover:bg-ink/[.03] active:bg-ink/[.06]"
                 >
                   <span className="flex-1 min-w-0">
-                    <span className="block font-semibold line-clamp-2 break-words">{f.description || 'Sem descrição'}</span>
-                    {meta.length > 0 && <span className="block text-[14px] text-muted truncate">{meta.join(' · ')}</span>}
+                    <span className="font-semibold leading-snug line-clamp-2 break-words">{service ? name : f.description || 'Sem descrição'}</span>
+                    {meta.length > 0 && <span className="text-[14px] text-muted line-clamp-3 break-words">{meta.join(' · ')}</span>}
                   </span>
                   <span className={cn('font-semibold num shrink-0', expense && 'text-ink/80')}>
                     {expense ? '− ' : ''}{formatCurrency(f.value)}
@@ -115,7 +121,7 @@ function Stock({ items }: { items: InventoryItem[] }) {
           return (
             <div key={p.key} className="flex items-center gap-3 px-4 py-2 min-h-[60px]">
               <span className="flex-1 min-w-0">
-                <span className="block font-semibold truncate">{p.name}</span>
+                <span className="font-semibold line-clamp-2 break-words">{p.name}</span>
                 <span className={cn('block text-[14px]', isLow(p) ? 'text-goldink font-semibold' : 'text-muted')}>
                   {p.quantity === 0 ? 'Acabou' : `${plural(p.quantity, 'unidade', 'unidades')}`}{isLow(p) && p.quantity > 0 ? ' · acabando' : ''}
                 </span>
