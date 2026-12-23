@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
-  ArrowLeft, BadgeCheck, FileUp, ChevronRight, Clock, CreditCard, DatabaseBackup, Globe, LifeBuoy, LogOut, MessageCircle, Moon, Plus, Sparkles, UserRound,
+  CalendarCheck, ArrowLeft, BadgeCheck, FileUp, ChevronRight, Clock, CreditCard, DatabaseBackup, Globe, LifeBuoy, LogOut, MessageCircle, Moon, Plus, Sparkles, UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { PaymentMethod, Service } from '@/types'
@@ -15,6 +15,7 @@ import ImportPanel from '@/components/settings/ImportPanel'
 import { PaymentMethodSheet, ServiceSheet } from '@/components/settings/CatalogSheets'
 import ProfileForm from '@/components/settings/ProfileForm'
 import PublicPagePanel from '@/components/settings/PublicPagePanel'
+import GoogleCalendarPanel from '@/components/settings/GoogleCalendarPanel'
 import SubscriptionPanel from '@/components/settings/SubscriptionPanel'
 import SupportLogPanel from '@/components/settings/SupportLogPanel'
 import TemplateEditor from '@/components/settings/TemplateEditor'
@@ -24,6 +25,7 @@ import { useTheme } from '@/app/providers'
 import { useAuth } from '@/hooks/useAuth'
 import { hasBilling } from '@/lib/billing'
 import { hasPages } from '@/lib/pages'
+import { hasGoogleServer } from '@/lib/googleCalendar'
 import { useRefData } from '@/lib/refdata'
 import { hasSite, PRIVACY_URL, TERMS_URL } from '@/lib/site'
 import { saveSetting } from '@/lib/firestore'
@@ -32,7 +34,7 @@ import { cn, formatCurrency } from '@/lib/utils'
 import { formatDuration } from '@/lib/domain/slots'
 import { SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
-type SectionId = 'importar' | 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia'
+type SectionId = 'importar' | 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'google' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia'
 
 const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon }[] = [
   { id: 'servicos', label: 'Serviços', hint: 'Nomes, preços e duração', icon: Sparkles },
@@ -41,6 +43,7 @@ const SECTIONS: { id: SectionId; label: string; hint: string; icon: LucideIcon }
   { id: 'importar', label: 'Importar contatos', hint: 'Do celular (.vcf) ou de uma planilha (.csv)', icon: FileUp },
   { id: 'mensagens', label: 'Mensagens prontas', hint: 'Lembrete, chamar de volta e aniversário', icon: MessageCircle },
   { id: 'pagina', label: 'Minha página', hint: 'Link com os seus serviços e contatos', icon: Globe },
+  { id: 'google', label: 'Google Agenda', hint: 'Atendimentos no Google Agenda, seu ou da clínica', icon: CalendarCheck },
   { id: 'perfil', label: 'Perfil e senha', hint: 'Nome do espaço, seu nome e a senha', icon: UserRound },
   { id: 'assinatura', label: 'Assinatura', hint: 'Plano, pagamento e vencimento', icon: BadgeCheck },
   { id: 'suporte', label: 'Acessos do suporte', hint: 'Quando o suporte abriu o seu espaço', icon: LifeBuoy },
@@ -228,6 +231,7 @@ function SectionContent({ id }: { id: SectionId }) {
     case 'agenda': return <div className="space-y-4"><WorkingHoursEditor /><AgendaSection /></div>
     case 'mensagens': return <MessagesSection />
     case 'pagina': return <PublicPagePanel />
+    case 'google': return <GoogleCalendarPanel />
     case 'perfil': return <ProfileSection />
     case 'assinatura': return <SubscriptionPanel />
     case 'suporte': return <SupportLogPanel />
@@ -241,8 +245,15 @@ function Settings() {
   const { logout } = useAuth()
   const [leaving, setLeaving] = useState(false)
   // Só para quem paga: conta sem vencimento e suporte não têm assinatura
-  const pays = useRefData().subscription.paidUntil !== null && hasBilling
-  const sections = SECTIONS.filter(s => (s.id === 'assinatura' ? pays : s.id !== 'pagina' || hasPages))
+  const { subscription, support } = useRefData()
+  const pays = subscription.paidUntil !== null && hasBilling
+  const sections = SECTIONS.filter(s => {
+    if (s.id === 'assinatura') return pays
+    if (s.id === 'pagina') return hasPages
+    // Só a dona da conta conecta a agenda dela
+    if (s.id === 'google') return hasGoogleServer && !support
+    return true
+  })
   const raw = params.get('tab')
   const section = sections.find(s => s.id === raw)
 
