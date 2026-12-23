@@ -197,11 +197,11 @@ function AppearanceSection() {
   return (
     <section className="card p-4 sm:p-5">
       <div className="flex items-center gap-3">
-        <div className="flex-1">
-          <p className="font-semibold">Modo escuro</p>
-          <p className="text-[15px] text-muted">Mais confortável à noite. Fica salvo neste aparelho.</p>
-        </div>
-        <Switch checked={theme === 'dark'} onChange={toggleTheme} label="Modo escuro" />
+        <label htmlFor="ajustes-modo-escuro" className="flex-1 cursor-pointer">
+          <span className="block font-semibold">Modo escuro</span>
+          <span className="block text-[15px] text-muted">Mais confortável à noite. Fica salvo neste aparelho.</span>
+        </label>
+        <Switch id="ajustes-modo-escuro" checked={theme === 'dark'} onChange={toggleTheme} label="Modo escuro" />
       </div>
     </section>
   )

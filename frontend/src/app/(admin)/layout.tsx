@@ -18,6 +18,7 @@ import SupportBanner from '@/components/layout/SupportBanner'
 import SupportPicker from '@/components/layout/SupportPicker'
 import UpdateNotice from '@/components/layout/UpdateNotice'
 import FreeTimesSync from '@/components/layout/FreeTimesSync'
+import StarterSetup from '@/components/layout/StarterSetup'
 import { Loading } from '@/components/ui/bits'
 
 function RefDataError() {
@@ -71,6 +72,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <BottomNav />
         <UpdateNotice />
         <FreeTimesSync />
+        <StarterSetup />
       </AgendaActionsProvider>
     </RefDataProvider>
   )

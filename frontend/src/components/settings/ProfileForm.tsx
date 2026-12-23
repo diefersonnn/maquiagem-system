@@ -5,6 +5,7 @@ import { EmailAuthProvider, reauthenticateWithCredential, updatePassword, update
 import { auth } from '@/lib/firebase'
 import { useToast } from '@/app/providers'
 import { PROFILE_EVENT } from '@/hooks/useAuth'
+import { PASSWORD_MIN } from '@/lib/domain/signup'
 
 function authError(err: unknown): string {
   const code = (err as { code?: string } | null)?.code
@@ -49,7 +50,7 @@ export default function ProfileForm() {
     setError('')
     if (!user?.email) return
     if (!current) return setError('Informe a senha atual')
-    if (next.length < 6) return setError('A nova senha precisa ter pelo menos 6 caracteres')
+    if (next.length < PASSWORD_MIN) return setError(`A nova senha precisa ter pelo menos ${PASSWORD_MIN} caracteres`)
     if (next !== confirmNext) return setError('A confirmação não bate com a nova senha')
     setSaving('password')
     try {
@@ -88,7 +89,7 @@ export default function ProfileForm() {
         <div>
           <label className="label" htmlFor="pw-new">Nova senha</label>
           <input id="pw-new" type="password" className="input" value={next} onChange={e => setNext(e.target.value)} autoComplete="new-password" />
-          <p className="hint">Pelo menos 6 caracteres.</p>
+          <p className="hint">Pelo menos {PASSWORD_MIN} caracteres.</p>
         </div>
         <div>
           <label className="label" htmlFor="pw-confirm">Repita a nova senha</label>

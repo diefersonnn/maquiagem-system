@@ -42,11 +42,11 @@ export default function BlockSheet({ day, onClose }: { day: Date; onClose: () =>
     >
       <div className="space-y-5 pt-1">
         <div className="flex items-center gap-3">
-          <span className="flex-1">
+          <label htmlFor="bloqueio-dia-todo" className="flex-1 cursor-pointer">
             <span className="block font-semibold">Dia todo</span>
             <span className="block text-[15px] text-muted">Folga, viagem, feriado</span>
-          </span>
-          <Switch checked={allDay} onChange={setAllDay} label="Dia todo" />
+          </label>
+          <Switch id="bloqueio-dia-todo" checked={allDay} onChange={setAllDay} label="Dia todo" />
         </div>
         {!allDay && (
           <div className="flex items-center gap-2">

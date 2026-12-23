@@ -56,8 +56,8 @@ export default function WorkingHoursEditor() {
           const range = hours.days[weekday]
           return (
             <li key={weekday} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 px-1">
-              <Switch checked={!!range} onChange={on => setDay(weekday, on ? NEW_DAY : null)} label={`Atende ${WEEKDAY_NAMES[weekday].toLowerCase()}`} />
-              <span className="w-[4.5rem] font-semibold">{WEEKDAY_NAMES[weekday]}</span>
+              <Switch id={`atende-${weekday}`} checked={!!range} onChange={on => setDay(weekday, on ? NEW_DAY : null)} label={`Atende ${WEEKDAY_NAMES[weekday].toLowerCase()}`} />
+              <label htmlFor={`atende-${weekday}`} className="w-[4.5rem] font-semibold cursor-pointer">{WEEKDAY_NAMES[weekday]}</label>
               {range
                 ? <RangeInputs label={WEEKDAY_NAMES[weekday]} range={range} onChange={r => setDay(weekday, r)} />
                 : <span className="text-[15px] text-muted">Folga</span>}
@@ -66,8 +66,8 @@ export default function WorkingHoursEditor() {
         })}
       </ul>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3">
-        <Switch checked={!!hours.lunch} onChange={on => setHours(h => ({ ...h, lunch: on ? NEW_LUNCH : null }))} label="Tem almoço" />
-        <span className="w-[4.5rem] font-semibold">Almoço</span>
+        <Switch id="tem-almoco" checked={!!hours.lunch} onChange={on => setHours(h => ({ ...h, lunch: on ? NEW_LUNCH : null }))} label="Tem almoço" />
+        <label htmlFor="tem-almoco" className="w-[4.5rem] font-semibold cursor-pointer">Almoço</label>
         {hours.lunch
           ? <RangeInputs label="Almoço" range={hours.lunch} onChange={r => setHours(h => ({ ...h, lunch: r }))} />
           : <span className="text-[15px] text-muted">Sem horário fixo</span>}

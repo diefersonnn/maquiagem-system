@@ -53,4 +53,17 @@ describe('página pública', () => {
     const insta = renderPage({ ...page, phone: '', showTimes: true }, { ...context, days: times })
     expect(insta).toContain('href="https://ig.me/m/ana.exemplo"')
   })
+
+  it('serviços antes dos horários, e só os primeiros dias abertos', () => {
+    const times = pageDays(['2026-12-24T09:00-03:00', '2026-12-25T09:00-03:00', '2026-12-26T09:00-03:00', '2026-12-27T09:00-03:00', '2026-12-28T09:00-03:00'])
+    const html = renderPage({ ...page, showTimes: true }, { ...context, days: times })
+    expect(html.indexOf('<h2>Serviços</h2>')).toBeLessThan(html.indexOf('<h2>Horários livres</h2>'))
+    const [open, more] = html.split('<details class="more">')
+    expect(open).toContain('Sáb, 26/12')
+    expect(open).not.toContain('Dom, 27/12')
+    expect(more).toContain('Ver mais 2 dias')
+    expect(more).toContain('Seg, 28/12')
+    const few = renderPage({ ...page, showTimes: true }, { ...context, days: times.slice(0, 3) })
+    expect(few).not.toContain('<details')
+  })
 })

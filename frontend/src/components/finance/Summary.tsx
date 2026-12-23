@@ -152,6 +152,7 @@ function MonthlyColumns({
                   {i === peak && v > 0 && (
                     // Nas pontas o rótulo encosta na borda do gráfico, para não cobrir o eixo nem sair da tela
                     <span
+                      aria-hidden
                       className={cn(
                         'absolute px-1 rounded bg-card text-[13px] font-semibold num whitespace-nowrap',
                         i <= 1 ? 'left-0' : i >= 10 ? 'right-0' : 'left-1/2 -translate-x-1/2',
@@ -372,7 +373,8 @@ export default function Summary({
         >
           <button type="button" className="chip shrink-0" aria-pressed={month === null} onClick={() => onMonth(null)}>Ano todo</button>
           {MONTH_SHORT.map((m, i) => (
-            <button key={m} type="button" className="chip shrink-0 md:px-0" aria-pressed={month === i} onClick={() => onMonth(i)} aria-label={MONTH_LONG[i]}>
+            <button key={m} type="button" className="chip shrink-0 md:px-0" aria-pressed={month === i} onClick={() => onMonth(i)}>
+              {/* Sem aria-label: o nome lido é o mesmo da tela, e quem usa comando de voz fala "Jan" */}
               {m}
             </button>
           ))}

@@ -41,13 +41,24 @@ export function splitName(full: string): { firstName: string; lastName: string }
   return { firstName: parts[0] ?? '', lastName: parts.slice(1).join(' ') }
 }
 
-/** Telefone do arquivo no formato do app, ou null (sem DDD, fixo curto, estrangeiro). */
+/** DDDs que existem no Brasil (Anatel). Um número com outro DDD não é de ninguém aqui. */
+const DDDS = new Set([
+  11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 24, 27, 28, 31, 32, 33, 34, 35, 37, 38,
+  41, 42, 43, 44, 45, 46, 47, 48, 49, 51, 53, 54, 55, 61, 62, 63, 64, 65, 66, 67, 68, 69,
+  71, 73, 74, 75, 77, 79, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92, 93, 94, 95, 96, 97, 98, 99,
+])
+
+/**
+ * Celular do arquivo no formato do app, ou null (fixo, sem DDD, DDD que não existe, estrangeiro).
+ * Aceita +55, 0055 e o 0 da discagem antiga na frente ("011 98765-4321").
+ */
 export function importPhone(raw: string): string | null {
   let digits = raw.replace(/\D/g, '')
   if (digits.startsWith('00')) digits = digits.slice(2)
   if (digits.length > 11 && digits.startsWith('55')) digits = digits.slice(2)
-  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1) // 0 + DDD + fixo
-  if (digits.length !== 10 && digits.length !== 11) return null
+  if (digits.length === 12 && digits.startsWith('0')) digits = digits.slice(1) // 0 + DDD + celular
+  // Celular: DDD + 9 + oito números
+  if (digits.length !== 11 || digits[2] !== '9' || !DDDS.has(Number(digits.slice(0, 2)))) return null
   const phone = maskPhone(digits)
   return isContactValid('whatsapp', phone) ? phone : null
 }

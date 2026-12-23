@@ -65,6 +65,8 @@ describe('textos de data', () => {
     expect(relativeDay(new Date(2026, 11, 11, 9), now)).toBe('Ontem')
     expect(relativeDay(new Date(2026, 11, 13, 9), now)).toBe('Amanhã')
     expect(relativeDay(new Date(2026, 11, 10, 9), now)).toBe('Qui, 10/12')
+    expect(relativeDay(new Date(2026, 11, 19, 9), now)).toBe('Sáb, 19/12')
+    expect(relativeDay(new Date(2026, 11, 20, 9), now)).toBe('Dom, 20/12')
   })
 
   it('diz quanto falta', () => {

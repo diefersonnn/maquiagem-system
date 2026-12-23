@@ -94,8 +94,8 @@ export function relativeDay(date: Date, now: Date): string {
   if (diff === 0) return 'Hoje'
   if (diff === -1) return 'Ontem'
   if (diff === 1) return 'Amanhã'
-  // EEEEEE = forma curta do date-fns em português ("qui"); EEE seria "quinta"
-  return capitalize(format(date, 'EEEEEE, dd/MM', { locale: ptBR }))
+  // EEEEEE = forma curta do date-fns em português ("qui"); EEE seria "quinta". O date-fns escreve "sab", sem acento
+  return capitalize(format(date, 'EEEEEE, dd/MM', { locale: ptBR }).replace(/^sab\b/, 'sáb'))
 }
 
 /** "Dezembro" (ou "Dezembro de 2025" quando não é o ano corrente) */
