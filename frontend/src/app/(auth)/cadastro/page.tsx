@@ -1,15 +1,17 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
-import SignupFields, { type SignupForm } from '@/components/signup/SignupFields'
+import SignupFields, { focusFirstError } from '@/components/signup/SignupFields'
 import TermsCheck from '@/components/signup/TermsCheck'
 import BrandMark from '@/components/ui/BrandMark'
+import { errorProps, FieldError } from '@/components/ui/FieldError'
 import PasswordInput from '@/components/ui/PasswordInput'
 import { authErrorMessage } from '@/lib/auth'
-import { cleanSignup, PASSWORD_MIN } from '@/lib/domain/signup'
+import { cleanSignup, PASSWORD_MIN, signupErrors, type SignupForm } from '@/lib/domain/signup'
 import { auth } from '@/lib/firebase'
 import { createAccount } from '@/lib/signup'
 
@@ -20,6 +22,7 @@ export default function SignupPage() {
   const [password, setPassword] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [tried, setTried] = useState(false)
   const creating = useRef(false)
 
   // Já entrou: a área logada mostra em que pé está o cadastro. Durante a criação, espera terminar
@@ -27,16 +30,25 @@ export default function SignupPage() {
     if (user && !creating.current) router.replace('/dashboard')
   }), [router])
 
+  const missing = {
+    ...signupErrors(form),
+    ...(email.trim() ? {} : { email: 'Informe o seu e-mail' }),
+    ...(password.length < PASSWORD_MIN ? { password: `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres` } : {}),
+  }
+  // Os erros aparecem depois do primeiro toque em Criar conta e somem conforme cada campo é resolvido
+  const errors: { email?: string; password?: string } & typeof missing = tried ? missing : {}
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    if (Object.keys(missing).length) {
+      flushSync(() => setTried(true))
+      return focusFirstError(missing)
+    }
     setSaving(true)
     creating.current = true
     try {
-      const data = cleanSignup(form)
-      if (!email.trim()) throw new Error('Informe o seu e-mail')
-      if (password.length < PASSWORD_MIN) throw new Error(`A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres`)
-      await createAccount(data, email.trim(), password)
+      await createAccount(cleanSignup(form), email.trim(), password)
       router.replace('/dashboard')
     } catch (err) {
       creating.current = false
@@ -54,7 +66,7 @@ export default function SignupPage() {
             <h1 className="font-display text-[24px] font-semibold">Criar conta</h1>
             <p className="text-[15px] text-muted mt-1">Cada cadastro passa por uma análise antes de o espaço ser aberto.</p>
           </div>
-          <SignupFields form={form} onChange={setForm} />
+          <SignupFields form={form} onChange={setForm} errors={errors} />
           <div>
             <label className="label" htmlFor="signup-email">E-mail</label>
             <input
@@ -67,15 +79,19 @@ export default function SignupPage() {
               value={email}
               onChange={e => setEmail(e.target.value)}
               placeholder="seu@email.com"
+              {...errorProps('signup-email', errors.email)}
             />
+            <FieldError id="signup-email">{errors.email}</FieldError>
             <p className="hint">Você recebe um link para confirmar.</p>
           </div>
           <div>
             <label className="label" htmlFor="signup-password">Senha</label>
-            <PasswordInput id="signup-password" value={password} onChange={setPassword} autoComplete="new-password" />
-            <p className="hint">Pelo menos {PASSWORD_MIN} caracteres.</p>
+            <PasswordInput id="signup-password" value={password} onChange={setPassword} autoComplete="new-password" error={errors.password} />
+            {errors.password
+              ? <FieldError id="signup-password">{errors.password}</FieldError>
+              : <p className="hint">Pelo menos {PASSWORD_MIN} caracteres.</p>}
           </div>
-          <TermsCheck checked={form.aceite} onChange={aceite => { setForm({ ...form, aceite }); setError('') }} />
+          <TermsCheck checked={form.aceite} onChange={aceite => { setForm({ ...form, aceite }); setError('') }} error={errors.aceite} />
           {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
           <button type="submit" aria-busy={saving} className="btn-primary w-full" disabled={saving}>{saving ? 'Criando…' : 'Criar conta'}</button>
         </form>

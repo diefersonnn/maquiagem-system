@@ -17,18 +17,44 @@ export interface SignupData {
   termos: string
 }
 
-/** Confere e limpa o formulário. Lança erro com o que falta. */
-export function cleanSignup(raw: Omit<SignupData, 'type' | 'termos'> & { type: TenantType | null; aceite: boolean }): SignupData {
-  const nome = raw.nome.trim().replace(/\s+/g, ' ')
-  if (!nome) throw new Error('Informe o seu nome')
-  if (nome.length > SIGNUP_NAME_MAX) throw new Error(`Use até ${SIGNUP_NAME_MAX} letras no seu nome`)
-  if (!raw.negocio.trim()) throw new Error('Informe o nome do negócio')
-  const negocio = cleanTenantName(raw.negocio)
-  if (!raw.type) throw new Error('Escolha o tipo do negócio')
-  const whatsapp = onlyDigits(raw.whatsapp)
-  if (!/^\d{10,11}$/.test(whatsapp)) throw new Error('Informe o WhatsApp com DDD, ex.: (11) 99999-9999')
-  if (!raw.aceite) throw new Error('Para continuar, leia e aceite os termos de uso e a política de privacidade')
-  return { nome, whatsapp, negocio, type: raw.type, termos: TERMS_VERSION }
+/** O formulário como está na tela */
+export interface SignupForm {
+  nome: string
+  whatsapp: string
+  negocio: string
+  type: TenantType | null
+  aceite: boolean
+}
+
+export type SignupErrors = Partial<Record<keyof SignupForm, string>>
+
+const cleanName = (nome: string) => nome.trim().replace(/\s+/g, ' ')
+
+/** O que falta em cada campo, na ordem da tela. Sem nada, o formulário pode ser enviado. */
+export function signupErrors(raw: SignupForm): SignupErrors {
+  const errors: SignupErrors = {}
+  const nome = cleanName(raw.nome)
+  if (!nome) errors.nome = 'Informe o seu nome'
+  else if (nome.length > SIGNUP_NAME_MAX) errors.nome = `Use até ${SIGNUP_NAME_MAX} letras no seu nome`
+  if (!/^\d{10,11}$/.test(onlyDigits(raw.whatsapp))) errors.whatsapp = 'Informe o WhatsApp com o DDD'
+  if (!raw.negocio.trim()) errors.negocio = 'Informe o nome do negócio'
+  else {
+    try {
+      cleanTenantName(raw.negocio)
+    } catch (err) {
+      errors.negocio = (err as Error).message
+    }
+  }
+  if (!raw.type) errors.type = 'Escolha o tipo do negócio'
+  if (!raw.aceite) errors.aceite = 'Para continuar, leia e aceite os termos de uso e a política de privacidade'
+  return errors
+}
+
+/** Confere e limpa o formulário. Lança erro com o primeiro campo que falta. */
+export function cleanSignup(raw: SignupForm): SignupData {
+  const [error] = Object.values(signupErrors(raw))
+  if (error || !raw.type) throw new Error(error)
+  return { nome: cleanName(raw.nome), whatsapp: onlyDigits(raw.whatsapp), negocio: cleanTenantName(raw.negocio), type: raw.type, termos: TERMS_VERSION }
 }
 
 /** Lê o cadastro guardado no aparelho enquanto o e-mail não é confirmado. Se os termos mudaram, a tela pede de novo. */

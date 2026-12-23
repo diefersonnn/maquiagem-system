@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ClipboardList, Clock, MailCheck, Search, UserRoundX } from 'lucide-react'
 import AccountGate from '@/components/layout/AccountGate'
 import NoTenant from '@/components/layout/NoTenant'
@@ -10,9 +11,9 @@ import { PLATFORM_NAME } from '@/lib/brand'
 import { maskPhone } from '@/lib/contact'
 import { auth } from '@/lib/firebase'
 import { errorMessage } from '@/lib/firestore'
-import { cleanSignup, type SignupData, type SignupRequest } from '@/lib/domain/signup'
+import { cleanSignup, signupErrors, type SignupData, type SignupForm, type SignupRequest } from '@/lib/domain/signup'
 import { savedSignupDraft, sendSignupRequest, useSignupRequest } from '@/lib/signup'
-import SignupFields, { type SignupForm } from './SignupFields'
+import SignupFields, { focusFirstError } from './SignupFields'
 import TermsCheck from './TermsCheck'
 
 const ERROR_TEXT = 'text-[15px] text-red-600 dark:text-red-400'
@@ -90,6 +91,7 @@ function RequestForm({ uid, email }: { uid: string; email: string | null }) {
     : { nome: auth.currentUser?.displayName ?? '', whatsapp: '', negocio: '', type: null, aceite: false })
   const [sending, setSending] = useState(draft !== null)
   const [error, setError] = useState('')
+  const [tried, setTried] = useState(false)
   const started = useRef(false)
 
   const send = useCallback(async (data: SignupData) => {
@@ -115,20 +117,22 @@ function RequestForm({ uid, email }: { uid: string; email: string | null }) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    try {
-      send(cleanSignup(form))
-    } catch (err) {
-      setError(errorMessage(err))
+    const missing = signupErrors(form)
+    if (Object.keys(missing).length) {
+      flushSync(() => setTried(true))
+      return focusFirstError(missing)
     }
+    send(cleanSignup(form))
   }
+  const errors = tried ? signupErrors(form) : {}
 
   if (sending) return <AccountGate icon={ClipboardList} title="Enviando seu cadastro" text="Só um instante." email={email} />
 
   return (
     <AccountGate icon={ClipboardList} title="Complete seu cadastro" text="E-mail confirmado. Confira os dados e envie para análise." email={email}>
       <form className="space-y-4 pb-2" noValidate onSubmit={handleSubmit}>
-        <SignupFields form={form} onChange={setForm} />
-        <TermsCheck checked={form.aceite} onChange={aceite => { setForm({ ...form, aceite }); setError('') }} />
+        <SignupFields form={form} onChange={setForm} errors={errors} />
+        <TermsCheck checked={form.aceite} onChange={aceite => { setForm({ ...form, aceite }); setError('') }} error={errors.aceite} />
         {error && <p role="alert" className={ERROR_TEXT}>{error}</p>}
         <button type="submit" className="btn-primary w-full">Enviar para análise</button>
       </form>

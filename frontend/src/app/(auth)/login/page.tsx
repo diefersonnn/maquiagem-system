@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
@@ -9,6 +10,7 @@ import { authErrorMessage, sendPasswordReset } from '@/lib/auth'
 import { PLATFORM_TAGLINE } from '@/lib/brand'
 import { useAuth } from '@/hooks/useAuth'
 import BrandMark from '@/components/ui/BrandMark'
+import { errorProps, FieldError, focusField } from '@/components/ui/FieldError'
 import PasswordInput from '@/components/ui/PasswordInput'
 
 function loginError(err: unknown): string {
@@ -25,16 +27,30 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  // O que falta em cada campo: aparece ao tocar no botão e some ao digitar
+  const [missing, setMissing] = useState<{ email?: string; password?: string }>({})
 
   // Já está logada: vai direto para Hoje
   useEffect(() => onAuthStateChanged(auth, user => {
     if (user) router.replace('/dashboard')
   }), [router])
 
+  /** Mostra o que falta e leva ao primeiro campo. Devolve true se faltou algo. */
+  const showMissing = (next: typeof missing) => {
+    flushSync(() => setMissing(next))
+    const first = next.email ? 'login-email' : next.password ? 'login-password' : null
+    if (first) focusField(document.getElementById(first))
+    return first !== null
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
     setNotice('')
+    if (showMissing({
+      email: email.trim() ? undefined : 'Informe o seu e-mail',
+      password: password ? undefined : 'Informe a sua senha',
+    })) return
     setLoading(true)
     try {
       await login(email.trim(), password)
@@ -48,7 +64,7 @@ export default function LoginPage() {
   const handleForgot = async () => {
     setError('')
     setNotice('')
-    if (!email.trim()) return setError('Digite o seu e-mail acima para receber o link')
+    if (showMissing({ email: email.trim() ? undefined : 'Informe o seu e-mail para receber o link' })) return
     setLoading(true)
     try {
       await sendPasswordReset(email.trim())
@@ -80,17 +96,20 @@ export default function LoginPage() {
               autoCapitalize="none"
               className="input"
               value={email}
-              onChange={e => setEmail(e.target.value)}
+              onChange={e => { setEmail(e.target.value); setMissing(m => ({ ...m, email: undefined })) }}
               placeholder="seu@email.com"
               required
+              {...errorProps('login-email', missing.email)}
             />
+            <FieldError id="login-email">{missing.email}</FieldError>
           </div>
           <div>
             <label className="label" htmlFor="login-password">Senha</label>
-            <PasswordInput id="login-password" value={password} onChange={setPassword} autoComplete="current-password" />
+            <PasswordInput id="login-password" value={password} onChange={v => { setPassword(v); setMissing(m => ({ ...m, password: undefined })) }} autoComplete="current-password" error={missing.password} />
+            <FieldError id="login-password">{missing.password}</FieldError>
           </div>
           {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
-          <button type="submit" aria-busy={loading} className="btn-primary w-full" disabled={loading || !email || !password}>
+          <button type="submit" aria-busy={loading} className="btn-primary w-full" disabled={loading}>
             {loading ? 'Um instante…' : 'Entrar'}
           </button>
           {notice && <p className="text-[15px] text-muted" role="status">{notice}</p>}
