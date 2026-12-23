@@ -7,6 +7,7 @@
  *   PUT    /api/pagina          grava e põe no ar
  *   DELETE /api/pagina          tira do ar
  *   PUT    /api/horarios        troca os horários livres (só dia e hora) que a página mostra
+ *   ...    /api/google/...      atendimentos no Google Agenda (ver google.mjs)
  *   POST   /api/agenda.ics      devolve o arquivo de calendário que o app mandou (para o iPhone abrir)
  *
  * O suporte usa os mesmos três, com ?espaco=, e só no espaço em que entrou.
@@ -18,6 +19,9 @@ import { cleanPage, cleanPhoto, slugProblem } from '../frontend/src/lib/domain/p
 import { renderMissing, renderPage } from '../frontend/src/lib/domain/publicPageHtml.ts'
 import { accessState, READ_ONLY_MESSAGE } from '../frontend/src/lib/domain/subscription.ts'
 import { cleanTimes, pageDays, upcomingTimes } from '../frontend/src/lib/domain/publicTimes.ts'
+import {
+  chooseCalendar, confirmConnect, disconnect, finishConnect, googleReady, linkState, listCalendars, startConnect, syncEvents,
+} from './google.mjs'
 import { pageOfSpace, publicPage, publicPhoto, publish, saveTimes, takeOffline, timesOf } from './banco.mjs'
 
 /** Nome que recebe o app: pagina.<domínio>/api/pagina */
@@ -101,6 +105,40 @@ async function updateTimes(env, request, url) {
   return { horarios: times.length }
 }
 
+/** Só a própria profissional conecta a agenda dela; o suporte não entra aqui. */
+async function ownerSpace(env, request) {
+  const account = await callerAccount(env, request.headers.get('Authorization'))
+  if (account.role !== 'admin' || !account.tenantId) throw new UserError(403, 'Só a dona da conta conecta o Google Agenda.')
+  const readOnly = accessState(account.paidUntil, new Date()) === 'readOnly'
+  // Com o acesso vencido, dá para ver e desconectar, mas não mandar eventos nem conectar
+  if (readOnly && request.method !== 'GET' && request.method !== 'DELETE') throw new UserError(403, READ_ONLY_MESSAGE)
+  return account.tenantId
+}
+
+const GOOGLE_ROUTES = {
+  'GET /google': (env, space) => linkState(env, space),
+  'PUT /google': (env, space, body) => chooseCalendar(env, space, body),
+  'DELETE /google': (env, space) => disconnect(env, space),
+  'POST /google/conectar': (env, space, _body, url) => startConnect(env, space, url.origin),
+  'POST /google/confirmar': (env, space, body) => confirmConnect(env, space, body),
+  'GET /google/agendas': (env, space) => listCalendars(env, space),
+  'POST /google/eventos': (env, space, body) => syncEvents(env, space, body),
+}
+
+async function google(env, request, url, path) {
+  const route = GOOGLE_ROUTES[`${request.method} ${path}`]
+  if (!route) throw new UserError(405, 'Pedido não aceito.')
+  // Sem as variáveis do Google, o app esconde a opção
+  if (!googleReady(env)) {
+    if (path === '/google' && request.method === 'GET') return { disponivel: false }
+    throw new UserError(503, 'O Google Agenda ainda não está disponível.')
+  }
+  const space = await ownerSpace(env, request)
+  const body = request.method === 'GET' || request.method === 'DELETE' ? null : await request.json().catch(() => null)
+  const result = await route(env, space, body, url)
+  return path === '/google' && request.method === 'GET' ? { disponivel: true, ...result } : result
+}
+
 /** Tamanho máximo do arquivo de calendário: uns 200 atendimentos. */
 const ICS_MAX_BYTES = 200_000
 
@@ -145,11 +183,19 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     const { slug, path } = target(url, env.PAGES_DOMAIN)
-    const api = slug === 'api' && (path === '/pagina' || path === '/horarios')
+    // O Google volta numa navegação do navegador, não numa chamada do app
+    if (slug === 'api' && path === '/google/volta' && googleReady(env) && env.APP_ORIGIN) {
+      return finishConnect(env, url).catch(err => {
+        console.error(err.message)
+        return Response.redirect(`${env.APP_ORIGIN}/settings?tab=google&google=erro`, 302)
+      })
+    }
+    const isGoogle = path === '/google' || path.startsWith('/google/')
+    const api = slug === 'api' && (path === '/pagina' || path === '/horarios' || isGoogle)
     const headers = api ? {
       'Access-Control-Allow-Origin': env.APP_ORIGIN ?? '',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-      'Access-Control-Allow-Methods': 'GET, PUT, DELETE',
+      'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE',
       'Access-Control-Max-Age': '86400',
       'Cache-Control': 'no-store',
     } : SECURITY
@@ -158,7 +204,8 @@ export default {
       if (slug === 'api' && path === '/agenda.ics') return await echoCalendar(request)
       if (api) {
         if (!env.FIREBASE_PROJECT_ID || !env.APP_ORIGIN) throw new Error('Faltam variáveis: FIREBASE_PROJECT_ID e APP_ORIGIN')
-        return Response.json(await (path === '/horarios' ? updateTimes : manage)(env, request, url), { headers })
+        const handler = isGoogle ? google(env, request, url, path) : (path === '/horarios' ? updateTimes : manage)(env, request, url)
+        return Response.json(await handler, { headers })
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') throw new UserError(405, 'Pedido não aceito.')
       return await visit(env, url)

@@ -20,6 +20,27 @@ const TIMES_TABLE = `CREATE TABLE IF NOT EXISTS free_times (
   updated_at INTEGER NOT NULL
 )`
 
+/**
+ * Conexão de cada espaço com o Google Agenda. O acesso (refresh) fica cifrado: sem a GOOGLE_TOKEN_KEY,
+ * quem ler o banco não usa. pending guarda a autorização até o app confirmar, por poucos minutos.
+ */
+const GOOGLE_TABLE = `CREATE TABLE IF NOT EXISTS google_links (
+  space TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  refresh TEXT NOT NULL,
+  calendar TEXT NOT NULL,
+  calendar_name TEXT NOT NULL,
+  show TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+)`
+const GOOGLE_PENDING_TABLE = `CREATE TABLE IF NOT EXISTS google_pending (
+  id TEXT PRIMARY KEY,
+  space TEXT NOT NULL,
+  email TEXT NOT NULL,
+  refresh TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+)`
+
 /** Uma vez a cada vez que o servidor liga. É o que dispensa criar as tabelas à mão. */
 const ready = new WeakMap()
 async function open(db) {
@@ -27,6 +48,8 @@ async function open(db) {
     ready.set(db, (async () => {
       await db.prepare(TABLE).run()
       await db.prepare(TIMES_TABLE).run()
+      await db.prepare(GOOGLE_TABLE).run()
+      await db.prepare(GOOGLE_PENDING_TABLE).run()
     })().catch(err => { ready.delete(db); throw err }))
   }
   await ready.get(db)
@@ -79,4 +102,37 @@ export async function saveTimes(db, space, times, now) {
 export async function timesOf(db, space) {
   const row = await (await open(db)).prepare('SELECT times FROM free_times WHERE space = ?').bind(space).first()
   return row ? JSON.parse(row.times) : []
+}
+
+export async function savePendingGoogle(db, { id, space, email, refresh, createdAt }) {
+  const opened = await open(db)
+  // Aproveita para apagar as que passaram de um dia
+  await opened.prepare('DELETE FROM google_pending WHERE created_at < ?').bind(createdAt - 86_400_000).run()
+  await opened.prepare('INSERT INTO google_pending (id, space, email, refresh, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(id, space, email, refresh, createdAt).run()
+}
+
+/** Tira a autorização pendente (vale uma vez só). null se não existe ou é de antes de `since`. */
+export async function takePendingGoogle(db, id, since) {
+  const opened = await open(db)
+  const row = await opened.prepare('SELECT * FROM google_pending WHERE id = ?').bind(id).first()
+  if (!row) return null
+  await opened.prepare('DELETE FROM google_pending WHERE id = ?').bind(id).run()
+  return row.created_at >= since ? { space: row.space, email: row.email, refresh: row.refresh } : null
+}
+
+export async function googleLinkOf(db, space) {
+  const row = await (await open(db)).prepare('SELECT * FROM google_links WHERE space = ?').bind(space).first()
+  return row && { email: row.email, refresh: row.refresh, calendar: row.calendar, calendarName: row.calendar_name, show: row.show }
+}
+
+export async function saveGoogleLink(db, space, { email, refresh, calendar, calendarName, show }) {
+  await (await open(db)).prepare(`INSERT INTO google_links (space, email, refresh, calendar, calendar_name, show, updated_at)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (space) DO UPDATE SET
+    email = ?2, refresh = ?3, calendar = ?4, calendar_name = ?5, show = ?6, updated_at = ?7`)
+    .bind(space, email, refresh, calendar, calendarName, show, Date.now()).run()
+}
+
+export async function deleteGoogleLink(db, space) {
+  await (await open(db)).prepare('DELETE FROM google_links WHERE space = ?').bind(space).run()
 }
