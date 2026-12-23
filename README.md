@@ -343,8 +343,9 @@ Antes do lançamento, apague as páginas de teste com `DELETE FROM pages;`.
 O mesmo servidor (`pagina/google.mjs`) põe os atendimentos no Google Agenda, num sentido só: ela marca no Blush e o evento
 entra na agenda do Google que escolher, a dela ou a compartilhada da clínica. O Blush nunca lê os eventos do Google.
 
-- Ela conecta em Ajustes com a conta Google. O Google volta ao servidor, que guarda o acesso como pendente, e o app confirma
-  com o login dela. Assim ninguém liga a própria agenda ao espaço de outra pessoa.
+- Ela conecta em Ajustes com a conta Google, numa janela por cima do app (no iPhone com o Blush na tela inicial, essa janela
+  não tem o login do app). O Google volta ao servidor, que guarda o acesso como pendente e mostra "volte ao Blush". O app,
+  que guardou a ligação ao abrir o Google, confirma com o login dela; só o espaço que pediu a conexão consegue confirmar.
 - O acesso do Google (refresh token) fica cifrado no D1 (AES-GCM). Desconectar devolve o acesso ao Google e apaga o guardado.
 - No evento vão o horário, a duração e o título: "Cliente · Serviço" ou só o serviço, como ela escolher. Telefone, valores
   e anotações nunca vão. O id do evento sai do id do atendimento, então mandar de novo atualiza em vez de duplicar.
