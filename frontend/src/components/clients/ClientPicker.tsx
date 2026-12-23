@@ -11,7 +11,7 @@ import ClientContact from './ClientContact'
 import QuickClientForm from './QuickClientForm'
 
 /** Busca por nome, @ ou telefone, com as clientes recentes à mão e cadastro rápido. */
-export default function ClientPicker({ onPick }: { onPick: (id: string) => void }) {
+export default function ClientPicker({ onPick, errorId }: { onPick: (id: string) => void; errorId?: string }) {
   const ref = useRefData()
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
@@ -45,6 +45,8 @@ export default function ClientPicker({ onPick }: { onPick: (id: string) => void 
           onChange={e => setQuery(e.target.value)}
           inputMode={onlyDigits(query).length > 2 && !/[a-z]/i.test(query) ? 'tel' : 'text'}
           aria-label="Buscar cliente"
+          aria-invalid={!!errorId}
+          aria-describedby={errorId}
           autoComplete="off"
         />
       </div>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { addDays, endOfDay, format, startOfDay } from 'date-fns'
 import { AlertTriangle, MessageSquarePlus } from 'lucide-react'
 import type { AppointmentStatus, AppointmentView } from '@/types'
@@ -20,10 +21,10 @@ import {
   combineDateTime, longDay, nextSaturdayAfterTomorrow, parseDateInput, toDateInput, toTimeInput,
 } from '@/lib/domain/dates'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
-import { cleanDuration, endOf, formatDuration, occupiedMinutes } from '@/lib/domain/slots'
+import { cleanDuration, endOf, findConflict, formatDuration, occupiedMinutes } from '@/lib/domain/slots'
 import { blocksOnDay, hoursWarning, warningText, workingSlots } from '@/lib/domain/workingHours'
 import { combineServices, toggleService } from '@/lib/domain/services'
-import { ALL_STATUSES, STATUS_LABEL } from '@/lib/domain/status'
+import { ALL_STATUSES, isOpen, STATUS_LABEL } from '@/lib/domain/status'
 import { capitalize } from '@/lib/domain/text'
 
 export interface BookingPrefill {
@@ -33,10 +34,27 @@ export interface BookingPrefill {
   withTime?: boolean
 }
 
-function Section({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
+type Field = 'client' | 'service' | 'day' | 'time' | 'value' | 'duration' | 'deposit'
+
+const errorId = (field: Field) => `booking-${field}-error`
+
+function FieldError({ field, children }: { field: Field; children?: string }) {
+  if (!children) return null
+  return <p id={errorId(field)} className="text-[15px] text-red-600 dark:text-red-400">{children}</p>
+}
+
+/** O que um campo precisa para dizer o próprio erro ao leitor de tela e ser achado ao tocar em Agendar. */
+const fieldProps = (field: Field, error?: string) => ({
+  'data-field': field,
+  'aria-invalid': !!error,
+  'aria-describedby': error ? errorId(field) : undefined,
+})
+
+function Section({ title, children, field, error }: { title: string; children: React.ReactNode; field?: Field; error?: string }) {
   return (
-    <section className={cn('space-y-2.5', className)}>
+    <section className="space-y-2.5" data-field={field}>
       <h3 className="label mb-0">{title}</h3>
+      {field && <FieldError field={field}>{error}</FieldError>}
       {children}
     </section>
   )
@@ -76,7 +94,9 @@ export default function BookingSheet({
   const [pastOutcome, setPastOutcome] = useState<'COMPLETED' | 'NO_SHOW'>('COMPLETED')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [conflict, setConflict] = useState<AppointmentView | null>(null)
+  // O que o servidor achou ao gravar, e para qual horário
+  const [conflict, setConflict] = useState<{ apt: AppointmentView; at: number } | null>(null)
+  const [tried, setTried] = useState(false)
 
   const client = clientId ? ref.clientsById.get(clientId) ?? null : null
   // Serviço apagado do cadastro: usa o que ficou gravado no atendimento
@@ -151,18 +171,45 @@ export default function BookingSheet({
   const parsedValue = parseMoney(value)
   const finalStatus: AppointmentStatus = editing ? status : isPast ? pastOutcome : 'SCHEDULED'
 
+  const depositValue = hasDeposit ? parseMoney(deposit) : 0
+
+  // Horário já ocupado neste dia: avisa na hora, com os atendimentos que a folha já carregou
+  const taken = when && !isPast && isOpen(finalStatus)
+    ? findConflict(when, dayApts.data ?? [], ref.settings.intervalMinutes, appointment?.id, parsedDuration)
+    : null
+  const lateConflict = !taken && conflict && conflict.at === when?.getTime() ? conflict.apt : null
+
+  const missing: Partial<Record<Field, string>> = {}
+  if (!client) missing.client = 'Escolha quem vai receber o atendimento'
+  if (!combined) missing.service = 'Escolha o serviço'
+  if (!dayDate) missing.day = 'Escolha o dia'
+  if (!when) missing.time = 'Escolha o horário'
+  // Sem serviço o valor ainda está vazio: escolher o serviço já preenche
+  if (parsedValue === null && (combined || value.trim())) missing.value = value.trim() ? 'Valor inválido' : 'Informe o valor (pode ser 0)'
+  if (duration.trim() && parsedDuration === null) missing.duration = 'A duração vai de 5 a 720 minutos'
+  if (depositValue === null) missing.deposit = 'Informe o valor do sinal'
+  else if (parsedValue !== null && depositValue > parsedValue) missing.deposit = 'O sinal não pode ser maior que o valor'
+  // Os erros aparecem depois do primeiro toque em Agendar e somem conforme cada campo é resolvido
+  const errors = tried ? missing : {}
+
+  // Um valor escrito errado avisa já ao digitar
+  const valueError = value.trim() ? missing.value : errors.value
+
+  const formRef = useRef<HTMLDivElement>(null)
+  /** Mostra os erros e leva até o primeiro campo que falta, na ordem da tela. */
+  const showErrors = () => {
+    flushSync(() => setTried(true))
+    const fields = Array.from(formRef.current?.querySelectorAll<HTMLElement>('[data-field]') ?? [])
+    const first = fields.find(el => missing[el.dataset.field as Field])
+    const control = first?.matches('input') ? first : first?.querySelector<HTMLElement>('input, button')
+    control?.focus({ preventScroll: true })
+    first?.scrollIntoView({ block: 'center' })
+  }
+
   const submit = async (force = false) => {
     setError('')
     setConflict(null)
-    if (!client) return setError('Escolha quem vai receber o atendimento')
-    if (!combined) return setError('Escolha o serviço')
-    if (!dayDate) return setError('Escolha o dia')
-    if (!when) return setError('Escolha o horário')
-    if (parsedValue === null) return setError('Informe o valor (pode ser 0)')
-    if (duration.trim() && parsedDuration === null) return setError('A duração vai de 5 a 720 minutos')
-    const depositValue = hasDeposit ? parseMoney(deposit) : 0
-    if (depositValue === null) return setError('Informe o valor do sinal')
-    if (depositValue > parsedValue) return setError('O sinal não pode ser maior que o valor')
+    if (!client || !combined || !when || parsedValue === null || depositValue === null || Object.keys(missing).length) return showErrors()
 
     setSaving(true)
     try {
@@ -182,7 +229,7 @@ export default function BookingSheet({
       else addToast('success', `Agendado: ${capitalize(longDay(when))}, ${formatTime(when)}`)
       onClose()
     } catch (err) {
-      if (err instanceof ConflictError) setConflict(toView(err.conflict, ref))
+      if (err instanceof ConflictError) setConflict({ apt: toView(err.conflict, ref), at: when.getTime() })
       else setError(errorMessage(err))
     } finally {
       setSaving(false)
@@ -190,8 +237,8 @@ export default function BookingSheet({
   }
 
   const submitLabel = editing
-    ? (outside ? 'Salvar mesmo assim' : 'Salvar alterações')
-    : outside
+    ? (outside || taken ? 'Salvar mesmo assim' : 'Salvar alterações')
+    : outside || taken
       ? 'Agendar mesmo assim'
       : `${isPast ? 'Registrar' : 'Agendar'}${parsedValue !== null && combined ? ` · ${formatCurrency(parsedValue)}` : ''}`
 
@@ -212,8 +259,9 @@ export default function BookingSheet({
         <button type="button" className="chip" aria-pressed={otherDay} onClick={() => setOtherDay(true)}>Outro dia</button>
       </div>
       {otherDay && (
-        <input type="date" className="input" value={day} onChange={e => setDay(e.target.value)} aria-label="Dia" />
+        <input type="date" className="input" value={day} onChange={e => setDay(e.target.value)} aria-label="Dia" {...fieldProps('day', errors.day)} />
       )}
+      <FieldError field="day">{errors.day}</FieldError>
       {dayDate && <p className="text-[15px] text-muted">{capitalize(longDay(dayDate))}</p>}
 
       <div ref={slotsRef} className="scroll-x -mx-5 px-5 py-0.5">
@@ -232,8 +280,18 @@ export default function BookingSheet({
       </div>
       <div className="flex items-center gap-3">
         <label htmlFor="booking-time" className="text-[15px] text-muted shrink-0">Outro horário</label>
-        <input id="booking-time" type="time" className="input w-36 num" value={time} onChange={e => setTime(e.target.value)} />
+        <input id="booking-time" type="time" className="input w-36 num" value={time} onChange={e => setTime(e.target.value)} {...fieldProps('time', errors.time)} />
       </div>
+      <FieldError field="time">{errors.time}</FieldError>
+      {when && taken && (
+        <p className="flex gap-2 rounded-2xl bg-goldbg text-goldink p-3 text-[15px]" role="status">
+          <AlertTriangle size={20} className="shrink-0" />
+          <span>
+            {when < taken.date ? `Não cabe às ${formatTime(when)} neste dia.` : `${formatTime(when)} está ocupado neste dia.`}{' '}
+            {toView(taken, ref).clientLabel} já está das {formatTime(taken.date)} às {formatTime(endOf(taken, ref.settings.intervalMinutes))}.
+          </span>
+        </p>
+      )}
       {outside && (
         <p className="flex gap-2 rounded-2xl bg-goldbg text-goldink p-3 text-[15px]" role="status">
           <AlertTriangle size={20} className="shrink-0" />
@@ -251,12 +309,12 @@ export default function BookingSheet({
       subtitle={focus === 'date' && appointment ? `${appointment.clientLabel} · ${appointment.serviceLabel}` : undefined}
       footer={
         <div className="space-y-3">
-          {conflict && (
+          {lateConflict && (
             <div className="rounded-2xl bg-goldbg text-goldink p-3 text-[15px] space-y-2" role="alert">
               <p className="flex gap-2">
                 <AlertTriangle size={20} className="shrink-0" />
                 <span>
-                  {conflict.clientLabel} já está das {formatTime(conflict.date)} às {formatTime(endOf(conflict, ref.settings.intervalMinutes))}.
+                  {lateConflict.clientLabel} já está das {formatTime(lateConflict.date)} às {formatTime(endOf(lateConflict, ref.settings.intervalMinutes))}.
                 </span>
               </p>
               <div className="flex gap-2">
@@ -266,16 +324,16 @@ export default function BookingSheet({
             </div>
           )}
           {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
-          <button type="button" aria-busy={saving} className="btn-primary w-full" onClick={() => submit(false)} disabled={saving}>
+          <button type="button" aria-busy={saving} className="btn-primary w-full" onClick={() => submit(!!taken)} disabled={saving}>
             {saving ? 'Salvando…' : submitLabel}
           </button>
         </div>
       }
     >
-      <div className="space-y-6 pt-1">
+      <div ref={formRef} className="space-y-6 pt-1">
         {focus === 'date' && whenSection}
 
-        <Section title="Cliente">
+        <Section title="Cliente" field="client" error={errors.client}>
           {client ? (
             <div className="flex items-center gap-3 rounded-2xl border border-line p-3">
               <Avatar name={fullName(client)} size={44} />
@@ -287,17 +345,17 @@ export default function BookingSheet({
               <button type="button" className="btn-ghost px-3" onClick={() => setClientId('')}>Trocar</button>
             </div>
           ) : (
-            <ClientPicker onPick={setClientId} />
+            <ClientPicker onPick={setClientId} errorId={errors.client && errorId('client')} />
           )}
         </Section>
 
-        <Section title="Serviço">
+        <Section title="Serviço" field="service" error={errors.service}>
           {services.length === 0 ? (
             <p className="text-[15px] text-muted">Cadastre os serviços em Ajustes › Serviços.</p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {services.map(s => (
-                <button key={s.id} type="button" className="chip" aria-pressed={serviceIds.includes(s.id)} onClick={() => pickService(s.id)}>
+                <button key={s.id} type="button" className="chip" aria-pressed={serviceIds.includes(s.id)} aria-describedby={errors.service && errorId('service')} onClick={() => pickService(s.id)}>
                   {s.name} · {formatCurrency(s.price)}
                 </button>
               ))}
@@ -324,9 +382,10 @@ export default function BookingSheet({
               onChange={e => { setValue(e.target.value); setValueEdited(true) }}
               placeholder="0"
               aria-label="Valor em reais"
+              {...fieldProps('value', valueError)}
             />
           </div>
-          {value !== '' && parsedValue === null && <p className="text-[14px] text-red-600 dark:text-red-400">Valor inválido</p>}
+          <FieldError field="value">{valueError}</FieldError>
         </Section>
 
         <Section title="Duração">
@@ -338,11 +397,13 @@ export default function BookingSheet({
               onChange={e => { setDuration(e.target.value.replace(/\D/g, '').slice(0, 3)); setDurationEdited(true) }}
               placeholder={String(ref.settings.intervalMinutes || '')}
               aria-label="Duração em minutos"
+              {...fieldProps('duration', errors.duration)}
             />
             <span className="text-[15px] text-muted">
               {parsedDuration ? `min · ${formatDuration(parsedDuration)}` : `min · sem duração, vale o intervalo de Ajustes`}
             </span>
           </div>
+          <FieldError field="duration">{errors.duration}</FieldError>
         </Section>
 
         <Section title="Pagamento">
@@ -361,10 +422,11 @@ export default function BookingSheet({
             {hasDeposit && (
               <div className="relative w-36">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted">R$</span>
-                <input className="input pl-11 num" inputMode="decimal" value={deposit} onChange={e => setDeposit(e.target.value)} placeholder="0" aria-label="Valor do sinal" autoFocus={!editing} />
+                <input className="input pl-11 num" inputMode="decimal" value={deposit} onChange={e => setDeposit(e.target.value)} placeholder="0" aria-label="Valor do sinal" autoFocus={!editing} {...fieldProps('deposit', errors.deposit)} />
               </div>
             )}
           </div>
+          <FieldError field="deposit">{errors.deposit}</FieldError>
           {hasDeposit && parsedValue !== null && parseMoney(deposit) !== null && (
             <p className="text-[14px] text-muted">Falta receber {formatCurrency(Math.max(0, parsedValue - (parseMoney(deposit) ?? 0)))} no dia.</p>
           )}

@@ -8,6 +8,36 @@ function emCincoDias() {
   return d.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })
 }
 
+test('Agendar mostra o que falta ao lado do campo e leva até ele', async ({ page }) => {
+  const conferir = semErrosNoConsole(page)
+  await entrar(page)
+  await page.getByRole('button', { name: 'Novo agendamento' }).click()
+  const folha = page.getByRole('dialog')
+  const agendar = folha.getByRole('button', { name: /^Agendar/ })
+
+  // Com a tela lá embaixo, falta a cliente: o campo volta à vista, com foco e com o erro
+  await folha.getByRole('button', { name: 'Adicionar observação' }).scrollIntoViewIfNeeded()
+  await agendar.click()
+  const busca = folha.getByLabel('Buscar cliente')
+  await expect(busca).toBeFocused()
+  await expect(busca).toBeInViewport()
+  await expect(busca).toHaveAccessibleDescription('Escolha quem vai receber o atendimento')
+  await semProblemasGraves(page)
+
+  // Resolver um campo tira só o erro dele, e o próximo toque leva ao seguinte
+  await busca.fill('Exemplo Um')
+  await folha.getByRole('button', { name: /Cliente Exemplo Um/ }).first().click()
+  await expect(folha.getByText('Escolha quem vai receber o atendimento')).toBeHidden()
+  await expect(folha.getByText('Escolha o serviço')).toBeVisible()
+  await folha.getByRole('button', { name: /Noiva \(exemplo\)/ }).click()
+  await agendar.click()
+  const horario = folha.getByLabel('Outro horário')
+  await expect(horario).toBeFocused()
+  await expect(horario).toBeInViewport()
+  await expect(horario).toHaveAccessibleDescription('Escolha o horário')
+  conferir()
+})
+
 test('agenda um atendimento e ele aparece no perfil da cliente', async ({ page }) => {
   const conferir = semErrosNoConsole(page)
   await entrar(page)
