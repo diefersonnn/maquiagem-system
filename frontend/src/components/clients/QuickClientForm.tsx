@@ -63,7 +63,7 @@ export default function QuickClientForm({
           <button type="button" className="font-semibold underline" onClick={() => onCreated(duplicate.id)}>Usar este cadastro</button>
         </div>
       )}
-      {error && <p className="text-[14px] text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p className="text-[14px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
       <div className="flex gap-2">
         <button type="button" className="btn-ghost flex-1" onClick={onCancel}>Voltar</button>
         <button type="button" aria-busy={saving} className="btn-primary flex-1" onClick={submit} disabled={saving || !!duplicate}>
