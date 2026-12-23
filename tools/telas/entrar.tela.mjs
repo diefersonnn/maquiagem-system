@@ -13,7 +13,31 @@ test('entra e vê o dia em Hoje', async ({ page }) => {
   await entrar(page)
   await expect(page.getByRole('heading', { name: new RegExp(CONTA.name) })).toBeVisible()
   await expect(page.getByText('Cliente Exemplo Dois').first()).toBeVisible()
-  await expect(page.getByText(/1 sem desfecho/)).toBeVisible()
+  await expect(page.getByText('1 de ontem sem desfecho')).toBeVisible()
+  await semProblemasGraves(page)
+  conferir()
+})
+
+test('em Hoje, o próximo atendimento aparece inteiro sem rolar', async ({ page }) => {
+  const conferir = semErrosNoConsole(page)
+  // O próximo do espaço de exemplo é às 19:00: a hora fixa evita o teste mudar de resultado à noite
+  const agora = new Date()
+  agora.setHours(17, 0, 0, 0)
+  await page.clock.setFixedTime(agora)
+  await page.setViewportSize({ width: 360, height: 780 })
+  await entrar(page)
+
+  const cartao = page.getByRole('region', { name: 'Próximo atendimento' })
+  await expect(cartao).toContainText('Próximo · em 2 h')
+  await expect(cartao).toContainText('Cliente Exemplo Dois')
+  const feito = await cartao.getByRole('button', { name: 'Feito' }).boundingBox()
+  const barra = await page.getByRole('navigation', { name: 'Navegação principal' }).last().boundingBox()
+  // Folga para um nome de duas linhas, o sinal e a alergia
+  expect(feito.y + feito.height).toBeLessThan(barra.y - 110)
+
+  // O aviso de outros dias vem depois do cartão
+  const aviso = await page.getByRole('link', { name: '1 de ontem sem desfecho' }).boundingBox()
+  expect(aviso.y).toBeGreaterThan(feito.y)
   await semProblemasGraves(page)
   conferir()
 })
