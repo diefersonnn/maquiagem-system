@@ -57,7 +57,7 @@ function ListRow({ title, subtitle, right, onClick, muted }: { title: string; su
   return (
     <button type="button" onClick={onClick} className="flex items-center gap-3 w-full min-h-[60px] px-4 py-2.5 text-left hover:bg-ink/[.03] active:bg-ink/[.06]">
       <span className="flex-1 min-w-0">
-        <span className={cn('block font-semibold truncate', muted && 'text-muted')}>{title}</span>
+        <span className={cn('font-semibold line-clamp-2 break-words', muted && 'text-muted')}>{title}</span>
         {subtitle && <span className="block text-[14px] text-muted truncate">{subtitle}</span>}
       </span>
       {right}

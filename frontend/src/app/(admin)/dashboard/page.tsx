@@ -217,7 +217,9 @@ export default function TodayPage() {
             {birthdays.map(c => (
               <div key={c.id} className="flex items-center gap-3 px-4 py-3">
                 <Cake size={22} className="text-brand shrink-0" />
-                <Link href={`/cliente?id=${c.id}`} className="flex-1 min-w-0 font-semibold truncate min-h-12 flex items-center">{fullName(c)}</Link>
+                <Link href={`/cliente?id=${c.id}`} className="flex-1 min-w-0 min-h-12 flex items-center">
+                  <span className="font-semibold line-clamp-2 break-words">{fullName(c)}</span>
+                </Link>
                 <MessageButton client={c} message={fillTemplate(ref.settings.birthdayTemplate, { nome: c.firstName })} label="Parabéns" />
               </div>
             ))}

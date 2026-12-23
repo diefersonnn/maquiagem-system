@@ -31,7 +31,7 @@ function ClientLink({ client, children, className, avatar = true }: { client: Cl
     <Link href={`/cliente?id=${client.id}`} className={cn('flex items-center gap-3 min-w-0 flex-1 min-h-[64px] py-2', className)}>
       {avatar && <Avatar name={fullName(client)} size={40} />}
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold truncate">{fullName(client)}</span>
+        <span className="font-semibold line-clamp-2 break-words">{fullName(client)}</span>
         {children ?? <ClientContact client={client} className="text-[14px] text-muted" />}
       </span>
     </Link>
@@ -110,7 +110,7 @@ function WinBack({ query, now }: { query: string; now: Date }) {
           {list.map(({ client, stats, days }) => (
             <div key={client.id} className="flex items-center gap-2 px-4">
               <ClientLink client={client}>
-                <span className="block text-[14px] text-muted truncate">
+                <span className="block text-[14px] text-muted">
                   {plural(stats.count, 'visita', 'visitas')} · há {days} dias
                 </span>
               </ClientLink>
@@ -203,7 +203,7 @@ function Birthdays({ query, now }: { query: string; now: Date }) {
                   {String(day).padStart(2, '0')}
                 </span>
                 <ClientLink client={client} avatar={false}>
-                  {hint ? <span className={cn('block text-[14px] truncate', day === today ? 'text-brand font-semibold' : 'text-muted')}>{hint}</span> : undefined}
+                  {hint ? <span className={cn('block text-[14px]', day === today ? 'text-brand font-semibold' : 'text-muted')}>{hint}</span> : undefined}
                 </ClientLink>
                 <MessageButton
                   client={client}
