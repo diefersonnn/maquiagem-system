@@ -186,7 +186,7 @@ function WeekView({ selected, now, go }: { selected: Date; now: Date; go: (day: 
                 <span className="w-[60px] shrink-0 text-muted" aria-hidden><Ban size={20} /></span>
                 <span className="flex-1 min-w-0 text-[15px]">
                   <span className="block font-semibold">Bloqueado · {blockLabel(row.block, selected)}</span>
-                  {row.block.reason && <span className="block text-muted truncate">{row.block.reason}</span>}
+                  {row.block.reason && <span className="text-muted line-clamp-2 break-words">{row.block.reason}</span>}
                 </span>
                 <button
                   type="button"

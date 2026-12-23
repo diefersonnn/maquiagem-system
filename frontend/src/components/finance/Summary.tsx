@@ -73,7 +73,7 @@ function RankedBars({ rows, total }: { rows: { name: string; value: number }[]; 
       {rows.map(r => (
         <li key={r.name} aria-label={`${r.name}: ${formatCurrency(r.value)}, ${percent(r.value, total)} do total`}>
           <div className="flex items-baseline justify-between gap-3 text-[15px]">
-            <span className="truncate">{r.name}</span>
+            <span className="line-clamp-2 break-words min-w-0">{r.name}</span>
             <span className="font-semibold num shrink-0">{formatCurrency(r.value)}</span>
           </div>
           <div
@@ -82,6 +82,23 @@ function RankedBars({ rows, total }: { rows: { name: string; value: number }[]; 
             title={`${percent(r.value, total)} do total`}
             aria-hidden
           />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Nome em até duas linhas e os números embaixo: em colunas, no celular só cabia o começo do nome. */
+function Ranking({ rows }: { rows: { name: string; detail: string; value: number }[] }) {
+  return (
+    <ul className="divide-y divide-line -my-2.5">
+      {rows.map((r, i) => (
+        <li key={`${r.name}-${i}`} className="flex items-start justify-between gap-3 py-2.5 text-[15px]">
+          <span className="min-w-0">
+            <span className="line-clamp-2 break-words">{r.name}</span>
+            <span className="block text-[14px] text-muted num">{r.detail}</span>
+          </span>
+          <span className="font-semibold num shrink-0">{formatCurrency(r.value)}</span>
         </li>
       ))}
     </ul>
@@ -436,26 +453,13 @@ export default function Summary({
             {data.services.length === 0 ? (
               <p className="text-[15px] text-muted">Nenhum atendimento feito em {scope}.</p>
             ) : (
-              <table className="w-full text-[15px]">
-                <thead>
-                  <tr className="text-[13px] text-muted">
-                    <th className="text-left font-semibold pb-2">Serviço</th>
-                    <th className="text-right font-semibold pb-2 pl-2">Qtd</th>
-                    <th className="text-right font-semibold pb-2 pl-2">Total</th>
-                    <th className="text-right font-semibold pb-2 pl-2">Média</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line num">
-                  {data.services.map(s => (
-                    <tr key={s.name}>
-                      <td className="py-2.5 pr-2 max-w-0 w-full"><span className="block truncate">{s.name}</span></td>
-                      <td className="text-right pl-2">{s.count}</td>
-                      <td className="text-right pl-2 font-semibold whitespace-nowrap">{formatCurrency(s.value)}</td>
-                      <td className="text-right pl-2 whitespace-nowrap">{formatCurrency(round2(s.value / s.count))}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <Ranking
+                rows={data.services.map(s => ({
+                  name: s.name,
+                  value: s.value,
+                  detail: `${plural(s.count, 'atendimento', 'atendimentos')}${s.count > 1 ? ` · média ${formatCurrency(round2(s.value / s.count))}` : ''}`,
+                }))}
+              />
             )}
           </Panel>
 
@@ -463,24 +467,7 @@ export default function Summary({
             {data.topClients.length === 0 ? (
               <p className="text-[15px] text-muted">Nenhum atendimento feito em {scope}.</p>
             ) : (
-              <table className="w-full text-[15px]">
-                <thead>
-                  <tr className="text-[13px] text-muted">
-                    <th className="text-left font-semibold pb-2">Cliente</th>
-                    <th className="text-right font-semibold pb-2 pl-2">Visitas</th>
-                    <th className="text-right font-semibold pb-2 pl-2">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line num">
-                  {data.topClients.map((c, i) => (
-                    <tr key={`${c.name}-${i}`}>
-                      <td className="py-2.5 pr-2 max-w-0 w-full"><span className="block truncate">{c.name}</span></td>
-                      <td className="text-right pl-2">{c.count}</td>
-                      <td className="text-right pl-2 font-semibold whitespace-nowrap">{formatCurrency(c.value)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <Ranking rows={data.topClients.map(c => ({ name: c.name, value: c.value, detail: plural(c.count, 'visita', 'visitas') }))} />
             )}
           </Panel>
 
