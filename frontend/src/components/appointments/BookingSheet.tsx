@@ -328,7 +328,7 @@ export default function BookingSheet({
             <div className="flex items-center gap-3 rounded-2xl border border-line p-3">
               <Avatar name={fullName(client)} size={44} />
               <div className="flex-1 min-w-0">
-                <p className="font-semibold truncate">{fullName(client)}</p>
+                <p className="font-semibold break-words">{fullName(client)}</p>
                 <ClientContact client={client} className="text-[14px] text-muted" />
                 {client.allergies && <p className="text-[14px] text-goldink font-semibold mt-0.5">Alergia: {client.allergies}</p>}
               </div>
@@ -343,12 +343,23 @@ export default function BookingSheet({
           {services.length === 0 ? (
             <p className="text-[15px] text-muted">Cadastre os serviços em Ajustes › Serviços.</p>
           ) : (
-            <div className="flex flex-wrap gap-2">
-              {services.map(s => (
-                <button key={s.id} type="button" className="chip" aria-pressed={serviceIds.includes(s.id)} onClick={() => pickService(s.id)}>
-                  {s.name} · {formatCurrency(s.price)}
-                </button>
-              ))}
+            <div className="rounded-2xl border border-line overflow-hidden divide-y divide-line">
+              {services.map(s => {
+                const picked = serviceIds.includes(s.id)
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={cn('flex items-center gap-3 w-full min-h-[52px] px-4 py-2.5 text-left font-semibold transition-colors',
+                      picked ? 'bg-brand text-onbrand' : 'hover:bg-ink/[.03] active:bg-ink/[.06]')}
+                    aria-pressed={picked}
+                    onClick={() => pickService(s.id)}
+                  >
+                    <span className="flex-1 min-w-0 leading-snug line-clamp-2 break-words">{s.name}</span>
+                    <span className="shrink-0 num">{formatCurrency(s.price)}</span>
+                  </button>
+                )
+              })}
             </div>
           )}
           {services.length > 1 && (

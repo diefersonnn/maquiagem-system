@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { entrar, semErrosNoConsole } from './ajuda.mjs'
+import { entrar, semErrosNoConsole, semProblemasGraves } from './ajuda.mjs'
 
 function emSeteDias() {
   const d = new Date()
@@ -28,5 +28,39 @@ test('agenda dois serviços juntos: soma o valor e mostra os dois nomes', async 
   await page.getByLabel(/Buscar/).fill('Exemplo Um')
   await page.getByText('Cliente Exemplo Um').first().click()
   await expect(page.getByText('Maquiagem social (exemplo) + Noiva (exemplo)').first()).toBeVisible()
+  conferir()
+})
+
+test('serviço de nome comprido mostra o preço inteiro, e a folha não rola de lado', async ({ page }) => {
+  const conferir = semErrosNoConsole(page)
+  const nome = 'Pacote de madrinha com prova, penteado, cílios e retoque local'
+  await entrar(page)
+  await page.goto('/settings?tab=servicos')
+  await page.getByRole('button', { name: 'Novo serviço' }).click()
+  await page.getByLabel('Nome').fill(nome)
+  await page.getByLabel('Preço').fill('1250,50')
+  await page.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+
+  await page.goto('/dashboard')
+  await page.getByRole('button', { name: 'Novo agendamento' }).click()
+  const folha = page.getByRole('dialog')
+  const servico = folha.getByRole('button', { name: nome })
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 740 })
+    await servico.click()
+    await expect(servico).toHaveAttribute('aria-pressed', 'true')
+    const preco = servico.getByText(/1\.250,50/)
+    await expect(preco).toBeInViewport({ ratio: 1 })
+    const sobra = await folha.evaluate(el => Math.max(...[el, ...el.querySelectorAll(':scope > div')].map(x => x.scrollWidth - x.clientWidth)))
+    expect(sobra).toBe(0)
+    await semProblemasGraves(page)
+    await servico.click()
+    await expect(servico).toHaveAttribute('aria-pressed', 'false')
+  }
+
+  // Os atalhos trazem a inicial do sobrenome, e o nome inteiro para o leitor de tela
+  await expect(folha.getByText('Recentes')).toBeVisible()
+  await expect(folha.getByRole('button', { name: 'Cliente Exemplo Um' })).toBeVisible()
   conferir()
 })
