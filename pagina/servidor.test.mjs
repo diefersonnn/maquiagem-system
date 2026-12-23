@@ -162,3 +162,16 @@ test('horários livres: só dia e hora, e só aparecem quando a página mostra',
   await put('bia', { horarios: [] })
   assert.equal((await (await visit('/ana')).text()).match(/class="t"/g)?.length, 1)
 })
+
+test('devolve o arquivo de calendário do iPhone como calendário, sem guardar nada', async () => {
+  const ics = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nSUMMARY:Ana · Noiva\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'
+  const response = await visit('/api/agenda.ics', { method: 'POST', body: new URLSearchParams({ ics }) })
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('Content-Type'), 'text/calendar; charset=utf-8')
+  assert.equal(response.headers.get('Cache-Control'), 'no-store')
+  assert.equal(await response.text(), ics)
+  for (const body of [new URLSearchParams({ ics: '<html>' }), new URLSearchParams({ outro: ics }), new URLSearchParams({ ics: ics + 'x'.repeat(200_000) })]) {
+    assert.equal((await visit('/api/agenda.ics', { method: 'POST', body })).status, 400)
+  }
+  assert.equal((await visit('/api/agenda.ics')).status, 405)
+})
