@@ -7,6 +7,7 @@ import { AlertTriangle, MessageSquarePlus } from 'lucide-react'
 import type { AppointmentStatus, AppointmentView } from '@/types'
 import Sheet from '@/components/ui/Sheet'
 import { Avatar } from '@/components/ui/bits'
+import { errorProps, FieldError, focusField } from '@/components/ui/FieldError'
 import ClientContact from '@/components/clients/ClientContact'
 import ClientPicker from '@/components/clients/ClientPicker'
 import { useToast } from '@/app/providers'
@@ -36,27 +37,16 @@ export interface BookingPrefill {
 
 type Field = 'client' | 'service' | 'day' | 'time' | 'value' | 'duration' | 'deposit'
 
-const errorId = (field: Field) => `booking-${field}-error`
-
-function FieldError({ field, children }: { field: Field; children?: string }) {
-  if (!children) return null
-  return <p id={errorId(field)} className="text-[15px] text-red-600 dark:text-red-400">{children}</p>
-}
-
-/** O que um campo precisa para dizer o próprio erro ao leitor de tela e ser achado ao tocar em Agendar. */
-const fieldProps = (field: Field, error?: string) => ({
-  'data-field': field,
-  'aria-invalid': !!error,
-  'aria-describedby': error ? errorId(field) : undefined,
-})
+/** Com data-field, o campo é achado ao tocar em Agendar. */
+const fieldProps = (field: Field, error?: string) => ({ 'data-field': field, ...errorProps(`booking-${field}`, error) })
 
 function Section({ title, children, field, error }: { title: string; children: React.ReactNode; field?: Field; error?: string }) {
   // Nos campos de botões não há um campo só para carregar o erro: quem o anuncia é o grupo
-  const group = field === 'service' ? { role: 'group', 'aria-label': title, 'aria-describedby': error && errorId(field) } : {}
+  const group = field === 'service' ? { role: 'group', 'aria-label': title, 'aria-describedby': errorProps('booking-service', error)['aria-describedby'] } : {}
   return (
     <section className="space-y-2.5" data-field={field} {...group}>
       <h3 className="label mb-0">{title}</h3>
-      {field && <FieldError field={field}>{error}</FieldError>}
+      {field && <FieldError id={`booking-${field}`}>{error}</FieldError>}
       {children}
     </section>
   )
@@ -203,9 +193,7 @@ export default function BookingSheet({
     flushSync(() => setTried(true))
     const fields = Array.from(formRef.current?.querySelectorAll<HTMLElement>('[data-field]') ?? [])
     const first = fields.find(el => missing[el.dataset.field as Field])
-    const control = first?.matches('input') ? first : first?.querySelector<HTMLElement>('input, button')
-    control?.focus({ preventScroll: true })
-    first?.scrollIntoView({ block: 'center' })
+    focusField(first?.matches('input') ? first : first?.querySelector<HTMLElement>('input, button'))
   }
 
   const submit = async (force = false) => {
@@ -263,7 +251,7 @@ export default function BookingSheet({
       {otherDay && (
         <input type="date" className="input" value={day} onChange={e => setDay(e.target.value)} aria-label="Dia" {...fieldProps('day', errors.day)} />
       )}
-      <FieldError field="day">{errors.day}</FieldError>
+      <FieldError id="booking-day">{errors.day}</FieldError>
       {dayDate && <p className="text-[15px] text-muted">{capitalize(longDay(dayDate))}</p>}
 
       <div ref={slotsRef} className="scroll-x -mx-5 px-5 py-0.5">
@@ -284,7 +272,7 @@ export default function BookingSheet({
         <label htmlFor="booking-time" className="text-[15px] text-muted shrink-0">Outro horário</label>
         <input id="booking-time" type="time" className="input w-36 num" value={time} onChange={e => setTime(e.target.value)} {...fieldProps('time', errors.time)} />
       </div>
-      <FieldError field="time">{errors.time}</FieldError>
+      <FieldError id="booking-time">{errors.time}</FieldError>
       {when && taken && (
         <p className="flex gap-2 rounded-2xl bg-goldbg text-goldink p-3 text-[15px]" role="status">
           <AlertTriangle size={20} className="shrink-0" />
@@ -347,7 +335,7 @@ export default function BookingSheet({
               <button type="button" className="btn-ghost px-3" onClick={() => setClientId('')}>Trocar</button>
             </div>
           ) : (
-            <ClientPicker onPick={setClientId} errorId={errors.client && errorId('client')} />
+            <ClientPicker onPick={setClientId} error={errors.client} />
           )}
         </Section>
 
@@ -387,7 +375,7 @@ export default function BookingSheet({
               {...fieldProps('value', valueError)}
             />
           </div>
-          <FieldError field="value">{valueError}</FieldError>
+          <FieldError id="booking-value">{valueError}</FieldError>
         </Section>
 
         <Section title="Duração">
@@ -405,7 +393,7 @@ export default function BookingSheet({
               {parsedDuration ? `min · ${formatDuration(parsedDuration)}` : `min · sem duração, vale o intervalo de Ajustes`}
             </span>
           </div>
-          <FieldError field="duration">{errors.duration}</FieldError>
+          <FieldError id="booking-duration">{errors.duration}</FieldError>
         </Section>
 
         <Section title="Pagamento">
@@ -428,7 +416,7 @@ export default function BookingSheet({
               </div>
             )}
           </div>
-          <FieldError field="deposit">{errors.deposit}</FieldError>
+          <FieldError id="booking-deposit">{errors.deposit}</FieldError>
           {hasDeposit && parsedValue !== null && parseMoney(deposit) !== null && (
             <p className="text-[14px] text-muted">Falta receber {formatCurrency(Math.max(0, parsedValue - (parseMoney(deposit) ?? 0)))} no dia.</p>
           )}

@@ -7,11 +7,12 @@ import { useDebounced, readRecentClients } from '@/lib/hooks'
 import { fullName, searchClients } from '@/lib/domain/clients'
 import { onlyDigits } from '@/lib/domain/text'
 import { Avatar } from '@/components/ui/bits'
+import { errorProps } from '@/components/ui/FieldError'
 import ClientContact from './ClientContact'
 import QuickClientForm from './QuickClientForm'
 
 /** Busca por nome, @ ou telefone, com as clientes recentes à mão e cadastro rápido. */
-export default function ClientPicker({ onPick, errorId }: { onPick: (id: string) => void; errorId?: string }) {
+export default function ClientPicker({ onPick, error }: { onPick: (id: string) => void; error?: string }) {
   const ref = useRefData()
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
@@ -45,8 +46,7 @@ export default function ClientPicker({ onPick, errorId }: { onPick: (id: string)
           onChange={e => setQuery(e.target.value)}
           inputMode={onlyDigits(query).length > 2 && !/[a-z]/i.test(query) ? 'tel' : 'text'}
           aria-label="Buscar cliente"
-          aria-invalid={!!errorId}
-          aria-describedby={errorId}
+          {...errorProps('booking-client', error)}
           autoComplete="off"
         />
       </div>
