@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { Search, UserPlus } from 'lucide-react'
 import { useRefData } from '@/lib/refdata'
 import { useDebounced, readRecentClients } from '@/lib/hooks'
-import { fullName, searchClients } from '@/lib/domain/clients'
+import { fullName, searchClients, shortName } from '@/lib/domain/clients'
 import { onlyDigits } from '@/lib/domain/text'
 import { Avatar } from '@/components/ui/bits'
 import ClientContact from './ClientContact'
@@ -50,15 +50,20 @@ export default function ClientPicker({ onPick }: { onPick: (id: string) => void 
       </div>
 
       {!q.trim() ? (
-        <div className="scroll-x -mx-5 px-5 pb-1">
-          {recent.map(c => (
-            <button key={c.id} type="button" className="chip pl-1.5 shrink-0" onClick={() => onPick(c.id)}>
-              <Avatar name={fullName(c)} size={36} /> {c.firstName}
+        <div className="space-y-2">
+          {recent.length > 0 && <p className="text-[14px] text-muted">Recentes</p>}
+          <div className="scroll-x -mx-5 px-5 pb-1">
+            {recent.map(c => (
+              <button key={c.id} type="button" className="chip relative pl-1.5 shrink-0" onClick={() => onPick(c.id)}>
+                <Avatar name={fullName(c)} size={36} />
+                <span aria-hidden>{shortName(c)}</span>
+                <span className="sr-only">{fullName(c)}</span>
+              </button>
+            ))}
+            <button type="button" className="chip shrink-0 text-brand" onClick={() => setCreating(true)}>
+              <UserPlus size={18} /> Cadastrar
             </button>
-          ))}
-          <button type="button" className="chip shrink-0 text-brand" onClick={() => setCreating(true)}>
-            <UserPlus size={18} /> Cadastrar
-          </button>
+          </div>
         </div>
       ) : (
         <div className="rounded-2xl border border-line overflow-hidden divide-y divide-line">
@@ -71,7 +76,7 @@ export default function ClientPicker({ onPick }: { onPick: (id: string) => void 
             >
               <Avatar name={fullName(c)} size={40} />
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold truncate">{fullName(c)}</span>
+                <span className="font-semibold line-clamp-2 break-words">{fullName(c)}</span>
                 <ClientContact client={c} className="text-[14px] text-muted" />
               </span>
             </button>

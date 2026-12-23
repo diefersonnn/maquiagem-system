@@ -25,6 +25,12 @@ export function fullName(c: { firstName?: string | null; lastName?: string | nul
   return [c?.firstName, c?.lastName].map(s => (s ?? '').trim()).filter(Boolean).join(' ')
 }
 
+/** Nome e inicial do sobrenome, para caber num atalho: "Ana Beatriz A.". Pula "de", "da", "dos". */
+export function shortName(c: { firstName?: string | null; lastName?: string | null }): string {
+  const last = (c.lastName ?? '').trim().split(/\s+/).find(w => !/^(de|da|do|das|dos|e)$/i.test(w))
+  return [(c.firstName ?? '').trim(), last && `${last[0].toUpperCase()}.`].filter(Boolean).join(' ')
+}
+
 /** Busca por nome (sem acento, em qualquer ordem), telefone, @ do Instagram ou nome no Facebook. */
 export function matchesClient(c: Client, query: string): boolean {
   const q = normalizeText(query)

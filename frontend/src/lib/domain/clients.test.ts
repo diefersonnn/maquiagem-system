@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Client } from '@/types'
 import {
   birthdaysInMonth, formatBirthday, isBirthdayToday, matchesClient, parseBirthday,
-  searchClients, toBirthday, visitStats, winBackList,
+  searchClients, shortName, toBirthday, visitStats, winBackList,
   healthConsent,
 } from './clients'
 
@@ -32,6 +32,15 @@ describe('busca', () => {
   it('quem começa com o termo vem primeiro', () => {
     const list = [anaPaula, bruna, client({ id: '4', firstName: 'Mariana', lastName: 'Bru' })]
     expect(searchClients(list, 'bru').map(c => c.id)).toEqual(['3', '4'])
+  })
+})
+
+describe('shortName', () => {
+  it('nome e inicial do sobrenome, sem contar "de" e "da"', () => {
+    expect(shortName({ firstName: 'Ana Beatriz', lastName: 'Albuquerque Exemplo' })).toBe('Ana Beatriz A.')
+    expect(shortName({ firstName: 'Bia', lastName: 'da silva' })).toBe('Bia S.')
+    expect(shortName({ firstName: 'Paula', lastName: '' })).toBe('Paula')
+    expect(shortName({ firstName: 'Paula' })).toBe('Paula')
   })
 })
 
