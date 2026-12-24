@@ -6,6 +6,7 @@ import { auth } from '@/lib/firebase'
 import { useToast } from '@/app/providers'
 import { PROFILE_EVENT } from '@/hooks/useAuth'
 import { PASSWORD_MIN } from '@/lib/domain/signup'
+import { FieldError, useFieldError } from '@/components/ui/FieldError'
 
 function authError(err: unknown): string {
   const code = (err as { code?: string } | null)?.code
@@ -31,6 +32,7 @@ export default function ProfileForm() {
   const [confirmNext, setConfirmNext] = useState('')
   const [saving, setSaving] = useState<'name' | 'password' | null>(null)
   const [error, setError] = useState('')
+  const field = useFieldError()
 
   const saveName = async () => {
     if (!user || !name.trim()) return
@@ -48,10 +50,11 @@ export default function ProfileForm() {
 
   const savePassword = async () => {
     setError('')
+    field.clear()
     if (!user?.email) return
-    if (!current) return setError('Informe a senha atual')
-    if (next.length < PASSWORD_MIN) return setError(`A nova senha precisa ter pelo menos ${PASSWORD_MIN} caracteres`)
-    if (next !== confirmNext) return setError('A confirmação não bate com a nova senha')
+    if (!current) return field.fail('pw-current', 'Informe a senha atual')
+    if (next.length < PASSWORD_MIN) return field.fail('pw-new', `A nova senha precisa ter pelo menos ${PASSWORD_MIN} caracteres`)
+    if (next !== confirmNext) return field.fail('pw-confirm', 'A confirmação não bate com a nova senha')
     setSaving('password')
     try {
       await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, current))
@@ -79,21 +82,24 @@ export default function ProfileForm() {
         </button>
       </form>
 
-      <form className="card p-4 sm:p-5 space-y-3" onSubmit={e => { e.preventDefault(); savePassword() }}>
+      <form className="card p-4 sm:p-5 space-y-3" onChange={field.onEdit} onSubmit={e => { e.preventDefault(); savePassword() }}>
         <h2 className="font-semibold text-[17px]">Trocar a senha</h2>
         <input type="email" name="username" className="hidden" value={user?.email ?? ''} readOnly autoComplete="username" tabIndex={-1} aria-hidden />
         <div>
           <label className="label" htmlFor="pw-current">Senha atual</label>
-          <input id="pw-current" type="password" className="input" value={current} onChange={e => setCurrent(e.target.value)} autoComplete="current-password" />
+          <input id="pw-current" {...field.props('pw-current')} type="password" className="input" value={current} onChange={e => setCurrent(e.target.value)} autoComplete="current-password" />
+          <FieldError id="pw-current">{field.of('pw-current')}</FieldError>
         </div>
         <div>
           <label className="label" htmlFor="pw-new">Nova senha</label>
-          <input id="pw-new" type="password" className="input" value={next} onChange={e => setNext(e.target.value)} autoComplete="new-password" />
+          <input id="pw-new" {...field.props('pw-new')} type="password" className="input" value={next} onChange={e => setNext(e.target.value)} autoComplete="new-password" />
+          <FieldError id="pw-new">{field.of('pw-new')}</FieldError>
           <p className="hint">Pelo menos {PASSWORD_MIN} caracteres.</p>
         </div>
         <div>
           <label className="label" htmlFor="pw-confirm">Repita a nova senha</label>
-          <input id="pw-confirm" type="password" className="input" value={confirmNext} onChange={e => setConfirmNext(e.target.value)} autoComplete="new-password" />
+          <input id="pw-confirm" {...field.props('pw-confirm')} type="password" className="input" value={confirmNext} onChange={e => setConfirmNext(e.target.value)} autoComplete="new-password" />
+          <FieldError id="pw-confirm">{field.of('pw-confirm')}</FieldError>
         </div>
         {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
         <button type="submit" aria-busy={saving === 'password'} className="btn-primary w-full" disabled={saving !== null}>
