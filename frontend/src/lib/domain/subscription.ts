@@ -17,6 +17,9 @@ export const NOTICE_DAYS = 3
 /** Teste grátis: dias de acesso que a aprovação do cadastro já dá. */
 export const TRIAL_DAYS = 14
 
+/** No teste grátis, o aviso aparece antes: dias antes do fim. */
+export const TRIAL_NOTICE_DAYS = 7
+
 const DAY = 86_400_000
 
 export const READ_ONLY_MESSAGE = 'O acesso venceu, e está só para consulta.'
@@ -59,14 +62,53 @@ export interface AccessNotice {
   text: string
 }
 
-/** Aviso para quem usa o espaço, ou null se está tudo em dia ou se o cartão vai renovar. Serve também para o teste grátis. */
-export function accessNotice({ paidUntil, autoRenew }: Pick<Subscription, 'paidUntil' | 'autoRenew'>, now: Date): AccessNotice | null {
+/**
+ * Teste grátis: a conta nunca teve o vencimento aumentado depois da aprovação. A aprovação dá 14
+ * dias (com folga de 2 pela hora do aparelho); um pagamento ou o suporte sempre levam para além disso.
+ */
+export function isTrial(paidUntil: Date | null, approvedAt: Date | null): boolean {
+  return !!paidUntil && !!approvedAt && paidUntil.getTime() <= approvedAt.getTime() + (TRIAL_DAYS + 2) * DAY
+}
+
+const whenText = (days: number) => (days <= 0 ? 'hoje' : days === 1 ? 'amanhã' : `em ${days} dias`)
+
+/** Aviso do teste grátis: começa 7 dias antes do fim e diz que os dados ficam guardados. */
+function trialNotice(paidUntil: Date, now: Date): AccessNotice | null {
+  const state = accessState(paidUntil, now)
+  const days = daysLeft(paidUntil, now)
+  if (state === 'active' || state === 'ending') {
+    if (days > TRIAL_NOTICE_DAYS) return null
+    return {
+      state: 'ending',
+      title: `O teste grátis acaba ${whenText(days)}`,
+      text: `Para continuar gravando depois de ${dateText(paidUntil)}, assine. Se já assinou, é só pagar a primeira cobrança até esse dia. Seus dados ficam guardados.`,
+    }
+  }
+  if (state === 'late') {
+    const lastDay = new Date(paidUntil.getTime() + GRACE_DAYS * DAY)
+    return {
+      state,
+      title: 'O teste grátis acabou',
+      text: `Acabou em ${dateText(paidUntil)}. Assine até ${dateText(lastDay)} para continuar gravando sem parar. Seus dados estão guardados.`,
+    }
+  }
+  return {
+    state,
+    title: 'Teste grátis encerrado',
+    text: 'Seus dados continuam guardados: dá para ver tudo e baixar o backup. Assine para voltar a gravar.',
+  }
+}
+
+/** Aviso para quem usa o espaço, ou null se está tudo em dia ou se o cartão vai renovar. No teste grátis, o aviso é outro. */
+export function accessNotice(
+  { paidUntil, autoRenew, trial = false }: Pick<Subscription, 'paidUntil' | 'autoRenew'> & { trial?: boolean },
+  now: Date,
+): AccessNotice | null {
+  if (paidUntil && trial) return trialNotice(paidUntil, now)
   const state = accessState(paidUntil, now)
   if (!paidUntil || state === 'active' || (state === 'ending' && autoRenew)) return null
   if (state === 'ending') {
-    const days = daysLeft(paidUntil, now)
-    const when = days <= 0 ? 'hoje' : days === 1 ? 'amanhã' : `em ${days} dias`
-    return { state, title: `O acesso vence ${when}`, text: `Para continuar gravando, pague a assinatura até ${dateText(paidUntil)}.` }
+    return { state, title: `O acesso vence ${whenText(daysLeft(paidUntil, now))}`, text: `Para continuar gravando, pague a assinatura até ${dateText(paidUntil)}.` }
   }
   if (state === 'late') {
     const lastDay = new Date(paidUntil.getTime() + GRACE_DAYS * DAY)
@@ -162,9 +204,10 @@ export function readOnlyFrom(now: Date): Date {
 }
 
 /** Situação de uma conta na lista do suporte. */
-export function accessLabel(paidUntil: Date | null, now: Date): string {
+export function accessLabel(paidUntil: Date | null, now: Date, trial = false): string {
   if (!paidUntil) return 'Sem vencimento'
   const state = accessState(paidUntil, now)
+  if (trial) return state === 'readOnly' || state === 'late' ? `Teste grátis: acabou em ${dateText(paidUntil)}` : `Teste grátis até ${dateText(paidUntil)}`
   if (state === 'readOnly') return `Só consulta: venceu em ${dateText(paidUntil)}`
   return `${state === 'late' ? 'Venceu em' : 'Acesso até'} ${dateText(paidUntil)}`
 }

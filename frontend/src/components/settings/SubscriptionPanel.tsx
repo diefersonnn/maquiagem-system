@@ -10,6 +10,7 @@ import { cancelPlan, loadPlan, subscribe, type BillingPlan, type PayWith } from 
 import { PLATFORM_NAME } from '@/lib/brand'
 import { errorMessage } from '@/lib/firestore'
 import { useRefData } from '@/lib/refdata'
+import { useTrial } from '@/lib/trial'
 import { hasSite, TERMS_URL } from '@/lib/site'
 import { cn, formatCurrency } from '@/lib/utils'
 import {
@@ -251,6 +252,7 @@ function CancelSheet({ plan, onDone, onClose, onChangePlan }: { plan: BillingPla
 /** Ajustes › Assinatura: situação do acesso, escolha do plano, pagamento e cancelamento. */
 export default function SubscriptionPanel() {
   const { paidUntil, autoRenew } = useRefData().subscription
+  const trial = useTrial(paidUntil)
   const { addToast } = useToast()
   /** undefined: ainda não respondeu; null: sem assinatura */
   const [plan, setPlan] = useState<BillingPlan | null>()
@@ -279,7 +281,8 @@ export default function SubscriptionPanel() {
     <div className="space-y-4">
       <section className="card p-4 sm:p-5">
         <p className="eyebrow">Situação</p>
-        <p className="font-display font-semibold text-[22px] leading-tight mt-1">{accessLabel(paidUntil, new Date())}</p>
+        <p className="font-display font-semibold text-[22px] leading-tight mt-1">{accessLabel(paidUntil, new Date(), trial)}</p>
+        {trial && <p className="text-[15px] text-muted mt-1">Tudo liberado até o fim do teste. Assine quando quiser: a primeira cobrança vence no fim do teste, e você não perde nenhum dia.</p>}
         {autoRenew && paidUntil && paidUntil > new Date() && <p className="text-[15px] text-muted mt-1">Renova sozinho no cartão.</p>}
       </section>
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  accessLabel, accessNotice, accessState, brazilDay, CANCEL_NOTE_MAX, cleanCancelReason, cleanDocument, dayText, endOfPaidDay, firstDueDay, GRACE_DAYS, MIN_PRICE, paidUntilAfter, PLANS, planPrice, readOnlyFrom, trialEnd,
+  accessLabel, accessNotice, accessState, brazilDay, CANCEL_NOTE_MAX, cleanCancelReason, cleanDocument, dayText, endOfPaidDay, firstDueDay, GRACE_DAYS, isTrial, MIN_PRICE, paidUntilAfter, PLANS, planPrice, readOnlyFrom, trialEnd,
 } from './subscription'
 
 const paid = endOfPaidDay(new Date(2027, 0, 10))
@@ -117,5 +117,40 @@ describe('motivo do cancelamento', () => {
     expect(cleanCancelReason({ motivo: 5, comentario: 5 })).toEqual({ reason: null, note: '' })
     expect(cleanCancelReason(null)).toEqual({ reason: null, note: '' })
     expect(cleanCancelReason({ comentario: 'x'.repeat(500) }).note).toHaveLength(CANCEL_NOTE_MAX)
+  })
+})
+
+describe('teste grátis', () => {
+  const approved = new Date(2026, 11, 27, 10)
+  const trialEndsAt = trialEnd(approved)
+  const trialNotice = (now: Date) => accessNotice({ paidUntil: trialEndsAt, autoRenew: false, trial: true }, now)
+
+  it('é teste enquanto o vencimento for o da aprovação; pagamento ou suporte encerram', () => {
+    expect(isTrial(trialEndsAt, approved)).toBe(true)
+    expect(isTrial(new Date(trialEndsAt.getTime() + 30 * 86_400_000), approved)).toBe(false)
+    expect(isTrial(trialEndsAt, null)).toBe(false)
+    expect(isTrial(null, approved)).toBe(false)
+  })
+
+  it('avisa a partir de 7 dias antes do fim, com texto próprio, e diz que os dados ficam guardados', () => {
+    expect(trialNotice(new Date(2027, 0, 2, 12))).toBeNull()
+    const week = trialNotice(new Date(2027, 0, 3, 12))
+    expect(week).toMatchObject({ state: 'ending', title: 'O teste grátis acaba em 7 dias' })
+    expect(week?.text).toContain('10/01/2027')
+    expect(week?.text).toContain('Seus dados ficam guardados')
+    expect(trialNotice(new Date(2027, 0, 9, 12))?.title).toBe('O teste grátis acaba amanhã')
+    expect(trialNotice(new Date(2027, 0, 10, 12))?.title).toBe('O teste grátis acaba hoje')
+  })
+
+  it('depois do fim, diz que o teste acabou, e não que o acesso venceu', () => {
+    expect(trialNotice(new Date(2027, 0, 12, 12))).toMatchObject({ state: 'late', title: 'O teste grátis acabou' })
+    expect(trialNotice(new Date(2027, 0, 20, 12))).toMatchObject({ state: 'readOnly', title: 'Teste grátis encerrado' })
+    expect(accessLabel(trialEndsAt, new Date(2027, 0, 3), true)).toBe('Teste grátis até 10/01/2027')
+    expect(accessLabel(trialEndsAt, new Date(2027, 0, 20), true)).toBe('Teste grátis: acabou em 10/01/2027')
+  })
+
+  it('fora do teste, nada muda', () => {
+    expect(notice(at(3))).toBeNull()
+    expect(notice(at(8))?.title).toBe('O acesso vence em 2 dias')
   })
 })
