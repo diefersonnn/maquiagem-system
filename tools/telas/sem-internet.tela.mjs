@@ -6,15 +6,12 @@ import { CONTA } from './preparar.mjs'
 test('sem internet, o app abre de novo com os dados do aparelho', async ({ page, context }) => {
   await entrar(page)
   await expect(page.getByText('Cliente Exemplo Dois').first()).toBeVisible()
-  // Espera o service worker guardar as telas de início. Ele só cuida dos arquivos do build a partir da
-  // visita seguinte, como no celular: abre de novo com internet antes de desligar
+  // Espera o service worker instalar: ele guarda as telas de início e os arquivos do build delas.
+  // Sem abrir o app de novo com internet: quem abre uma vez só e fica sem rede também precisa conseguir
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready
     for (let i = 0; i < 50 && !(await caches.match('/dashboard')); i++) await new Promise(r => setTimeout(r, 200))
   })
-  await page.reload()
-  await expect(page.getByText('Cliente Exemplo Dois').first()).toBeVisible()
-  expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
 
   await context.setOffline(true)
   // Sem rede, o Firebase avisa no console que não alcança o banco: só erro do próprio app conta

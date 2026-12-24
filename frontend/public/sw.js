@@ -10,10 +10,25 @@ const ASSETS = `${VERSION}-assets`
 const MAX_ASSETS = 250
 const START_PAGES = ['/dashboard', '/schedule', '/clients', '/cliente', '/financial', '/close-day', '/settings', '/login']
 
+/** Arquivos do build citados nas páginas guardadas: sem eles, a página sem internet fica em "Abrindo…". */
+async function cacheBuildFiles(pages) {
+  const files = new Set()
+  for (const key of await pages.keys()) {
+    const html = await (await pages.match(key)).text()
+    for (const [path] of html.matchAll(/\/_next\/static\/[^"'\s)\\]+/g)) files.add(path)
+  }
+  const assets = await caches.open(ASSETS)
+  await Promise.all([...files].map(file => assets.add(file).catch(() => undefined)))
+}
+
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(PAGES)
-      .then(cache => Promise.all(START_PAGES.map(p => cache.add(p).catch(() => undefined))))
+      .then(async cache => {
+        await Promise.all(START_PAGES.map(p => cache.add(p).catch(() => undefined)))
+        // Já na primeira visita, e não só a partir da segunda: quem abre uma vez e fica sem rede consegue abrir de novo
+        await cacheBuildFiles(cache).catch(() => undefined)
+      })
       .then(() => self.skipWaiting()),
   )
 })
