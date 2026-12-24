@@ -29,10 +29,12 @@ no **plano gratuito (Spark)** do Firebase.
   **Compras** (antigo Estoque) e **Resumo** (antigos Relatórios) com exportação CSV para o contador.
   Compra com unidades entra no **Estoque** (compras do mesmo produto somam), com **Usei 1** e aviso na tela Hoje
   quando chega no número escolhido.
-- **Ajustes**: serviços, formas de pagamento, intervalo entre atendimentos, mensagens prontas,
-  perfil e senha, backup em arquivo e modo escuro.
+- **Ajustes**: serviços, formas de pagamento, horário de trabalho, intervalo entre atendimentos, mensagens prontas,
+  Minha página, Google Agenda, importar contatos, perfil e senha, backup em arquivo e modo escuro.
 - **Mensagens prontas**: lembrete, chamar de volta e aniversário pelo WhatsApp (link wa.me, sem custo de API).
   No Instagram e no Facebook a mensagem é copiada para colar na conversa.
+- **Google Agenda** (Ajustes): conecta a conta Google e manda os atendimentos para a agenda dela ou para a compartilhada
+  da clínica, num sentido só. Veja "Google Agenda".
 - **Minha página**: um endereço público para cada profissional, com foto, serviços e contatos, para pôr no Instagram.
   Com **Mostrar horários livres**, a página lista os horários vagos dos próximos 14 dias (de hora em hora, no horário de trabalho), depois dos serviços:
   os 3 primeiros dias com horário ficam abertos, e o resto em **Ver mais dias**. Só liga depois de salvar o horário de trabalho;
@@ -377,7 +379,7 @@ São projetos Firebase separados, todos no plano grátis (Spark):
 | Onde | Projeto Firebase | Dados |
 |---|---|---|
 | Computador (`npm run dev`) | `blush-testes` | fictícios |
-| Hospedagem, Preview (branches e PRs) | `blush-testes` | fictícios |
+| CI do GitHub (testes de cada PR) | `demo-blush` (emulador) | fictícios |
 | Hospedagem, Production (`main`) | `blush-producao` | reais |
 | Nenhum: cópia de antes dos espaços | `amaquiagem-system` | reais, parados no dia da troca |
 
@@ -529,8 +531,8 @@ As duas `RESPONSAVEL_*` aparecem no site. Ficam só lá, e não neste repositór
 as empresas que recebem dados, os prazos, o cancelamento ou a devolução, e troque a data em `frontend/src/lib/domain/terms.ts`.
 Mudança que afete direitos ou preço precisa de aviso a quem já usa, com 30 dias de antecedência.
 
-Outra alternativa sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
-(`firebase deploy --only hosting --project producao`).
+O `firebase.json` ainda tem um bloco para o Firebase Hosting, que não é usado hoje: o app, o site e os servidores
+são publicados na Cloudflare.
 
 ## Segurança: cabeçalhos e política de conteúdo
 
@@ -554,8 +556,7 @@ Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem 
    sempre. No `blush-producao`, só é ligada depois que o site novo estiver no ar e conferido. A exclusão de contas
    fica desligada em todos os projetos.
 3. **App Check** (prova de que o pedido veio do app, com o Fraud Defense do Google, o antigo reCAPTCHA Enterprise, invisível).
-   O reCAPTCHA v3 clássico não é mais aceito pelo Firebase. O passo a passo completo está em `passos-manuais/app-check-fraud-defense.md`
-   (pasta do projeto, fora do repositório). Resumo:
+   O reCAPTCHA v3 clássico não é mais aceito pelo Firebase. Passo a passo:
    1. No Google Cloud do `blush-producao`, em Security › Fraud Defense (reCAPTCHA), crie uma chave do tipo **Site/Web**, **por pontuação**
       (sem desafio de caixa), só com o domínio do app. Não há chave secreta: o Firebase usa a própria chave do site.
    2. Em Firebase › App Check › Apps, registre o app da Web com o provedor **reCAPTCHA Enterprise** e essa chave. Validade do token: **1 dia**.
@@ -619,7 +620,7 @@ Foi feita em 15/12/2026. Os passos ficam aqui para consulta. O banco antigo
 2. No `amaquiagem-system`, publique `firestore-antigo.rules` com o UID dela. O banco antigo fica só para leitura.
 3. Ela (ou você, na conta dela) baixa o backup em Ajustes › Backup.
 4. Gere a chave do `blush-producao` e rode o script: primeiro sem `--gravar`, depois com `--gravar`.
-5. Na Vercel, que hospedava o site na época, troque as seis variáveis de **Production** pelas do `blush-producao`, crie a `NEXT_PUBLIC_SUPPORT_WHATSAPP`
+5. Na hospedagem da época, troque as seis variáveis de **Production** pelas do `blush-producao`, crie a `NEXT_PUBLIC_SUPPORT_WHATSAPP`
    e faça o merge da `plataforma` na `main`.
 6. Ela abre o site novo e usa **Esqueci minha senha** para escolher a senha. O e-mail pode cair no spam.
 7. Confira as quantidades e os totais do Caixa com os que o script mostrou.
@@ -651,40 +652,26 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 
 ```
 maquiagem-system/
-├── frontend/                  # Next.js 16 (export estático) + TypeScript + Tailwind
+├── .github/workflows/         # ci.yml (testes em cada PR) e autoria.yml (um único autor)
+├── frontend/                  # o app: Next.js 16 (export estático) + TypeScript + Tailwind
 │   ├── env-check.mjs          # trava de ambiente (banco de testes x banco real)
-│   ├── public/                # ícones e service worker
+│   ├── csp.mjs                # grava a política de conteúdo depois do build
+│   ├── public/                # ícones, service worker e _headers
 │   └── src/
-│       ├── app/
-│       │   ├── (auth)/        # login e cadastro
-│       │   └── (admin)/       # dashboard (Hoje), schedule, close-day, clients, cliente, financial, settings
-│       ├── components/        # folhas (sheets), agenda, clientes, caixa, ajustes, cadastro (signup)
-│       ├── hooks/useAuth.ts
-│       ├── lib/
-│       │   ├── brand.ts       # nome da plataforma
-│       │   ├── domain/        # regras puras com testes: datas, dinheiro, receita, horários, textos por tipo
-│       │   ├── paths.ts       # único lugar que monta os caminhos do espaço
-│       │   ├── useTenantAccess.ts  # descobre o espaço da conta
-│       │   ├── support.ts     # modo suporte: entrar, registrar, sair e mudar o vencimento da assinatura
-│       │   ├── signup.ts      # cadastro: criar a conta, enviar o pedido, aprovar e recusar
-│       │   ├── firestore.ts   # leituras e gravações (sem índice composto)
-│       │   ├── live.ts        # leituras ao vivo
-│       │   └── refdata.tsx    # cadastros lidos uma vez por sessão
-│       └── types/
+│       ├── app/(auth)/        # login e cadastro
+│       ├── app/(admin)/       # Hoje, Agenda, Fechar o dia, Clientes, Caixa, Estoque, Resumo, Ajustes
+│       ├── components/        # folhas, agenda, clientes, caixa, ajustes, cadastro
+│       └── lib/               # Firestore, login, suporte, cobrança, páginas, Google Agenda
+│           ├── domain/        # regras puras com testes
+│           ├── paths.ts       # único lugar que monta os caminhos do espaço
+│           └── brand.ts       # nome da plataforma
+├── cobranca/                  # servidor de cobrança (Worker): Asaas, aviso de cadastro e erros do app
+├── pagina/                    # servidor das páginas públicas e do Google Agenda (Worker + D1)
+├── site/                      # apresentação, termos e privacidade (meubrush.com.br)
+├── tools/                     # migração, testes das regras e dos servidores no emulador, testes de tela
 ├── preparar.mjs               # prepara um computador para o projeto
-├── cobranca/                  # servidor de cobrança (Cloudflare Worker): Asaas e vencimento
-├── pagina/                    # servidor das páginas públicas (Cloudflare Worker), com banco próprio
-├── site/                      # página de apresentação, termos de uso e privacidade
-├── tools/                     # migração e testes das regras e da cobrança (emulador)
-│   ├── migrar.mjs             # o comando
-│   ├── migracao.mjs           # regras e passos da migração
-│   ├── exemplo.mjs            # backup fictício
-│   └── *.test.mjs
-├── firebase.json              # alternativa: Firebase Hosting (frontend/out)
+├── firebase.json              # Firebase Hosting, não usado hoje (tudo está na Cloudflare)
 ├── firestore.rules            # regras dos espaços (colar no Console)
-├── firestore-antigo.rules     # congela o banco antigo no dia da troca
+├── firestore-antigo.rules     # congela o banco antigo (usado no dia da troca)
 └── .firebaserc                # apelidos dos projetos Firebase
 ```
-
-A versão antiga com backend (Express + Prisma) e Docker foi movida para a pasta
-`maquiagem-system-legado`, ao lado deste projeto, e continua no histórico do git.
