@@ -77,7 +77,7 @@ a.t:hover{background:var(--soft)}
 .more summary::-webkit-details-marker{display:none}
 .more[open] summary{display:none}
 footer{padding:22px 24px;text-align:center;font-size:15px;color:var(--muted);border-top:1px solid var(--soft)}
-footer a{display:inline-block;padding-block:8px}
+footer a{display:inline-block;padding-block:8px;color:var(--mag);font-weight:700}
 .none{display:grid;place-content:center;gap:14px;padding:56px 24px;text-align:center}
 @media(max-width:819.98px){
 .plain{display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:center;align-content:start;padding-inline:24px}
@@ -113,6 +113,14 @@ ${body}
 </body>
 </html>
 `
+
+/**
+ * O rodapé é o único caminho das clientes até a plataforma: convida outras profissionais a fazer a página.
+ * As visitas que vêm daqui aparecem no Web Analytics do site, em Referers, com o endereço da página.
+ */
+const footer = (platform: string, url: string) => url
+  ? `Página feita com ${platform}<br><a href="${url}">É profissional de beleza? Faça a sua página</a>`
+  : `Página feita com ${platform}`
 
 /** A foto da profissional, ou a imagem padrão: sem imagem, o link chega no WhatsApp só com texto. */
 function shareImage(photo: string, fallback: string, name: string): string {
@@ -185,7 +193,7 @@ ${[
 </div>
 </div>
 ${servicesSection}${timesSection}</main>
-<footer>Página feita com ${context.platformUrl ? `<a href="${context.platformUrl}">${platform}</a>` : platform}</footer>`, context)
+<footer>${footer(platform, context.platformUrl)}</footer>`, context)
 }
 
 /** Endereço sem página, ou página fora do ar. */

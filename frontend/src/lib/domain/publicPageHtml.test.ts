@@ -30,6 +30,12 @@ describe('página pública', () => {
     expect(renderPage(page, { ...context, url: '', shareImage: 'x.png' })).not.toContain('og:image')
   })
 
+  it('o rodapé convida outras profissionais; na prévia do app, sem link', () => {
+    expect(renderPage(page, context)).toContain('<a href="https://exemplo.com.br">É profissional de beleza? Faça a sua página</a>')
+    const preview = renderPage(page, { ...context, platformUrl: '' })
+    expect(preview).toContain('<footer>Página feita com Blush</footer>')
+  })
+
   it('cada serviço abre o WhatsApp com a mensagem pronta', () => {
     const links = [...renderPage(page, context).matchAll(/href="(https:\/\/wa\.me[^"]+)"/g)].map(m => decodeURIComponent(m[1]))
     expect(links[0]).toBe('https://wa.me/5500900000000?text=Oi! Vi a sua página e quero agendar um horário.')
