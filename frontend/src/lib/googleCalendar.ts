@@ -1,7 +1,7 @@
 /** Conversa com o servidor das páginas sobre o Google Agenda (pagina/google.mjs). */
 import { callServer, serverUrl } from './server'
 import { currentTenant } from './paths'
-import { applyResult, batches, freshConnect, planSync, type PendingConnect, type SentMap, type SyncSource } from './domain/googleSync'
+import { applyResult, batches, freshConnect, markDeleted, planSync, type PendingConnect, type SentMap, type SyncSource } from './domain/googleSync'
 
 const PAGES_URL = serverUrl(process.env.NEXT_PUBLIC_PAGES_URL)
 const url = (path: string) => `${PAGES_URL}/api${path}`
@@ -75,6 +75,11 @@ function writeSent(sent: SentMap) {
   } catch { /* sem espaço no aparelho: manda de novo da próxima vez */ }
 }
 
+/** Apagado neste aparelho: sai do Google na próxima sincronização, mesmo que outro aparelho tenha mandado. */
+export function rememberDeleted(id: string, start: Date) {
+  writeSent(markDeleted(readSent(), id, start))
+}
+
 /** Ao trocar de agenda ou do que aparece, tudo vai de novo. */
 export function forgetSent() {
   try {
@@ -90,11 +95,12 @@ export async function pushToGoogle(apts: SyncSource[], intervalMinutes: number, 
   let sent = readSent()
   const plan = planSync(apts, sent, now, intervalMinutes)
   for (const id of plan.forget) delete sent[id]
+  const starts = Object.fromEntries(apts.map(a => [a.id, a.date.getTime()]))
   let done = 0, failed = 0
   for (const batch of batches(plan)) {
     const result = await callServer<{ enviados: number; apagados: number; falharam: string[] }>(url('/google/eventos'), 'POST', batch)
       .catch(err => { writeSent(sent); throw err })
-    sent = applyResult(sent, batch, result.falharam)
+    sent = applyResult(sent, batch, result.falharam, starts)
     done += result.enviados + result.apagados
     failed += result.falharam.length
   }
