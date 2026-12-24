@@ -9,7 +9,7 @@
  * Nada aqui grava sozinho: toda gravação parte de um toque da usuária.
  */
 import {
-  deleteDoc, doc, getDocs, getDocsFromCache, limit, orderBy, query, serverTimestamp,
+  arrayRemove, arrayUnion, deleteDoc, doc, getDocs, getDocsFromCache, increment, limit, orderBy, query, serverTimestamp,
   setDoc, Timestamp, updateDoc, where, writeBatch,
   type DocumentData, type DocumentSnapshot, type Query, type QueryDocumentSnapshot, type WriteBatch,
 } from 'firebase/firestore'
@@ -30,9 +30,9 @@ import { cleanDuration, findConflict } from './domain/slots'
 import { BLOCK_REASON_MAX, parseWorkingHours, type Block } from './domain/workingHours'
 import { fullName, healthConsent } from './domain/clients'
 import { cleanTags } from './domain/tags'
-import { cleanQuantity } from './domain/stock'
+import { cleanQuantity, storedQuantity } from './domain/stock'
 import type { ImportRow } from './domain/importContacts'
-import { addNote, cleanNotes, removeNote, type ClientNote } from './domain/notes'
+import { cleanNotes, planAddNote, type ClientNote } from './domain/notes'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { STARTER_PAYMENT_METHODS } from './domain/starter'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
@@ -170,7 +170,7 @@ export function toInventoryItem(snap: Snap): InventoryItem | null {
     category: textOrNull(d.category),
     financialId: idOrNull(d.financialId),
     createdAt: toDate(d.createdAt),
-    quantity: cleanQuantity(d.quantity),
+    quantity: storedQuantity(d.quantity),
     minQuantity: cleanQuantity(d.minQuantity),
   }
 }
@@ -398,20 +398,27 @@ export async function importClients(rows: ImportRow[], onProgress?: (done: numbe
 
 // ─── Anotações com data ──────────────────────────────────────────────────────
 
-function writeLog(clientId: string, log: ClientNote[]) {
-  return commit(() => updateDoc(tenantDoc('clients', clientId), {
-    log: log.map(n => ({ id: n.id, at: Timestamp.fromDate(n.at), text: n.text })),
-    updatedAt: serverTimestamp(),
-  }))
+// Cada anotação entra e sai sozinha (arrayUnion/arrayRemove), sem regravar a lista: assim uma
+// anotação feita em outro aparelho, ou num aparelho sem internet, nunca apaga a outra.
+const storedNote = (n: ClientNote) => ({ id: n.id, at: Timestamp.fromDate(n.at), text: n.text })
+
+function changeLog(clientId: string, change: ReturnType<typeof arrayUnion>) {
+  return commit(() => updateDoc(tenantDoc('clients', clientId), { log: change, updatedAt: serverTimestamp() }))
 }
 
-/** Anota no topo da lista (a data é a do aparelho, para funcionar sem internet). */
-export function addClientNote(client: Client, text: string) {
-  return writeLog(client.id, addNote(client.log ?? [], text, new Date(), doc(col('clients')).id))
+/** Anota no topo da lista (a data é a do aparelho, para funcionar sem internet). Passando de 100, as mais antigas saem. */
+export async function addClientNote(client: Client, text: string) {
+  const { added, dropped } = planAddNote(client.log ?? [], text, new Date(), doc(col('clients')).id)
+  if (!added) return 'saved' as const
+  const result = await changeLog(client.id, arrayUnion(storedNote(added)))
+  if (dropped.length) changeLog(client.id, arrayRemove(...dropped.map(storedNote))).catch(() => { /* sai na próxima anotação */ })
+  return result
 }
 
 export function deleteClientNote(client: Client, noteId: string) {
-  return writeLog(client.id, removeNote(client.log ?? [], noteId))
+  const note = (client.log ?? []).find(n => n.id === noteId)
+  if (!note) return Promise.resolve('saved' as const)
+  return changeLog(client.id, arrayRemove(storedNote(note)))
 }
 
 /** Só exclui quem não tem atendimento: assim o histórico nunca fica sem dona. */
@@ -717,10 +724,13 @@ export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
   return commit(() => batch.commit())
 }
 
-/** "Usei 1": baixa uma unidade da compra (nunca abaixo de zero). */
+/**
+ * "Usei 1": baixa uma unidade da compra. Desconta no banco (increment), e não a partir do que o
+ * aparelho viu: duas baixas ao mesmo tempo, ou uma feita sem internet, contam as duas.
+ */
 export function takeOneUnit(item: Pick<InventoryItem, 'id' | 'quantity'>) {
   if (!item.quantity || item.quantity <= 0) return Promise.reject(new Error('Este produto já acabou'))
-  return commit(() => updateDoc(tenantDoc('inventory', item.id), { quantity: item.quantity! - 1, updatedAt: serverTimestamp() }))
+  return commit(() => updateDoc(tenantDoc('inventory', item.id), { quantity: increment(-1), updatedAt: serverTimestamp() }))
 }
 
 export function deletePurchase(item: InventoryItem) {

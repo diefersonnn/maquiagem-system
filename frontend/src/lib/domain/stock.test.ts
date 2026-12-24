@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InventoryItem } from '@/types'
-import { cleanQuantity, isLow, lowStock, products } from './stock'
+import { cleanQuantity, isLow, storedQuantity, lowStock, products } from './stock'
 
 const item = (id: string, name: string, d: number, quantity: number | null, minQuantity: number | null = null): InventoryItem => ({
   id, name, value: 10, purchaseDate: new Date(2026, 11, d), day: new Date(2026, 11, d), notes: null, category: null,
@@ -14,6 +14,10 @@ describe('estoque', () => {
     expect(cleanQuantity('')).toBeNull()
     expect(cleanQuantity(-1)).toBeNull()
     expect(cleanQuantity(1.5)).toBeNull()
+    expect(storedQuantity(-1)).toBe(0)
+    expect(storedQuantity(4)).toBe(4)
+    expect(storedQuantity(null)).toBeNull()
+    expect(storedQuantity(-1.5)).toBeNull()
     expect(cleanQuantity(10000)).toBeNull()
   })
 
