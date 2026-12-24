@@ -19,7 +19,7 @@ Uso: node migrar.mjs [opções]
 
   --backup <arquivo>   arquivo .json do botão "Baixar backup"
   --exemplo            usa um backup fictício no lugar do arquivo
-  --ensaio             faz a migração inteira num banco temporário deste computador (pede Java 21)
+  --ensaio             faz a migração inteira num banco temporário deste computador (pede Java 25)
 
 Para um projeto Firebase de verdade:
   --projeto <id>       projeto de destino

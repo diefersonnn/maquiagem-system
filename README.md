@@ -72,7 +72,7 @@ Outros comandos (dentro de `frontend/`):
 | `npm run build` | gera o site estático em `frontend/out/` |
 
 As regras do banco e a migração têm testes próprios, que rodam no emulador do Firebase, neste computador
-e só com dados fictícios. Precisam do Java 21 (por exemplo, o Temurin) e, na primeira vez, de internet:
+e só com dados fictícios. Precisam do Java 25 (por exemplo, o Temurin) e, na primeira vez, de internet:
 
 ```bash
 cd tools
@@ -407,7 +407,7 @@ O que é segredo não vai para o Git. Guarde num cofre de senhas (por exemplo, o
 o texto do `frontend/.env.local` e as senhas das contas de teste e de suporte. Chave de conta de serviço não se
 guarda: gere uma quando precisar e apague depois.
 
-- **Em cada computador, uma vez:** instale o Git, o Node 26 e o Java 21 (para os testes das regras), clone o repositório
+- **Em cada computador, uma vez:** instale o Git, o Node 26 e o Java 25 (para os testes das regras), clone o repositório
   e rode `node preparar.mjs`. Ele mostra o que faltar.
 - **Ao começar:** `git pull` e `node preparar.mjs`, que só reinstala se as dependências mudaram.
 - **Ao terminar:** faça commit e push da branch, para continuar no outro computador.
@@ -578,7 +578,7 @@ Dentro de `tools/`, depois do `npm ci`:
 # Só confere o arquivo: quantidades, totais do Caixa e vínculos quebrados
 node migrar.mjs --backup "C:\caminho\backup.json"
 
-# Ensaio: a migração inteira num banco temporário deste computador (pede o Java 21)
+# Ensaio: a migração inteira num banco temporário deste computador (pede o Java 25)
 node migrar.mjs --ensaio --backup "C:\caminho\backup.json"
 
 # Confere também o destino, sem gravar
