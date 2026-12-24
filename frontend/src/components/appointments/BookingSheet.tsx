@@ -13,7 +13,7 @@ import ClientPicker from '@/components/clients/ClientPicker'
 import QuickServiceForm from './QuickServiceForm'
 import { useToast } from '@/app/providers'
 import { toView, useRefData } from '@/lib/refdata'
-import { useAppointmentsBetween, useBlocksFrom } from '@/lib/live'
+import { useAppointmentsBetween, useBlocksFrom, useClientAppointments, useClientPackages } from '@/lib/live'
 import { ConflictError, errorMessage, saveAppointment } from '@/lib/firestore'
 import { rememberRecentClient } from '@/lib/hooks'
 import { QUEUED_MESSAGE } from '@/lib/useWrite'
@@ -28,6 +28,7 @@ import { blocksOnDay, hoursWarning, warningText, workingSlots } from '@/lib/doma
 import { combineServices, toggleService, type ServiceItem } from '@/lib/domain/services'
 import { ALL_STATUSES, isOpen, STATUS_LABEL } from '@/lib/domain/status'
 import { capitalize } from '@/lib/domain/text'
+import { packageProgress, usablePackages } from '@/lib/domain/packages'
 
 export interface BookingPrefill {
   clientId?: string
@@ -84,9 +85,10 @@ export default function BookingSheet({
   const [notes, setNotes] = useState(appointment?.notes ?? '')
   const [showNotes, setShowNotes] = useState(!!appointment?.notes)
   const [status, setStatus] = useState<AppointmentStatus>(appointment?.status ?? 'SCHEDULED')
+  const [packageId, setPackageId] = useState<string | null>(appointment?.packageId ?? null)
   const [pastOutcome, setPastOutcome] = useState<'COMPLETED' | 'NO_SHOW'>('COMPLETED')
   const [saving, setSaving] = useState(false)
-  const dirty = useChanged([clientId, serviceIds, day, time, value, duration, paymentMethodId, hasDeposit, deposit, notes, status])
+  const dirty = useChanged([clientId, serviceIds, day, time, value, duration, paymentMethodId, hasDeposit, deposit, notes, status, packageId])
   const [error, setError] = useState('')
   // O que o servidor achou ao gravar, e para qual horário
   const [conflict, setConflict] = useState<{ apt: AppointmentView; at: number } | null>(null)
@@ -165,6 +167,35 @@ export default function BookingSheet({
   }
   const [creatingService, setCreatingService] = useState(false)
 
+  // Pacotes da cliente que servem para o serviço escolhido (só com um serviço)
+  const clientPackages = useClientPackages(clientId || null)
+  const clientApts = useClientAppointments(clientId || null)
+  const packageOptions = useMemo(() => {
+    if (serviceIds.length !== 1) return []
+    const pkgs = clientPackages.data ?? []
+    const apts = clientApts.data ?? []
+    const usable = usablePackages(pkgs, serviceIds[0], apts, now, appointment?.id)
+    const current = pkgs.find(p => p.id === packageId && !usable.includes(p))
+    return (current ? [current, ...usable] : usable).map(p => ({ pkg: p, progress: packageProgress(p, apts, now, appointment?.id) }))
+  }, [serviceIds, clientPackages.data, clientApts.data, now, appointment?.id, packageId])
+  // Trocou de cliente ou de serviço e o pacote não serve mais
+  useEffect(() => {
+    if (packageId && clientPackages.data && !packageOptions.some(o => o.pkg.id === packageId)) setPackageId(null)
+  }, [packageId, packageOptions, clientPackages.data])
+
+  const choosePackage = (id: string | null) => {
+    setPackageId(id)
+    if (id) {
+      setValue(moneyInput(0))
+      setValueEdited(true)
+      setHasDeposit(false)
+      setDeposit('')
+    } else {
+      setValue(combined ? moneyInput(combined.price) : '')
+      setValueEdited(false)
+    }
+  }
+
   const parsedValue = parseMoney(value)
   const finalStatus: AppointmentStatus = editing ? status : isPast ? pastOutcome : 'SCHEDULED'
 
@@ -212,7 +243,7 @@ export default function BookingSheet({
         {
           clientId, clientName: fullName(client), serviceId: combined.serviceId, serviceName: combined.serviceName, services: combined.services,
           paymentMethodId, date: when, value: parsedValue, deposit: depositValue, duration: parsedDuration,
-          notes: notes.trim() || null, status: finalStatus,
+          notes: notes.trim() || null, status: finalStatus, packageId: serviceIds.length === 1 ? packageId : null,
         },
         { id: appointment?.id, force, intervalMinutes: ref.settings.intervalMinutes },
       )
@@ -389,6 +420,21 @@ export default function BookingSheet({
             </p>
           )}
         </Section>
+
+        {packageOptions.length > 0 && (
+          <Section title="Pacote">
+            <div className="flex flex-wrap gap-2">
+              {packageOptions.map(({ pkg, progress }) => (
+                <button key={pkg.id} type="button" className="chip" aria-pressed={packageId === pkg.id} onClick={() => choosePackage(packageId === pkg.id ? null : pkg.id)}>
+                  Usar o pacote · {progress.done + progress.booked + 1}ª de {pkg.total}
+                </button>
+              ))}
+            </div>
+            <p className="text-[14px] text-muted">
+              {packageId ? 'Já foi pago na venda do pacote: o atendimento sai com valor zero.' : 'A cliente tem pacote deste serviço.'}
+            </p>
+          </Section>
+        )}
 
         {focus !== 'date' && whenSection}
 

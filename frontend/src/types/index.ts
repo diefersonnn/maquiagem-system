@@ -60,6 +60,8 @@ export interface Appointment {
   services?: { id: string; name: string; price: number; duration: number | null }[] | null
   duration?: number | null      // minutos que ocupa, gravado no agendamento (antigos: sem, vale o intervalo)
   clientName: string | null     // gravado no atendimento a partir de agora (os antigos não têm)
+  /** Sessão de um pacote já pago (o valor do atendimento fica 0) */
+  packageId?: string | null
   serviceName: string | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -72,6 +74,24 @@ export interface AppointmentView extends Appointment {
   paymentMethod: PaymentMethod | null
   clientLabel: string
   serviceLabel: string
+}
+
+/** Pacote de sessões vendido para uma cliente. As sessões feitas saem dos atendimentos (packageId). */
+export interface Package {
+  id: string
+  clientId: string
+  clientName: string
+  serviceId: string
+  serviceName: string
+  total: number
+  price: number
+  paymentMethodId: string | null
+  soldAt: Date
+  expiresAt: Date | null
+  notes: string | null
+  /** A receita da venda no Caixa */
+  financialId: string | null
+  createdAt: Date | null
 }
 
 export type FinancialType = 'INCOME' | 'EXPENSE'

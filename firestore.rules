@@ -209,7 +209,7 @@ service cloud.firestore {
       // Mesma lista de frontend/src/lib/domain/tenant.ts
       match /{colecao}/{id} {
         function daLista() {
-          return colecao in ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings', 'blocks'];
+          return colecao in ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings', 'blocks', 'packages'];
         }
         // Tipos e tamanhos dos campos principais. Campo ausente ou nulo passa (cadastros antigos e
         // campos opcionais), e campo novo também: só o que existe com tipo errado é recusado.

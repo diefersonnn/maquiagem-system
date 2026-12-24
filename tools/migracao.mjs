@@ -9,10 +9,10 @@
 import { FieldValue, GeoPoint, Timestamp } from 'firebase-admin/firestore'
 
 /** Mesma lista de frontend/src/lib/domain/tenant.ts (há um teste que confere). */
-export const COLLECTIONS = ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings', 'blocks']
+export const COLLECTIONS = ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings', 'blocks', 'packages']
 
 /** Coleções que vieram depois: um backup antigo pode não ter. */
-const NEWER = ['blocks']
+const NEWER = ['blocks', 'packages']
 export const TENANT_TYPES = ['maquiagem', 'estetica']
 
 /** Banco de antes dos espaços: nunca é destino, fica intacto como cópia de segurança. */
