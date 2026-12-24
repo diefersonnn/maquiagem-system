@@ -32,7 +32,7 @@ export default function BackupReminder() {
         <p className="text-[15px] text-muted">
           {days === null ? 'Nenhum backup baixado neste aparelho ainda.' : `O último foi há ${days} dias.`}
         </p>
-        <div className="flex gap-2 mt-2 -ml-1">
+        <div className="flex flex-wrap gap-2 mt-2 -ml-1">
           <Link href="/settings?tab=backup" className="btn-soft">Baixar agora</Link>
           <button
             type="button"

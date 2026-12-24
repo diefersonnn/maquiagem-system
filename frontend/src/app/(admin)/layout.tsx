@@ -71,7 +71,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <AgendaProvider>
         <AgendaActionsProvider>
           {/* Teclado no computador: o primeiro Tab pula o menu. Escondido até receber o foco */}
-          <a href="#conteudo" className="btn-primary fixed left-4 top-4 z-[80] -translate-y-24 focus:translate-y-0">Pular para o conteúdo</a>
+          <a href="#conteudo" className="btn-primary fixed left-4 top-4 z-[80] max-w-[calc(100vw-2rem)] -translate-y-24 focus:translate-y-0">Pular para o conteúdo</a>
           <Sidebar />
           <div className="lg:pl-64">
             {access.support && <SupportBanner uid={user.uid} />}

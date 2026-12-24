@@ -186,7 +186,7 @@ function AgendaSection() {
           </button>
         ))}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <label htmlFor="interval" className="text-[15px] text-muted">Outro:</label>
         <input id="interval" type="number" inputMode="numeric" min={0} max={480} step={5} className="input w-28 num text-center" value={value} onChange={e => setValue(e.target.value)} />
         <span className="text-[15px] text-muted">minutos</span>

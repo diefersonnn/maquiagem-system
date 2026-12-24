@@ -22,12 +22,13 @@ export default function BottomNav() {
         onClick={item.onOpen}
         aria-current={active ? 'page' : undefined}
         className={cn(
-          'flex flex-col items-center justify-center gap-1 min-h-16 text-[13px] font-semibold transition-colors',
+          'flex flex-col items-center justify-center gap-1 min-h-16 min-w-0 text-[13px] font-semibold transition-colors',
           active ? 'text-brand' : 'text-muted',
         )}
       >
         <item.icon size={22} strokeWidth={active ? 2.4 : 1.9} />
-        {item.label}
+        {/* Com a letra aumentada, o nome encurta em vez de invadir o vizinho */}
+        <span className="max-w-full truncate px-0.5">{item.label}</span>
       </Link>
     )
   }

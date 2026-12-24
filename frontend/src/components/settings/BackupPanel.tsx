@@ -45,7 +45,7 @@ export default function BackupPanel() {
           <span className="w-11 h-11 rounded-2xl bg-soft text-brand flex items-center justify-center shrink-0">
             <DatabaseBackup size={22} />
           </span>
-          <div className="flex-1">
+          <div className="flex-1 min-w-0 break-words">
             <p className="font-semibold">Cópia completa em arquivo .json</p>
             <p className="text-[15px] text-muted mt-0.5">
               Clientes, atendimentos, Caixa, compras, serviços, formas de pagamento e ajustes.

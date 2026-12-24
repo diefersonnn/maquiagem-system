@@ -22,7 +22,7 @@ function RangeInputs({ label, range, onChange }: { label: string; range: TimeRan
     if (minutes !== null) onChange({ ...range, [key]: minutes })
   }
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex flex-wrap items-center gap-2">
       <input type="time" className="input w-[7.5rem] num px-2" aria-label={`${label}: começo`} value={formatClock(range.start)} onChange={e => set('start', e.target.value)} />
       <span className="text-[15px] text-muted">às</span>
       <input type="time" className="input w-[7.5rem] num px-2" aria-label={`${label}: fim`} value={formatClock(range.end)} onChange={e => set('end', e.target.value)} />
