@@ -71,7 +71,7 @@ export default function ContactField({ contact, required, error, onBlur, onChang
         <Icon size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
         <input
           id={id}
-          className={`input pl-11 ${error ? 'border-red-500 focus:ring-red-500/20' : ''}`}
+          className={`input pl-11 ${error ? 'border-red-500 focus:border-red-600 focus:ring-red-600' : ''}`}
           value={contact.value}
           onChange={e => { contact.setValue(e.target.value); onChange?.() }}
           onBlur={onBlur}

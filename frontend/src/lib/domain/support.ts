@@ -1,5 +1,6 @@
 /** Modo suporte: regras puras, sem acesso ao banco. */
 import { isValidMoney } from './money'
+import { accessState } from './subscription'
 import { normalizeText } from './text'
 import { toTenantInfo, type TenantInfo } from './tenant'
 
@@ -55,6 +56,29 @@ export function addSpace(spaces: SupportSpace[], space: SupportSpace): SupportSp
 export function filterSpaces(spaces: SupportSpace[], search: string): SupportSpace[] {
   const term = normalizeText(search)
   return term ? spaces.filter(s => normalizeText(`${s.name} ${s.ownerName} ${s.ownerEmail}`).includes(term)) : spaces
+}
+
+/** Filtros da lista do suporte pela situação da assinatura. */
+export const SITUATION_FILTERS = {
+  todos: 'Todos',
+  vencendo: 'Vencem em 7 dias',
+  vencidos: 'Vencidos',
+  consulta: 'Só consulta',
+} as const
+
+export type SituationFilter = keyof typeof SITUATION_FILTERS
+
+const WEEK = 7 * 86_400_000
+
+/** O espaço entra no filtro? "Vencem em 7 dias" inclui o teste grátis acabando; conta sem vencimento só aparece em Todos. */
+export function inSituation(space: SupportSpace, filter: SituationFilter, now: Date): boolean {
+  if (filter === 'todos') return true
+  const { paidUntil } = space
+  if (!space.ownerUid || !paidUntil) return false
+  const state = accessState(paidUntil, now)
+  if (filter === 'vencidos') return state === 'late'
+  if (filter === 'consulta') return state === 'readOnly'
+  return paidUntil >= now && paidUntil.getTime() - now.getTime() <= WEEK
 }
 
 /** Espaço que o suporte abriu nesta aba. */

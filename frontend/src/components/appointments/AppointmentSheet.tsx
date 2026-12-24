@@ -1,19 +1,21 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Ban, CalendarClock, Check, CheckCheck, ChevronRight, RotateCcw, UserX } from 'lucide-react'
+import { Ban, CalendarClock, Check, CheckCheck, ChevronRight, QrCode, RotateCcw, UserX } from 'lucide-react'
 import type { AppointmentStatus, AppointmentView } from '@/types'
 import Sheet from '@/components/ui/Sheet'
 import { Loading } from '@/components/ui/bits'
 import ClientContact from '@/components/clients/ClientContact'
 import MessageButton from '@/components/clients/MessageButton'
-import { useAppointment } from '@/lib/live'
+import PixDepositSheet from './PixDepositSheet'
+import { useAppointment, useClientAppointments, useClientPackages } from '@/lib/live'
 import { syncFromView, toView, useRefData } from '@/lib/refdata'
 import { deleteAppointment, setAppointmentPayment } from '@/lib/firestore'
 import { useNow } from '@/lib/hooks'
 import { useStatusWrite } from '@/lib/useStatusWrite'
 import { formatCurrency, formatTime } from '@/lib/utils'
+import { packageProgress } from '@/lib/domain/packages'
 import { getClientContact, getContactOption } from '@/lib/contact'
 import { longDay } from '@/lib/domain/dates'
 import { remaining } from '@/lib/domain/finance'
@@ -22,6 +24,8 @@ import { isOpen } from '@/lib/domain/status'
 import { capitalize } from '@/lib/domain/text'
 import StatusTag from './StatusTag'
 import { HoldButton } from '@/components/ui/HoldButton'
+import { useGoogleConnected } from '@/components/layout/GoogleSync'
+import { rememberDeleted } from '@/lib/googleCalendar'
 
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -41,10 +45,22 @@ export default function AppointmentSheet({
   onEdit: (apt: AppointmentView, focus?: 'date') => void
 }) {
   const ref = useRefData()
+  const google = useGoogleConnected()
   const now = useNow()
   const { busy, run, setStatus } = useStatusWrite()
   const { data, loading } = useAppointment(id)
+  const [askDeposit, setAskDeposit] = useState(false)
   const view = data ? toView(data, ref) : null
+  // Sessão de pacote: qual é e quantas faltam
+  const packageClient = data?.packageId ? data.clientId : null
+  const packages = useClientPackages(packageClient)
+  const clientApts = useClientAppointments(packageClient)
+  const pkg = packages.data?.find(p => p.id === data?.packageId) ?? null
+  const progress = pkg && clientApts.data ? packageProgress(pkg, clientApts.data, now) : null
+  const sessionNumber = pkg && clientApts.data && data
+    ? [...clientApts.data].filter(a => a.packageId === pkg.id && a.status !== 'CANCELLED' && a.status !== 'NO_SHOW')
+      .sort((a, b) => a.date.getTime() - b.date.getTime()).findIndex(a => a.id === data.id) + 1
+    : 0
 
   // Excluído (aqui ou em outro aparelho): fecha
   useEffect(() => {
@@ -82,6 +98,8 @@ export default function AppointmentSheet({
             busy={busy === 'delete'}
             hint="Segure o botão para excluir o atendimento. A receita dele também sai do Caixa."
             onConfirm={async () => {
+              // Sai do Google também, mesmo que outro aparelho tenha mandado o evento
+              if (google) rememberDeleted(view.id, view.date)
               if (await run('delete', () => deleteAppointment(view.id), 'Atendimento excluído')) onClose()
             }}
           >
@@ -114,6 +132,14 @@ export default function AppointmentSheet({
         <div className="rounded-2xl border border-line px-4 divide-y divide-line">
           <InfoRow label="Serviço">{view.serviceLabel}</InfoRow>
           <InfoRow label="Valor"><span className="num">{formatCurrency(view.value)}</span></InfoRow>
+          {pkg && progress && (
+            <InfoRow label="Pacote">
+              <span className={progress.ending || progress.finished ? 'text-goldink' : ''}>
+                {sessionNumber > 0 ? `${sessionNumber}ª de ${pkg.total}` : `${pkg.total}x ${pkg.serviceName}`}
+                {progress.finished ? ' · pacote concluído' : ` · ${progress.left === 1 ? 'falta 1' : `faltam ${progress.left}`}`}
+              </span>
+            </InfoRow>
+          )}
           {view.deposit > 0 && (
             <InfoRow label="Sinal">
               <span className="num">{formatCurrency(view.deposit)} pago · falta {formatCurrency(remaining(view))}</span>
@@ -159,6 +185,11 @@ export default function AppointmentSheet({
             {!passed && (
               <MessageButton client={view.client} message={reminder} label={`Lembrar no ${contactLabel}`} />
             )}
+            {ref.settings.pix && view.deposit === 0 && view.value > 0 && !passed && (
+              <button type="button" className="btn-soft" onClick={() => setAskDeposit(true)}>
+                <QrCode size={20} /> Pedir sinal por Pix
+              </button>
+            )}
             {view.status === 'SCHEDULED' && !passed && (
               <button type="button" className="btn-soft" disabled={!!busy} onClick={() => changeStatus('CONFIRMED', 'Confirmado')}>
                 <CheckCheck size={20} /> Ela confirmou
@@ -184,6 +215,7 @@ export default function AppointmentSheet({
           </button>
         )}
       </div>
+      {askDeposit && <PixDepositSheet apt={view} now={now} onClose={() => setAskDeposit(false)} />}
     </Sheet>
   )
 }

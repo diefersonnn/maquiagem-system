@@ -29,10 +29,12 @@ no **plano gratuito (Spark)** do Firebase.
   **Compras** (antigo Estoque) e **Resumo** (antigos Relatórios) com exportação CSV para o contador.
   Compra com unidades entra no **Estoque** (compras do mesmo produto somam), com **Usei 1** e aviso na tela Hoje
   quando chega no número escolhido.
-- **Ajustes**: serviços, formas de pagamento, intervalo entre atendimentos, mensagens prontas,
-  perfil e senha, backup em arquivo e modo escuro.
+- **Ajustes**: serviços, formas de pagamento, horário de trabalho, intervalo entre atendimentos, mensagens prontas,
+  Minha página, Google Agenda, importar contatos, perfil e senha, backup em arquivo e modo escuro.
 - **Mensagens prontas**: lembrete, chamar de volta e aniversário pelo WhatsApp (link wa.me, sem custo de API).
   No Instagram e no Facebook a mensagem é copiada para colar na conversa.
+- **Google Agenda** (Ajustes): conecta a conta Google e manda os atendimentos para a agenda dela ou para a compartilhada
+  da clínica, num sentido só. Veja "Google Agenda".
 - **Minha página**: um endereço público para cada profissional, com foto, serviços e contatos, para pôr no Instagram.
   Com **Mostrar horários livres**, a página lista os horários vagos dos próximos 14 dias (de hora em hora, no horário de trabalho), depois dos serviços:
   os 3 primeiros dias com horário ficam abertos, e o resto em **Ver mais dias**. Só liga depois de salvar o horário de trabalho;
@@ -72,7 +74,7 @@ Outros comandos (dentro de `frontend/`):
 | `npm run build` | gera o site estático em `frontend/out/` |
 
 As regras do banco e a migração têm testes próprios, que rodam no emulador do Firebase, neste computador
-e só com dados fictícios. Precisam do Java 21 (por exemplo, o Temurin) e, na primeira vez, de internet:
+e só com dados fictícios. Precisam do Java 25 (por exemplo, o Temurin) e, na primeira vez, de internet:
 
 ```bash
 cd tools
@@ -182,6 +184,34 @@ A conta de suporte não tem espaço. Ao entrar, ela vê **Escolher espaço**, co
 Para retirar o acesso, apague esse documento: a tela do suporte fecha na hora. Para trocar a senha,
 use Authentication › Usuários › menu da conta › Redefinir senha.
 
+#### Segundo fator (app autenticador)
+
+A conta de suporte vê os dados de todos os espaços. Com o app autenticador (Google Authenticator, Microsoft Authenticator,
+1Password...), entrar pede a senha **e** o código de 6 números do celular. Não usa SMS, então não tem custo.
+
+O Firebase só oferece isso com o **Identity Platform**, que é grátis no plano Spark até 3.000 pessoas ativas por dia
+([limites](https://firebase.google.com/docs/auth/limits)). A troca para o Identity Platform **não tem volta**.
+Sua entrada no Firebase Console continua sendo pela sua conta Google e não muda.
+
+**Ordem para ligar sem ficar trancado para fora.** Cada passo só depois de o anterior dar certo:
+
+1. Console › Authentication › Configurações › **Fazer upgrade** para o Identity Platform, sem ativar o faturamento.
+2. Ligue o TOTP no projeto: `node tools/segundo-fator.mjs --projeto blush-producao --chave <chave.json> --ligar`.
+3. Confira que o e-mail da conta de suporte está confirmado (Authentication › Usuários). Sem isso, o app recusa.
+4. No app, entre com a conta de suporte. Embaixo de **Escolher espaço**, toque em **Ligar o app autenticador**. Adicione a chave
+   no celular e, se puder, num segundo aparelho.
+5. Saia e entre de novo: o app pede o código. Entre num espaço para conferir.
+6. Só então publique as regras que **exigem** o código para o suporte (PR "Regras: suporte só com app autenticador").
+   Antes disso, o código protege o login no app, mas as regras ainda aceitam a conta sem ele.
+
+**Voltar atrás:**
+
+- Perdeu o celular: `node tools/segundo-fator.mjs --projeto blush-producao --chave <chave.json> --tirar --email <e-mail do suporte>`.
+  A conta volta a entrar só com a senha. Com as regras do passo 6 publicadas, ela vê a tela, mas não abre espaço nenhum até ligar
+  o app de novo.
+- As regras: Firestore Database › Regras › histórico › a versão anterior › Restaurar.
+- `--ver` mostra se o TOTP está ligado e quais contas têm app autenticador.
+
 ### Assinatura
 
 O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do último dia pago.
@@ -245,7 +275,8 @@ aviso de vencimento leva ao WhatsApp do suporte. Contas sem vencimento não veem
 
 **No Asaas:** cadastre uma chave Pix (sem ela, a cobrança sai como boleto), crie a chave de API e o webhook para
 `https://cobranca.meubrush.com.br/asaas`, com um token de 32 caracteres ou mais e estes eventos: `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`,
-`PAYMENT_REFUNDED`, `PAYMENT_PARTIALLY_REFUNDED` e `PAYMENT_CHARGEBACK_REQUESTED`.
+`PAYMENT_REFUNDED`, `PAYMENT_PARTIALLY_REFUNDED`, `PAYMENT_CHARGEBACK_REQUESTED`, `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` e
+`PAYMENT_OVERDUE` (os dois últimos avisam o cartão recusado).
 Quem paga vê na fatura o nome, o CPF ou CNPJ e o e-mail da conta do Asaas.
 
 **Na Cloudflare:** no projeto `blush-cobranca`, em Configurações › Variáveis e segredos:
@@ -257,7 +288,7 @@ Quem paga vê na fatura o nome, o CPF ou CNPJ e o e-mail da conta do Asaas.
 | `ASAAS_KEY` | segredo | chave de API do Asaas |
 | `ASAAS_WEBHOOK_TOKEN` | segredo | o token do webhook |
 | `BILLING_EMAIL` e `BILLING_PASSWORD` | segredo | a conta de cobrança no Firebase |
-| `AVISO_EMAIL` | segredo | quem recebe o aviso de cadastro novo. Sem ele, o aviso não sai |
+| `AVISO_EMAIL` | segredo | quem recebe os avisos ao dono: cadastro novo, cancelamento, cartão recusado, devolução, aviso do Asaas não processado e o lembrete diário do Pix. Sem ele, nada sai |
 
 Para o aviso de cadastro sair, a Cloudflare também precisa de: **Email Service › Envio** com o domínio `meubrush.com.br` (ela cria
 registros só em `cf-bounce`, sem mexer no e-mail que o domínio já recebe) e o endereço do `AVISO_EMAIL` verificado em
@@ -297,16 +328,28 @@ há 11 meses, e avise pelo WhatsApp ou pelo e-mail. Depois de um estorno ou de u
 antes do dia certo: conte os 12 meses a partir do estorno. Cadastros recusados também são apagados em até 12 meses (passos 5 e 6).
 
 **Não dá para desfazer.** Confira se o pedido veio do e-mail da conta, ofereça o backup e anote o UID e o `tenantId` dela em
-`users`. Depois, no projeto Firebase certo:
+`users`. Se ela conectou o Google Agenda, peça que toque **Desconectar** em Ajustes › Google Agenda antes: isso devolve o
+acesso ao Google, o que só a própria conta consegue fazer. Depois, no projeto Firebase certo:
 
 1. No Asaas, remova a assinatura. As cobranças pagas ficam, porque a lei exige.
 2. Firestore › `users/{UID}`: exclua o documento. O acesso da conta fecha na hora.
 3. Firestore › `tenants/{tenantId}`: use **Excluir documento** no menu do documento, que apaga junto as coleções de dentro
    (clientes, agenda, caixa e ajustes). Confira se não sobrou nenhuma.
-4. Na Cloudflare, banco `blush-paginas`: `DELETE FROM pages WHERE space = 'ID_DO_ESPACO';`, com o `tenantId`.
+4. Na Cloudflare, banco `blush-paginas` › Console, com o `tenantId` no lugar de `ID_DO_ESPACO`. Apaga a página, os horários
+   livres e a ligação com o Google Agenda (o e-mail da conta Google e a autorização guardada):
+
+   ```sql
+   DELETE FROM pages WHERE space = 'ID_DO_ESPACO';
+   DELETE FROM free_times WHERE space = 'ID_DO_ESPACO';
+   DELETE FROM google_links WHERE space = 'ID_DO_ESPACO';
+   DELETE FROM google_pending WHERE space = 'ID_DO_ESPACO';
+   ```
+
 5. Firestore › `signupRequests/{UID}`: exclua o documento, se existir.
 6. Authentication › Usuários: exclua a conta.
-7. Apague os backups dessa conta que estiverem nos seus aparelhos, e responda à pessoa que terminou.
+7. Apague os backups dessa conta que estiverem nos seus aparelhos, e responda à pessoa que terminou. Se ela usava o Google
+   Agenda e não desconectou, diga na resposta que o Blush já não guarda nada do Google, mas que ela pode tirar o Blush da
+   lista de apps em https://myaccount.google.com/connections. Os eventos que o Blush criou ficam na agenda dela, que é dela.
 
 ### Páginas públicas
 
@@ -325,6 +368,9 @@ não gastam a cota de leituras do Firebase, e o que é público fica separado do
 - **Tirar do ar** guarda a página e o endereço. Com o acesso vencido, a página continua no ar, mas não muda.
 - A página não tem JavaScript. O que a pessoa escreve vira texto (`escapeHtml`), e o navegador recusa qualquer código.
 - O que pode ser publicado está em `domain/publicPage.ts`, e o visual, em `domain/publicPageHtml.ts`.
+- **Busca**: cada página leva os dados que o Google lê (JSON-LD, com a cidade e os serviços) e entra no mapa
+  `pagina.<domínio>/sitemap.xml`, que o robots.txt do site aponta. Quem desliga **Aparecer no Google** ganha `noindex`
+  e sai do mapa, mas a página continua abrindo pelo link. Sem foto, a prévia do link usa `pagina/public/compartilhar.png`.
 
 **Na Cloudflare:** projeto `blush-pagina`. Antes da primeira publicação, inclua a permissão **Conta › D1 › Editar** no token que a Cloudflare usa para publicar (Meu perfil › Tokens de API):
 ele não vem com ela. A primeira publicação cria o banco `blush-paginas`, e o servidor cria a tabela. Em Configurações › Variáveis e segredos,
@@ -377,7 +423,7 @@ São projetos Firebase separados, todos no plano grátis (Spark):
 | Onde | Projeto Firebase | Dados |
 |---|---|---|
 | Computador (`npm run dev`) | `blush-testes` | fictícios |
-| Hospedagem, Preview (branches e PRs) | `blush-testes` | fictícios |
+| CI do GitHub (testes de cada PR) | `demo-blush` (emulador) | fictícios |
 | Hospedagem, Production (`main`) | `blush-producao` | reais |
 | Nenhum: cópia de antes dos espaços | `amaquiagem-system` | reais, parados no dia da troca |
 
@@ -407,7 +453,7 @@ O que é segredo não vai para o Git. Guarde num cofre de senhas (por exemplo, o
 o texto do `frontend/.env.local` e as senhas das contas de teste e de suporte. Chave de conta de serviço não se
 guarda: gere uma quando precisar e apague depois.
 
-- **Em cada computador, uma vez:** instale o Git, o Node 26 e o Java 21 (para os testes das regras), clone o repositório
+- **Em cada computador, uma vez:** instale o Git, o Node 26 e o Java 25 (para os testes das regras), clone o repositório
   e rode `node preparar.mjs`. Ele mostra o que faltar.
 - **Ao começar:** `git pull` e `node preparar.mjs`, que só reinstala se as dependências mudaram.
 - **Ao terminar:** faça commit e push da branch, para continuar no outro computador.
@@ -477,6 +523,9 @@ Cada merge na `main` publica os quatro projetos na Cloudflare, em `meubrush.com.
 - No DNS ficam dois registros `AAAA`, com o proxy ligado e o valor `100::`: `@` e `*`. Esse valor não leva a lugar nenhum:
   quem responde é sempre um dos projetos. O certificado grátis cobre um nível só: `ana.<domínio>`, e não `www.ana.<domínio>`.
 - Se o build falhar, a versão anterior continua no ar. Para voltar uma versão: projeto › Deployments › versão anterior › Rollback.
+- O workflow **Monitor** (`.github/workflows/monitor.yml`) abre o app, o site e a rota de saúde dos servidores a cada 15 minutos,
+  e, depois de cada merge no app, espera o commit novo aparecer em `app.meubrush.com.br/versao.json`. Se falhar, o GitHub manda
+  e-mail. Nada é gravado no repositório.
 - Nunca publique do computador com `wrangler deploy`: o build daqui aponta para o banco de testes.
 
 Tudo no plano grátis: arquivos estáticos não têm limite de acessos
@@ -484,7 +533,8 @@ Tudo no plano grátis: arquivos estáticos não têm limite de acessos
 
 **Configuração dos projetos** (Workers e Pages › criar a partir do repositório do GitHub): branch de produção `main`, builds de outras
 branches desligados, diretório raiz igual à pasta e publicação com `npx wrangler deploy`. O comando de build é `npm run build` no
-`blush-app` e no `blush-site`, e vazio nos outros dois. As variáveis de cada servidor estão em "Cobrança (Asaas)" e "Páginas públicas",
+`blush-app` e no `blush-site`, e vazio nos outros dois. O `wrangler` tem versão fixa no `package.json` de cada pasta: o `npx` usa a que veio
+instalada, e não a mais nova do dia. Para atualizar, troque a versão nas quatro pastas no mesmo PR. As variáveis de cada servidor estão em "Cobrança (Asaas)" e "Páginas públicas",
 e as do site, em "Página de apresentação". As do app são de build:
 
 | Nome | Valor |
@@ -529,8 +579,13 @@ As duas `RESPONSAVEL_*` aparecem no site. Ficam só lá, e não neste repositór
 as empresas que recebem dados, os prazos, o cancelamento ou a devolução, e troque a data em `frontend/src/lib/domain/terms.ts`.
 Mudança que afete direitos ou preço precisa de aviso a quem já usa, com 30 dias de antecedência.
 
-Outra alternativa sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
-(`firebase deploy --only hosting --project producao`).
+O `firebase.json` ainda tem um bloco para o Firebase Hosting, que não é usado hoje: o app, o site e os servidores
+são publicados na Cloudflare.
+
+## Incidentes
+
+O que fazer quando o app sai do ar, a cota do banco acaba, o Asaas para, dados somem, uma chave vaza ou há vazamento
+de dados pessoais (prazos da ANPD e modelo de registro): veja [INCIDENTES.md](INCIDENTES.md).
 
 ## Segurança: cabeçalhos e política de conteúdo
 
@@ -554,8 +609,7 @@ Nada disso é publicado junto com o site, para nenhuma regra do banco mudar sem 
    sempre. No `blush-producao`, só é ligada depois que o site novo estiver no ar e conferido. A exclusão de contas
    fica desligada em todos os projetos.
 3. **App Check** (prova de que o pedido veio do app, com o Fraud Defense do Google, o antigo reCAPTCHA Enterprise, invisível).
-   O reCAPTCHA v3 clássico não é mais aceito pelo Firebase. O passo a passo completo está em `passos-manuais/app-check-fraud-defense.md`
-   (pasta do projeto, fora do repositório). Resumo:
+   O reCAPTCHA v3 clássico não é mais aceito pelo Firebase. Passo a passo:
    1. No Google Cloud do `blush-producao`, em Security › Fraud Defense (reCAPTCHA), crie uma chave do tipo **Site/Web**, **por pontuação**
       (sem desafio de caixa), só com o domínio do app. Não há chave secreta: o Firebase usa a própria chave do site.
    2. Em Firebase › App Check › Apps, registre o app da Web com o provedor **reCAPTCHA Enterprise** e essa chave. Validade do token: **1 dia**.
@@ -578,7 +632,7 @@ Dentro de `tools/`, depois do `npm ci`:
 # Só confere o arquivo: quantidades, totais do Caixa e vínculos quebrados
 node migrar.mjs --backup "C:\caminho\backup.json"
 
-# Ensaio: a migração inteira num banco temporário deste computador (pede o Java 21)
+# Ensaio: a migração inteira num banco temporário deste computador (pede o Java 25)
 node migrar.mjs --ensaio --backup "C:\caminho\backup.json"
 
 # Confere também o destino, sem gravar
@@ -619,7 +673,7 @@ Foi feita em 15/12/2026. Os passos ficam aqui para consulta. O banco antigo
 2. No `amaquiagem-system`, publique `firestore-antigo.rules` com o UID dela. O banco antigo fica só para leitura.
 3. Ela (ou você, na conta dela) baixa o backup em Ajustes › Backup.
 4. Gere a chave do `blush-producao` e rode o script: primeiro sem `--gravar`, depois com `--gravar`.
-5. Na Vercel, que hospedava o site na época, troque as seis variáveis de **Production** pelas do `blush-producao`, crie a `NEXT_PUBLIC_SUPPORT_WHATSAPP`
+5. Na hospedagem da época, troque as seis variáveis de **Production** pelas do `blush-producao`, crie a `NEXT_PUBLIC_SUPPORT_WHATSAPP`
    e faça o merge da `plataforma` na `main`.
 6. Ela abre o site novo e usa **Esqueci minha senha** para escolher a senha. O e-mail pode cair no spam.
 7. Confira as quantidades e os totais do Caixa com os que o script mostrou.
@@ -633,6 +687,48 @@ As regras novas entram antes do site porque o banco novo precisa nascer fechado.
 Em **Ajustes › Backup**, o botão **Baixar backup** lê todas as coleções do espaço e baixa um arquivo `.json`
 (só leitura: nada é alterado). O app lembra na tela Hoje quando passa uma semana sem backup.
 A exportação automática do Firestore exige o plano Blaze, por isso o backup é manual.
+
+### Backup do banco inteiro (no seu computador)
+
+O botão do app copia só um espaço, e só se a profissional lembrar. O `tools/fazer-backup.mjs` copia o banco inteiro:
+contas, pedidos de cadastro, cada espaço e o histórico de entradas do suporte. Ele **só lê**: nada é gravado no banco.
+Cada espaço sai no mesmo formato do botão do app, então o `migrar.mjs` sabe restaurar.
+
+**Uma vez:** crie uma chave que só lê. Google Cloud Console › projeto `blush-producao` › IAM › Contas de serviço ›
+Criar conta de serviço, nome `backup-leitura`, papel **Leitor do Cloud Datastore** (`roles/datastore.viewer`). Na conta
+criada, Chaves › Adicionar chave › JSON. Guarde o arquivo fora do repositório (por exemplo, `C:\Users\<você>\chaves\backup-leitura.json`).
+Com esse papel, a chave não consegue gravar nem apagar nada.
+
+**Rodar:**
+
+```
+cd tools
+node fazer-backup.mjs --projeto blush-producao --chave C:\Users\<você>\chaves\backup-leitura.json --pasta D:\Backups\Blush
+```
+
+Ele recusa uma pasta dentro do repositório (que é público). Antes de ler, conta os documentos e mostra quantas leituras vai
+gastar da cota grátis de 50 mil por dia; passando de 30 mil, para sem ler nada. Hoje são algumas centenas ou poucos milhares.
+
+**Toda semana, sozinho:** no Prompt de Comando, uma vez (domingo às 21h; o computador precisa estar ligado):
+
+```
+schtasks /Create /SC WEEKLY /D SUN /ST 21:00 /TN "Backup Blush" /TR "cmd /c cd /d D:\Projetos\maquiagem-system\tools && node fazer-backup.mjs --projeto blush-producao --chave C:\Users\<você>\chaves\backup-leitura.json --pasta D:\Backups\Blush >> D:\Backups\Blush\registro.txt 2>&1"
+```
+
+Guarde de vez em quando uma cópia da pasta em outro lugar (pendrive ou Google Drive). Os arquivos têm dados pessoais: não compartilhe.
+
+### Restaurar um espaço que já está em uso
+
+Se a profissional apagou clientes ou lançamentos por engano, o `migrar.mjs --restaurar` recria **só o que falta** no espaço,
+a partir do backup dela (botão do app) ou do arquivo do espaço no backup do banco inteiro. Nunca muda nem apaga o que está lá:
+o que mudou depois do backup fica como está. Precisa de uma chave que grava (a da migração), apagada no fim.
+
+```
+cd tools
+node migrar.mjs --restaurar --backup <arquivo.json> --projeto blush-producao --chave <chave.json> --email <e-mail da conta>
+```
+
+Sem `--gravar`, só mostra o que seria recriado. Confira e rode de novo com `--gravar`.
 
 ## Como o app economiza leituras (cota grátis: 50 mil por dia)
 
@@ -651,40 +747,29 @@ A exportação automática do Firestore exige o plano Blaze, por isso o backup �
 
 ```
 maquiagem-system/
-├── frontend/                  # Next.js 16 (export estático) + TypeScript + Tailwind
+├── .github/workflows/         # ci.yml (testes em cada PR) e autoria.yml (um único autor)
+├── frontend/                  # o app: Next.js 16 (export estático) + TypeScript + Tailwind
 │   ├── env-check.mjs          # trava de ambiente (banco de testes x banco real)
-│   ├── public/                # ícones e service worker
+│   ├── csp.mjs                # grava a política de conteúdo depois do build
+│   ├── public/                # ícones, service worker e _headers
 │   └── src/
-│       ├── app/
-│       │   ├── (auth)/        # login e cadastro
-│       │   └── (admin)/       # dashboard (Hoje), schedule, close-day, clients, cliente, financial, settings
-│       ├── components/        # folhas (sheets), agenda, clientes, caixa, ajustes, cadastro (signup)
-│       ├── hooks/useAuth.ts
-│       ├── lib/
-│       │   ├── brand.ts       # nome da plataforma
-│       │   ├── domain/        # regras puras com testes: datas, dinheiro, receita, horários, textos por tipo
-│       │   ├── paths.ts       # único lugar que monta os caminhos do espaço
-│       │   ├── useTenantAccess.ts  # descobre o espaço da conta
-│       │   ├── support.ts     # modo suporte: entrar, registrar, sair e mudar o vencimento da assinatura
-│       │   ├── signup.ts      # cadastro: criar a conta, enviar o pedido, aprovar e recusar
-│       │   ├── firestore.ts   # leituras e gravações (sem índice composto)
-│       │   ├── live.ts        # leituras ao vivo
-│       │   └── refdata.tsx    # cadastros lidos uma vez por sessão
-│       └── types/
+│       ├── app/(auth)/        # login e cadastro
+│       ├── app/(admin)/       # Hoje, Agenda, Fechar o dia, Clientes, Caixa, Estoque, Resumo, Ajustes
+│       ├── components/        # folhas, agenda, clientes, caixa, ajustes, cadastro
+│       └── lib/               # Firestore, login, suporte, cobrança, páginas, Google Agenda
+│           ├── domain/        # regras puras com testes
+│           ├── paths.ts       # único lugar que monta os caminhos do espaço
+│           └── brand.ts       # nome da plataforma
+├── cobranca/                  # servidor de cobrança (Worker): Asaas, aviso de cadastro e erros do app
+├── pagina/                    # servidor das páginas públicas e do Google Agenda (Worker + D1)
+├── site/                      # apresentação, termos e privacidade (meubrush.com.br)
+├── tools/                     # migração, testes das regras e dos servidores no emulador, testes de tela
+│   ├── migrar.mjs             # o comando de migração e restauração
+│   ├── fazer-backup.mjs       # backup do banco inteiro
+│   └── segundo-fator.mjs      # liga o TOTP no projeto e tira o app autenticador de uma conta
 ├── preparar.mjs               # prepara um computador para o projeto
-├── cobranca/                  # servidor de cobrança (Cloudflare Worker): Asaas e vencimento
-├── pagina/                    # servidor das páginas públicas (Cloudflare Worker), com banco próprio
-├── site/                      # página de apresentação, termos de uso e privacidade
-├── tools/                     # migração e testes das regras e da cobrança (emulador)
-│   ├── migrar.mjs             # o comando
-│   ├── migracao.mjs           # regras e passos da migração
-│   ├── exemplo.mjs            # backup fictício
-│   └── *.test.mjs
-├── firebase.json              # alternativa: Firebase Hosting (frontend/out)
+├── firebase.json              # Firebase Hosting, não usado hoje (tudo está na Cloudflare)
 ├── firestore.rules            # regras dos espaços (colar no Console)
-├── firestore-antigo.rules     # congela o banco antigo no dia da troca
+├── firestore-antigo.rules     # congela o banco antigo (usado no dia da troca)
 └── .firebaserc                # apelidos dos projetos Firebase
 ```
-
-A versão antiga com backend (Express + Prisma) e Docker foi movida para a pasta
-`maquiagem-system-legado`, ao lado deste projeto, e continua no histórico do git.

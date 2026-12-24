@@ -3,16 +3,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { addDays, endOfDay, format, startOfDay } from 'date-fns'
-import { AlertTriangle, MessageSquarePlus } from 'lucide-react'
+import { AlertTriangle, MessageSquarePlus, Plus } from 'lucide-react'
 import type { AppointmentStatus, AppointmentView } from '@/types'
 import Sheet, { useChanged } from '@/components/ui/Sheet'
 import { Avatar } from '@/components/ui/bits'
 import { errorProps, FieldError, focusField } from '@/components/ui/FieldError'
 import ClientContact from '@/components/clients/ClientContact'
 import ClientPicker from '@/components/clients/ClientPicker'
+import QuickServiceForm from './QuickServiceForm'
 import { useToast } from '@/app/providers'
 import { toView, useRefData } from '@/lib/refdata'
-import { useAppointmentsBetween, useBlocksFrom } from '@/lib/live'
+import { useAppointmentsBetween, useBlocksFrom, useClientAppointments, useClientPackages } from '@/lib/live'
 import { ConflictError, errorMessage, saveAppointment } from '@/lib/firestore'
 import { rememberRecentClient } from '@/lib/hooks'
 import { QUEUED_MESSAGE } from '@/lib/useWrite'
@@ -24,9 +25,10 @@ import {
 import { moneyInput, parseMoney } from '@/lib/domain/money'
 import { cleanDuration, endOf, findConflict, formatDuration, occupiedMinutes } from '@/lib/domain/slots'
 import { blocksOnDay, hoursWarning, warningText, workingSlots } from '@/lib/domain/workingHours'
-import { combineServices, toggleService } from '@/lib/domain/services'
+import { combineServices, toggleService, type ServiceItem } from '@/lib/domain/services'
 import { ALL_STATUSES, isOpen, STATUS_LABEL } from '@/lib/domain/status'
 import { capitalize } from '@/lib/domain/text'
+import { packageProgress, usablePackages } from '@/lib/domain/packages'
 
 export interface BookingPrefill {
   clientId?: string
@@ -83,9 +85,10 @@ export default function BookingSheet({
   const [notes, setNotes] = useState(appointment?.notes ?? '')
   const [showNotes, setShowNotes] = useState(!!appointment?.notes)
   const [status, setStatus] = useState<AppointmentStatus>(appointment?.status ?? 'SCHEDULED')
+  const [packageId, setPackageId] = useState<string | null>(appointment?.packageId ?? null)
   const [pastOutcome, setPastOutcome] = useState<'COMPLETED' | 'NO_SHOW'>('COMPLETED')
   const [saving, setSaving] = useState(false)
-  const dirty = useChanged([clientId, serviceIds, day, time, value, duration, paymentMethodId, hasDeposit, deposit, notes, status])
+  const dirty = useChanged([clientId, serviceIds, day, time, value, duration, paymentMethodId, hasDeposit, deposit, notes, status, packageId])
   const [error, setError] = useState('')
   // O que o servidor achou ao gravar, e para qual horário
   const [conflict, setConflict] = useState<{ apt: AppointmentView; at: number } | null>(null)
@@ -153,12 +156,44 @@ export default function BookingSheet({
     ? ref.activePaymentMethods
     : [...ref.activePaymentMethods, ...ref.paymentMethods.filter(p => p.id === paymentMethodId)]
 
-  const pickService = (id: string) => {
-    const ids = toggleService(serviceIds, id)
+  const pickService = (id: string, created?: ServiceItem) => {
+    const ids = created && serviceIds.includes(id) ? serviceIds : toggleService(serviceIds, id)
     setServiceIds(ids)
-    const next = combineServices(ids.map(i => ref.servicesById.get(i)).filter((s): s is NonNullable<typeof s> => !!s), ref.settings.intervalMinutes)
+    // O serviço recém-criado pode ainda não ter chegado à lista: usa o que a folha acabou de gravar
+    const items = ids.map(i => (created?.id === i ? created : ref.servicesById.get(i))).filter((s): s is NonNullable<typeof s> => !!s)
+    const next = combineServices(items, ref.settings.intervalMinutes)
     if (!valueEdited) setValue(next ? moneyInput(next.price) : '')
     if (!durationEdited) setDuration(next?.duration ? String(next.duration) : '')
+  }
+  const [creatingService, setCreatingService] = useState(false)
+
+  // Pacotes da cliente que servem para o serviço escolhido (só com um serviço)
+  const clientPackages = useClientPackages(clientId || null)
+  const clientApts = useClientAppointments(clientId || null)
+  const packageOptions = useMemo(() => {
+    if (serviceIds.length !== 1) return []
+    const pkgs = clientPackages.data ?? []
+    const apts = clientApts.data ?? []
+    const usable = usablePackages(pkgs, serviceIds[0], apts, now, appointment?.id)
+    const current = pkgs.find(p => p.id === packageId && !usable.includes(p))
+    return (current ? [current, ...usable] : usable).map(p => ({ pkg: p, progress: packageProgress(p, apts, now, appointment?.id) }))
+  }, [serviceIds, clientPackages.data, clientApts.data, now, appointment?.id, packageId])
+  // Trocou de cliente ou de serviço e o pacote não serve mais
+  useEffect(() => {
+    if (packageId && clientPackages.data && !packageOptions.some(o => o.pkg.id === packageId)) setPackageId(null)
+  }, [packageId, packageOptions, clientPackages.data])
+
+  const choosePackage = (id: string | null) => {
+    setPackageId(id)
+    if (id) {
+      setValue(moneyInput(0))
+      setValueEdited(true)
+      setHasDeposit(false)
+      setDeposit('')
+    } else {
+      setValue(combined ? moneyInput(combined.price) : '')
+      setValueEdited(false)
+    }
   }
 
   const parsedValue = parseMoney(value)
@@ -208,7 +243,7 @@ export default function BookingSheet({
         {
           clientId, clientName: fullName(client), serviceId: combined.serviceId, serviceName: combined.serviceName, services: combined.services,
           paymentMethodId, date: when, value: parsedValue, deposit: depositValue, duration: parsedDuration,
-          notes: notes.trim() || null, status: finalStatus,
+          notes: notes.trim() || null, status: finalStatus, packageId: serviceIds.length === 1 ? packageId : null,
         },
         { id: appointment?.id, force, intervalMinutes: ref.settings.intervalMinutes },
       )
@@ -342,8 +377,16 @@ export default function BookingSheet({
         </Section>
 
         <Section title="Serviço" field="service" error={errors.service}>
-          {services.length === 0 ? (
-            <p className="text-[15px] text-muted">Cadastre os serviços em Ajustes › Serviços.</p>
+          {creatingService ? (
+            <QuickServiceForm
+              onCancel={() => setCreatingService(false)}
+              onCreated={service => { setCreatingService(false); pickService(service.id, service) }}
+            />
+          ) : services.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-line p-4 space-y-3">
+              <p className="text-[15px] text-muted">Você ainda não tem serviços. Crie o primeiro aqui mesmo: a cliente e o horário continuam escolhidos.</p>
+              <button type="button" className="btn-soft w-full" onClick={() => setCreatingService(true)}><Plus size={20} aria-hidden /> Novo serviço</button>
+            </div>
           ) : (
             <div className="rounded-2xl border border-line overflow-hidden divide-y divide-line">
               {services.map(s => {
@@ -364,6 +407,11 @@ export default function BookingSheet({
               })}
             </div>
           )}
+          {services.length > 0 && !creatingService && (
+            <button type="button" className="inline-flex items-center gap-1.5 min-h-11 text-[15px] font-semibold text-brand" onClick={() => setCreatingService(true)}>
+              <Plus size={18} aria-hidden /> Novo serviço
+            </button>
+          )}
           {services.length > 1 && (
             <p className="text-[14px] text-muted">
               {combined && serviceIds.length > 1
@@ -372,6 +420,21 @@ export default function BookingSheet({
             </p>
           )}
         </Section>
+
+        {packageOptions.length > 0 && (
+          <Section title="Pacote">
+            <div className="flex flex-wrap gap-2">
+              {packageOptions.map(({ pkg, progress }) => (
+                <button key={pkg.id} type="button" className="chip" aria-pressed={packageId === pkg.id} onClick={() => choosePackage(packageId === pkg.id ? null : pkg.id)}>
+                  Usar o pacote · {progress.done + progress.booked + 1}ª de {pkg.total}
+                </button>
+              ))}
+            </div>
+            <p className="text-[14px] text-muted">
+              {packageId ? 'Já foi pago na venda do pacote: o atendimento sai com valor zero.' : 'A cliente tem pacote deste serviço.'}
+            </p>
+          </Section>
+        )}
 
         {focus !== 'date' && whenSection}
 

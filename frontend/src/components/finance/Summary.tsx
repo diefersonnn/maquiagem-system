@@ -6,11 +6,13 @@ import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import type { Financial } from '@/types'
 import { ErrorState, Loading } from '@/components/ui/bits'
 import { useToast } from '@/app/providers'
-import { useAppointmentsBetween, useFinancialsBetween, useOpenAppointments } from '@/lib/live'
+import { useAppointmentsBetween, useFinancialsBetween } from '@/lib/live'
+import { useMonthSums } from '@/lib/monthTotals'
 import { useAppointmentViews, useRefData } from '@/lib/refdata'
 import { cn, formatCurrency, heroNumberClass } from '@/lib/utils'
 import { groupByName, receivable, sumValues } from '@/lib/domain/finance'
 import { round2 } from '@/lib/domain/money'
+import { mergeMonthTotals } from '@/lib/domain/monthTotals'
 import { moneyCsv, toCsv } from '@/lib/domain/csv'
 import { plural } from '@/lib/domain/text'
 
@@ -272,7 +274,8 @@ function downloadCsv(fins: Financial[], fileLabel: string, methodName: (id: stri
 
 /**
  * Resumo (antigos Relatórios): o ano inteiro com todos os valores e, dentro dele, um mês em detalhe.
- * O ano é lido uma vez; trocar de mês só filtra no aparelho, sem novas leituras do banco.
+ * Com um mês aberto, só os lançamentos e atendimentos daquele mês são lidos; as colunas dos outros
+ * meses vêm das somas do banco (lib/monthTotals.ts). "Ano todo" lê o ano inteiro.
  */
 export default function Summary({
   year, month, now, onYear, onMonth,
@@ -296,10 +299,14 @@ export default function Summary({
     return [first, endOfMonth(first)]
   }, [year, month, yearStart, yearEnd])
 
+  const yearView = month === null
+  const sums = useMonthSums(yearView ? null : year)
+  const sumsOk = sums.sums ? mergeMonthTotals(sums.sums, null) !== null : null
+  // O ano inteiro só no "Ano todo", ou quando não deu para somar no banco (sem o índice, sem internet)
+  const wholeYear = yearView || sums.failed || sumsOk === false
   // Um dia a mais de cada lado: lançamentos antigos gravados à meia-noite em UTC
-  const finsQ = useFinancialsBetween(addDays(yearStart, -1), addDays(yearEnd, 1))
-  const aptsQ = useAppointmentsBetween(yearStart, yearEnd)
-  const openQ = useOpenAppointments()
+  const finsQ = useFinancialsBetween(addDays(wholeYear ? yearStart : start, -1), addDays(wholeYear ? yearEnd : end, 1))
+  const aptsQ = useAppointmentsBetween(start, end)
   const yearApts = useAppointmentViews(aptsQ.data)
 
   // Mantém o mês escolhido no meio da fileira de meses (medido pela própria fileira: no computador há o menu ao lado)
@@ -312,22 +319,30 @@ export default function Summary({
   }, [month])
 
   const data = useMemo(() => {
-    if (!finsQ.data || !yearApts) return null
+    if (!finsQ.data || !yearApts || (!wholeYear && !sums.sums)) return null
     const between = (d: Date, a: Date, b: Date) => d.getTime() >= a.getTime() && d.getTime() <= b.getTime()
     const inScope = (d: Date) => between(d, start, end)
     const yearFins = finsQ.data.filter(f => between(f.day, yearStart, yearEnd))
-
-    const incomeByMonth = Array(12).fill(0) as number[]
-    const expenseByMonth = Array(12).fill(0) as number[]
-    for (const f of yearFins) {
-      const list = f.type === 'INCOME' ? incomeByMonth : expenseByMonth
-      list[f.day.getMonth()] = round2(list[f.day.getMonth()] + f.value)
-    }
 
     const fins = yearFins.filter(f => inScope(f.day))
     const incomes = fins.filter(f => f.type === 'INCOME')
     const expenses = fins.filter(f => f.type === 'EXPENSE')
     const apts = yearApts.filter(a => inScope(a.date))
+
+    let incomeByMonth = Array(12).fill(0) as number[]
+    let expenseByMonth = Array(12).fill(0) as number[]
+    const merged = !wholeYear && sums.sums && month !== null
+      ? mergeMonthTotals(sums.sums, { month, income: sumValues(incomes), expense: sumValues(expenses) })
+      : null
+    if (merged) {
+      incomeByMonth = merged.income
+      expenseByMonth = merged.expense
+    } else {
+      for (const f of yearFins) {
+        const list = f.type === 'INCOME' ? incomeByMonth : expenseByMonth
+        list[f.day.getMonth()] = round2(list[f.day.getMonth()] + f.value)
+      }
+    }
     const done = apts.filter(a => a.status === 'COMPLETED')
     const doneValue = sumValues(done)
     const received = sumValues(incomes)
@@ -347,7 +362,7 @@ export default function Summary({
       received,
       spent,
       balance: round2(received - spent),
-      toReceive: receivable((openQ.data ?? []).filter(a => inScope(a.date))),
+      toReceive: receivable(apts),
       byMethod: groupByName(incomes, f => ref.methodName(f.paymentMethodId), f => f.value),
       doneCount: done.length,
       average: done.length ? round2(doneValue / done.length) : 0,
@@ -359,7 +374,7 @@ export default function Summary({
       incomeByMonth,
       expenseByMonth,
     }
-  }, [finsQ.data, yearApts, openQ.data, start, end, yearStart, yearEnd, ref])
+  }, [finsQ.data, yearApts, wholeYear, sums.sums, month, start, end, yearStart, yearEnd, ref])
 
   const scope = month === null
     ? String(year)
@@ -408,15 +423,15 @@ export default function Summary({
               {formatCurrency(data.received)}
             </p>
             <dl className="mt-4 border-t border-line divide-y divide-line text-[15px]">
-              <div className="flex items-baseline justify-between gap-3 py-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-2.5">
                 <dt className="text-muted">A receber</dt>
                 <dd className="font-semibold num text-goldink">{formatCurrency(data.toReceive)}</dd>
               </div>
-              <div className="flex items-baseline justify-between gap-3 py-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-2.5">
                 <dt className="text-muted">Saídas</dt>
                 <dd className="font-semibold num">{formatCurrency(data.spent)}</dd>
               </div>
-              <div className="flex items-baseline justify-between gap-3 pt-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 pt-2.5">
                 <dt className="text-muted">Saldo</dt>
                 <dd className={cn('font-semibold num', data.balance < 0 && 'text-red-700 dark:text-red-300')}>{formatCurrency(data.balance)}</dd>
               </div>

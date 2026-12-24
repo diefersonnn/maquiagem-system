@@ -92,7 +92,7 @@ test('sem as variáveis do Google, a opção fica escondida', async () => {
 })
 
 test('conecta, confirma e guarda o acesso cifrado', async () => {
-  assert.deepEqual(await api('ana', 'GET', '/google'), { status: 200, disponivel: true, conectado: false, email: '', agenda: '', nomeAgenda: '', mostrar: 'nome' })
+  assert.deepEqual(await api('ana', 'GET', '/google'), { status: 200, disponivel: true, conectado: false, email: '', agenda: '', nomeAgenda: '', mostrar: 'nome', lembrete: null })
   const { url } = await api('ana', 'POST', '/google/conectar')
   const auth = new URL(url)
   assert.equal(auth.host, 'accounts.google.com')
@@ -113,7 +113,7 @@ test('conecta, confirma e guarda o acesso cifrado', async () => {
   assert.equal((await api('ana', 'GET', '/google')).conectado, false)
 
   const state = await api('ana', 'POST', '/google/confirmar', { ligacao })
-  assert.deepEqual(state, { status: 200, conectado: true, email: 'ana@gmail.com', agenda: 'primary', nomeAgenda: '', mostrar: 'nome' })
+  assert.deepEqual(state, { status: 200, conectado: true, email: 'ana@gmail.com', agenda: 'primary', nomeAgenda: '', mostrar: 'nome', lembrete: null })
   const row = await env.DB.prepare('SELECT refresh FROM google_links WHERE space = ?').bind('esp-ana').first()
   assert.doesNotMatch(row.refresh, /refresh-ana/)
   assert.equal(await unseal(env, row.refresh), 'refresh-ana')
@@ -176,6 +176,27 @@ test('cria, atualiza sem duplicar e apaga eventos', async () => {
 
   assert.deepEqual(await api('ana', 'POST', '/google/eventos', { apagar: ['apt1', 'apt-que-nao-existe'] }), { status: 200, enviados: 0, apagados: 2, falharam: [] })
   assert.equal(google.events.size, 0)
+})
+
+test('lembrete: o Google avisa X minutos antes, ou segue o padrão da agenda', async () => {
+  await api('ana', 'POST', '/google/confirmar', { ligacao: (await connect('ana')).ligacao })
+  const key = `primary/${eventId('apt1')}`
+  await api('ana', 'POST', '/google/eventos', { eventos: [appointment('apt1')] })
+  assert.deepEqual(google.events.get(key).reminders, { useDefault: true })
+
+  const chosen = await api('ana', 'PUT', '/google', { agenda: 'primary', mostrar: 'nome', lembrete: 60 })
+  assert.equal(chosen.lembrete, 60)
+  await api('ana', 'POST', '/google/eventos', { eventos: [appointment('apt1')] })
+  assert.deepEqual(google.events.get(key).reminders, { useDefault: false, overrides: [{ method: 'popup', minutes: 60 }] })
+
+  // App antigo, sem o campo: o lembrete fica como estava
+  assert.equal((await api('ana', 'PUT', '/google', { agenda: 'primary', mostrar: 'servico' })).lembrete, 60)
+  // Outro valor, não
+  assert.equal((await api('ana', 'PUT', '/google', { agenda: 'primary', mostrar: 'nome', lembrete: 7 })).status, 400)
+  assert.equal((await api('ana', 'PUT', '/google', { agenda: 'primary', mostrar: 'nome', lembrete: null })).lembrete, null)
+  // Conectar de novo mantém a escolha
+  await api('ana', 'PUT', '/google', { agenda: 'primary', mostrar: 'nome', lembrete: 30 })
+  assert.equal((await api('ana', 'POST', '/google/confirmar', { ligacao: (await connect('ana')).ligacao })).lembrete, 30)
 })
 
 test('pedido grande demais ou incompleto não chega ao Google', async () => {

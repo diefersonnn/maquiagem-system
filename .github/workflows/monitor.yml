@@ -1,0 +1,66 @@
+name: Monitor
+
+# Avisa quando o Blush sai do ar ou quando uma publicação não chega. Não grava nada no repositório:
+# se algo falhar, o job fica vermelho em Actions e o GitHub manda e-mail ao dono.
+#
+# - A cada 15 minutos abre o app, o site e a rota de saúde dos dois servidores. O GitHub pode atrasar
+#   alguns minutos, e pausa agendamentos depois de 60 dias sem nenhum commit; aí é só religar em Actions.
+# - Depois de cada merge no app, espera a Cloudflare pôr o commit novo no ar e abre a tela de entrar.
+#
+# Grátis: repositório público não paga minutos do GitHub Actions.
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  push:
+    branches: [main]
+    paths: ['frontend/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  no-ar:
+    name: App, site e servidores no ar
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Conferir os endereços
+        run: |
+          falhas=0
+          confere() { # endereço, texto que precisa aparecer
+            corpo=$(curl -fsS --max-time 20 --retry 2 --retry-delay 10 --retry-all-errors "$1") \
+              && grep -q "$2" <<< "$corpo" \
+              && echo "ok   $1" \
+              || { echo "::error::Fora do ar ou respondendo errado: $1"; falhas=$((falhas + 1)); }
+          }
+          confere https://app.meubrush.com.br/versao.json '"version"'
+          confere https://app.meubrush.com.br/login '<html'
+          confere https://meubrush.com.br/ '<html'
+          confere https://cobranca.meubrush.com.br/saude '"ok":true'
+          confere https://pagina.meubrush.com.br/api/saude '"ok":true'
+          exit $falhas
+
+  publicacao:
+    name: Publicação do app chegou
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Esperar o commit novo no ar
+        run: |
+          esperado=${GITHUB_SHA:0:12}
+          for tentativa in $(seq 1 40); do
+            no_ar=$(curl -fsS --max-time 20 "https://app.meubrush.com.br/versao.json?t=$(date +%s)" | jq -r .version || true)
+            if [ "$no_ar" = "$esperado" ]; then echo "No ar: $no_ar"; exit 0; fi
+            echo "Ainda no ar: ${no_ar:-sem resposta}. Esperando $esperado..."
+            sleep 30
+          done
+          echo "::error::Depois de 20 minutos o app ainda não está no commit $esperado. Veja o build em Cloudflare › Workers › blush-app › Deployments."
+          exit 1
+      - name: Abrir a tela de entrar
+        run: |
+          curl -fsS --max-time 20 --retry 2 --retry-all-errors https://app.meubrush.com.br/login | grep -q '<html'
+          echo "Tela de entrar abre."

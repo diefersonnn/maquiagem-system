@@ -141,7 +141,7 @@ function CloseDay() {
         subtitle={capitalize(longDay(start))}
       />
 
-      <div className="flex items-center justify-between -mx-2 -mt-2 mb-2">
+      <div className="flex flex-wrap items-center justify-between -mx-2 -mt-2 mb-2">
         <button type="button" className="btn-ghost px-3" onClick={() => goDay(addDays(start, -1))}>
           <ChevronLeft size={20} /> Dia anterior
         </button>

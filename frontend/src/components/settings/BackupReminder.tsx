@@ -3,10 +3,16 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { DatabaseBackup } from 'lucide-react'
+import { useRefData } from '@/lib/refdata'
 import { daysSinceBackup, isBackupDue, snoozeBackupReminder } from './backupStatus'
 
-/** Lembrete semanal de backup na tela Hoje (o backup automático do Firestore exige o plano pago). */
+/**
+ * Lembrete semanal de backup na tela Hoje (o backup automático do Firestore exige o plano pago).
+ * Conta sem nenhuma cliente não tem o que guardar: o lembrete espera a primeira, para não
+ * disputar atenção com os primeiros passos.
+ */
 export default function BackupReminder() {
+  const { ready, clients } = useRefData()
   const [days, setDays] = useState<number | null | undefined>(undefined)
 
   useEffect(() => {
@@ -14,7 +20,7 @@ export default function BackupReminder() {
     setDays(isBackupDue(now) ? daysSinceBackup(now) : undefined)
   }, [])
 
-  if (days === undefined) return null
+  if (days === undefined || !ready || clients.length === 0) return null
 
   return (
     <div className="card p-4 flex items-start gap-3">
@@ -26,7 +32,7 @@ export default function BackupReminder() {
         <p className="text-[15px] text-muted">
           {days === null ? 'Nenhum backup baixado neste aparelho ainda.' : `O último foi há ${days} dias.`}
         </p>
-        <div className="flex gap-2 mt-2 -ml-1">
+        <div className="flex flex-wrap gap-2 mt-2 -ml-1">
           <Link href="/settings?tab=backup" className="btn-soft">Baixar agora</Link>
           <button
             type="button"

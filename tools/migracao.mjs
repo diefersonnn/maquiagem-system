@@ -3,14 +3,16 @@
  *
  * A origem é sempre o arquivo: nada aqui se conecta ao banco de onde ele saiu.
  * No destino, só cria documentos (create), nunca altera nem apaga.
+ *
+ * Também restaura um espaço que já está em uso (restore): recria só o que falta, sem tocar no resto.
  */
 import { FieldValue, GeoPoint, Timestamp } from 'firebase-admin/firestore'
 
 /** Mesma lista de frontend/src/lib/domain/tenant.ts (há um teste que confere). */
-export const COLLECTIONS = ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings', 'blocks']
+export const COLLECTIONS = ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings', 'blocks', 'packages']
 
 /** Coleções que vieram depois: um backup antigo pode não ter. */
-const NEWER = ['blocks']
+const NEWER = ['blocks', 'packages']
 export const TENANT_TYPES = ['maquiagem', 'estetica']
 
 /** Banco de antes dos espaços: nunca é destino, fica intacto como cópia de segurança. */
@@ -54,7 +56,7 @@ export function readBackup(json) {
     }
     docs[name] = new Map(entries.map(([id, data]) => [id, decodeValue(data)]))
   }
-  return { projectId: json.projectId, exportedAt: new Date(json.exportedAt), docs }
+  return { projectId: json.projectId, tenantId: json.tenantId ?? null, exportedAt: new Date(json.exportedAt), docs }
 }
 
 export function countDocs(docs) {
@@ -213,4 +215,31 @@ export async function migrate(db, uid, backup, account, onProgress) {
   }
   await releaseAccount(db, uid, account)
   return { action: 'copied', diff }
+}
+
+// ─── Restauração num espaço em uso ───────────────────────────────────────────
+
+/**
+ * Para um espaço já liberado: o que o backup tem e o espaço perdeu. Nunca sobrescreve: o que mudou
+ * depois do backup fica como está, e o que foi criado depois também.
+ */
+export function decideRestore(backup, target, uid) {
+  const diff = compare(backup.docs, target.docs)
+  if (!target.user || target.user.tenantId !== uid || !target.tenant) {
+    return { action: 'blocked', diff, reason: 'Esta conta ainda não tem espaço liberado. Use a migração normal, sem --restaurar.' }
+  }
+  if (backup.tenantId && backup.tenantId !== uid) {
+    return { action: 'blocked', diff, reason: `Este backup é do espaço ${backup.tenantId}, e não de ${uid}.` }
+  }
+  return { action: diff.missing.length > 0 ? 'restore' : 'nothing', diff }
+}
+
+/** Recria o que falta e confere de novo. Os documentos diferentes ou a mais continuam como estão. */
+export async function restore(db, uid, backup, onProgress) {
+  const decision = decideRestore(backup, await readTarget(db, uid), uid)
+  if (decision.action !== 'restore') return decision
+  await copyDocs(db, uid, backup.docs, decision.diff.missing, onProgress)
+  const diff = compare(backup.docs, (await readTarget(db, uid)).docs)
+  if (diff.missing.length > 0) return { action: 'blocked', diff, reason: 'Alguns registros não foram recriados. Rode de novo.' }
+  return { action: 'restored', diff, created: decision.diff.missing.length }
 }

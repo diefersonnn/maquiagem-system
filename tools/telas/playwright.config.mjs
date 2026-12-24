@@ -1,5 +1,5 @@
 // Testes de tela: o app de verdade, no navegador, com o Firebase do emulador e dados fictícios.
-// Rode com "npm run telas" (pede o Java 21, como os testes das regras).
+// Rode com "npm run telas" (pede o Java, como os testes das regras, e o WebKit: npx playwright install webkit).
 import { defineConfig, devices } from '@playwright/test'
 
 // O mesmo fuso das profissionais, para os dados de exemplo caírem nos horários certos
@@ -19,7 +19,7 @@ export default defineConfig({
   outputDir: 'resultados',
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
-    // O celular mais estreito que o app atende
+    // O celular mais estreito que o app atende (no iPhone, o mesmo tamanho com o WebKit)
     ...devices['Pixel 5'],
     viewport: { width: 360, height: 780 },
     locale: 'pt-BR',
@@ -28,9 +28,23 @@ export default defineConfig({
     contextOptions: { reducedMotion: 'reduce' },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    // Opcional: um Chromium já instalado no computador (CHROMIUM_PATH), em vez do baixado pelo Playwright
-    launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
   },
+  projects: [
+    // O Safari do iPhone (WebKit), antes dos outros: entrar, Hoje e o modo sem internet, que não mudam os
+    // dados. Foi no iPhone que o arquivo do calendário dava tela branca. Para pular: TELAS_SEM_IPHONE=1
+    ...(process.env.TELAS_SEM_IPHONE ? [] : [{
+      name: 'iphone',
+      testMatch: ['entrar.tela.mjs', 'sem-internet.tela.mjs'],
+      use: { ...devices['iPhone 13'], viewport: { width: 360, height: 780 } },
+    }]),
+    {
+      name: 'celular',
+      use: {
+        // Opcional: um Chromium já instalado no computador (CHROMIUM_PATH), em vez do baixado pelo Playwright
+        launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
+      },
+    },
+  ],
   webServer: {
     command: 'npm --prefix ../frontend run build && node telas/servir.mjs',
     cwd: '..',

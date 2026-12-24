@@ -6,11 +6,12 @@
  * Só usamos faixa de data com orderBy no mesmo campo, ou igualdade em um único campo
  * (clientId, status, appointmentId), ordenando no aparelho.
  *
- * Nada aqui grava sozinho: toda gravação parte de um toque da usuária.
+ * Nada aqui grava sozinho: toda gravação parte de um toque da usuária. A única exceção é a contagem
+ * de visitas (settings/visitas, ver domain/visits.ts), que é refeita ao abrir "Chamar de volta" uma vez por mês.
  */
 import {
-  deleteDoc, doc, getDocs, getDocsFromCache, limit, orderBy, query, serverTimestamp,
-  setDoc, Timestamp, updateDoc, where, writeBatch,
+  arrayRemove, arrayUnion, deleteDoc, deleteField, doc, getDoc, getDocFromCache, getDocs, getDocsFromCache, increment, limit, orderBy, query,
+  serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
   type DocumentData, type DocumentSnapshot, type Query, type QueryDocumentSnapshot, type WriteBatch,
 } from 'firebase/firestore'
 import { db } from './firebase'
@@ -20,6 +21,7 @@ import type { TenantTexts } from './domain/tenantType'
 import type {
   Appointment, AppointmentStatus, AppSettings, Client, ContactType, Financial, FinancialType,
   InventoryItem, PaymentMethod, Service,
+  Package,
 } from '@/types'
 import { atNoon, effectiveDay } from './domain/dates'
 import { isValidMoney, round2 } from './domain/money'
@@ -30,12 +32,17 @@ import { cleanDuration, findConflict } from './domain/slots'
 import { BLOCK_REASON_MAX, parseWorkingHours, type Block } from './domain/workingHours'
 import { fullName, healthConsent } from './domain/clients'
 import { cleanTags } from './domain/tags'
-import { cleanQuantity } from './domain/stock'
+import { cleanQuantity, storedQuantity } from './domain/stock'
 import type { ImportRow } from './domain/importContacts'
-import { addNote, cleanNotes, removeNote, type ClientNote } from './domain/notes'
+import { cleanNotes, planAddNote, type ClientNote } from './domain/notes'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { STARTER_PAYMENT_METHODS } from './domain/starter'
+import { PACKAGE_MAX_SESSIONS, validSessions } from './domain/packages'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
+import { parsePixSettings } from './domain/pix'
+import { visitStats, type VisitStats } from './domain/clients'
+import { encodeVisit, encodeVisits, touchesVisits, VISITS_DOC } from './domain/visits'
+import { DELETED_DOC } from './domain/deltaSync'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
 
@@ -128,8 +135,31 @@ export function toAppointment(snap: Snap): Appointment | null {
       : null,
     clientName: textOrNull(d.clientName),
     serviceName: textOrNull(d.serviceName),
+    packageId: idOrNull(d.packageId),
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
+  }
+}
+
+export function toPackage(snap: Snap): Package | null {
+  const d = dataOf(snap)
+  if (!d) return null
+  const total = num(d.total)
+  if (!validSessions(total)) return null
+  return {
+    id: snap.id,
+    clientId: text(d.clientId),
+    clientName: text(d.clientName),
+    serviceId: text(d.serviceId),
+    serviceName: text(d.serviceName) || 'Serviço',
+    total,
+    price: num(d.price),
+    paymentMethodId: idOrNull(d.paymentMethodId),
+    soldAt: toDate(d.soldAt) ?? toDate(d.createdAt) ?? new Date(0),
+    expiresAt: toDate(d.expiresAt),
+    notes: textOrNull(d.notes),
+    financialId: idOrNull(d.financialId),
+    createdAt: toDate(d.createdAt),
   }
 }
 
@@ -170,7 +200,7 @@ export function toInventoryItem(snap: Snap): InventoryItem | null {
     category: textOrNull(d.category),
     financialId: idOrNull(d.financialId),
     createdAt: toDate(d.createdAt),
-    quantity: cleanQuantity(d.quantity),
+    quantity: storedQuantity(d.quantity),
     minQuantity: cleanQuantity(d.minQuantity),
   }
 }
@@ -200,7 +230,9 @@ export function settingsFrom(entries: { id: string; value: string }[], defaults:
     birthdayTemplate: map.get(SETTING_KEYS.birthday)?.trim() || defaults.birthday,
     workingHours: parseWorkingHours(map.get(SETTING_KEYS.workingHours)),
     publicTimes: map.get(SETTING_KEYS.publicTimes) === '1',
+    pageBooking: map.get(SETTING_KEYS.pageBooking) === '1',
     hasWorkingHours: !!map.get(SETTING_KEYS.workingHours)?.trim(),
+    pix: parsePixSettings(map.get(SETTING_KEYS.pix)),
   }
 }
 
@@ -221,6 +253,7 @@ export const queries = {
   openAppointments: () => query(col('appointments'), where('status', 'in', ['SCHEDULED', 'CONFIRMED'])),
   completedAppointments: () => query(col('appointments'), where('status', '==', 'COMPLETED')),
   clientAppointments: (clientId: string) => query(col('appointments'), where('clientId', '==', clientId)),
+  clientPackages: (clientId: string) => query(col('packages'), where('clientId', '==', clientId)),
   financialsBetween: (start: Date, end: Date) =>
     query(col('financials'), where('date', '>=', ts(start)), where('date', '<=', ts(end)), orderBy('date', 'desc')),
   inventory: () => query(col('inventory'), orderBy('purchaseDate', 'desc')),
@@ -264,13 +297,17 @@ export function isReadOnly(): boolean {
  */
 export function commit(write: () => Promise<unknown>, ms = 6000): Promise<'saved' | 'queued'> {
   if (isReadOnly()) return Promise.reject(new Error(READ_ONLY_MESSAGE))
+  // Sem rede, não adianta esperar o servidor: responde já (depois dos erros de validação, que vêm antes)
+  const wait = typeof navigator !== 'undefined' && navigator.onLine === false ? 0 : ms
   return new Promise((resolve, reject) => {
     let timedOut = false
-    const timer = setTimeout(() => { timedOut = true; resolve('queued') }, ms)
+    const timer = setTimeout(() => { timedOut = true; resolve('queued') }, wait)
+    changePending(1)
     write().then(
-      () => { clearTimeout(timer); if (!timedOut) resolve('saved') },
+      () => { clearTimeout(timer); changePending(-1); if (!timedOut) resolve('saved') },
       err => {
         clearTimeout(timer)
+        changePending(-1)
         if (timedOut) lateErrorListeners.forEach(fn => fn(err))
         else reject(err)
       },
@@ -278,15 +315,34 @@ export function commit(write: () => Promise<unknown>, ms = 6000): Promise<'saved
   })
 }
 
+/** Gravações começadas nesta abertura do app e ainda sem confirmação do servidor. */
+let pendingWrites = 0
+const pendingListeners = new Set<(count: number) => void>()
+
+function changePending(delta: number) {
+  pendingWrites = Math.max(0, pendingWrites + delta)
+  pendingListeners.forEach(fn => fn(pendingWrites))
+}
+
+/** Avisa quantas alterações esperam a internet (chama já com o número atual). */
+export function onPendingWrites(fn: (count: number) => void): () => void {
+  pendingListeners.add(fn)
+  fn(pendingWrites)
+  return () => { pendingListeners.delete(fn) }
+}
+
 export function errorMessage(err: unknown, fallback = 'Não foi possível salvar. Tente de novo.'): string {
   const code = (err as { code?: unknown } | null)?.code
   if (code === 'permission-denied') return 'O banco recusou o pedido (permissão). Confira as regras do Firestore.'
   if (code === 'unavailable') return 'Sem conexão com o Firebase. Verifique a internet.'
+  // Cota diária do plano grátis (50 mil leituras, 20 mil gravações). Volta à meia-noite do Pacífico
+  if (code === 'resource-exhausted') return 'O limite diário do banco acabou. Volta sozinho de madrugada, entre 4h e 5h. O que você já salvou está guardado.'
   if (err instanceof Error && err.message && typeof code !== 'string') return err.message
   return fallback
 }
 
 // ─── Clientes ────────────────────────────────────────────────────────────────
+// Toda gravação aqui põe updatedAt: os aparelhos pedem ao banco só os cadastros mais novos (syncedClients.ts).
 
 export interface ClientInput {
   firstName: string
@@ -396,27 +452,38 @@ export async function importClients(rows: ImportRow[], onProgress?: (done: numbe
 
 // ─── Anotações com data ──────────────────────────────────────────────────────
 
-function writeLog(clientId: string, log: ClientNote[]) {
-  return commit(() => updateDoc(tenantDoc('clients', clientId), {
-    log: log.map(n => ({ id: n.id, at: Timestamp.fromDate(n.at), text: n.text })),
-    updatedAt: serverTimestamp(),
-  }))
+// Cada anotação entra e sai sozinha (arrayUnion/arrayRemove), sem regravar a lista: assim uma
+// anotação feita em outro aparelho, ou num aparelho sem internet, nunca apaga a outra.
+const storedNote = (n: ClientNote) => ({ id: n.id, at: Timestamp.fromDate(n.at), text: n.text })
+
+function changeLog(clientId: string, change: ReturnType<typeof arrayUnion>) {
+  return commit(() => updateDoc(tenantDoc('clients', clientId), { log: change, updatedAt: serverTimestamp() }))
 }
 
-/** Anota no topo da lista (a data é a do aparelho, para funcionar sem internet). */
-export function addClientNote(client: Client, text: string) {
-  return writeLog(client.id, addNote(client.log ?? [], text, new Date(), doc(col('clients')).id))
+/** Anota no topo da lista (a data é a do aparelho, para funcionar sem internet). Passando de 100, as mais antigas saem. */
+export async function addClientNote(client: Client, text: string) {
+  const { added, dropped } = planAddNote(client.log ?? [], text, new Date(), doc(col('clients')).id)
+  if (!added) return 'saved' as const
+  const result = await changeLog(client.id, arrayUnion(storedNote(added)))
+  if (dropped.length) changeLog(client.id, arrayRemove(...dropped.map(storedNote))).catch(() => { /* sai na próxima anotação */ })
+  return result
 }
 
 export function deleteClientNote(client: Client, noteId: string) {
-  return writeLog(client.id, removeNote(client.log ?? [], noteId))
+  const note = (client.log ?? []).find(n => n.id === noteId)
+  if (!note) return Promise.resolve('saved' as const)
+  return changeLog(client.id, arrayRemove(storedNote(note)))
 }
 
 /** Só exclui quem não tem atendimento: assim o histórico nunca fica sem dona. */
 export async function deleteClient(id: string) {
   const apts = await readQuery(query(col('appointments'), where('clientId', '==', id), limit(1)))
   if (!apts.empty) throw new Error('Este cadastro tem atendimentos no histórico e por isso não pode ser excluído.')
-  return commit(() => deleteDoc(tenantDoc('clients', id)))
+  // Anota a exclusão: os outros aparelhos só pedem ao banco o que mudou (ver syncedClients.ts)
+  const batch = writeBatch(db)
+  batch.delete(tenantDoc('clients', id))
+  batch.set(tenantDoc('settings', DELETED_DOC), { v: { [id]: serverTimestamp() } }, { merge: true })
+  return commit(() => batch.commit())
 }
 
 // ─── Serviços e formas de pagamento ──────────────────────────────────────────
@@ -429,6 +496,19 @@ export function saveService(input: { name: string; price: number; duration?: num
   const fields = { name, price: round2(input.price), duration: cleanDuration(input.duration) }
   if (id) return commit(() => updateDoc(tenantDoc('services', id), { ...fields, updatedAt: serverTimestamp() }))
   return commit(() => setDoc(doc(col('services')), { ...fields, active: true, createdAt: serverTimestamp() }))
+}
+
+/** Serviço novo, devolvendo o id (para já marcar no agendamento). */
+export async function createService(input: { name: string; price: number; duration?: number | null }): Promise<{ id: string; result: 'saved' | 'queued' }> {
+  const name = input.name.trim()
+  if (!name) throw new Error('Informe o nome do serviço')
+  if (!isValidMoney(input.price)) throw new Error('Informe um preço válido')
+  if (input.duration != null && cleanDuration(input.duration) === null) throw new Error('A duração vai de 5 min a 12 h')
+  const ref = doc(col('services'))
+  const result = await commit(() => setDoc(ref, {
+    name, price: round2(input.price), duration: cleanDuration(input.duration), active: true, createdAt: serverTimestamp(),
+  }))
+  return { id: ref.id, result }
 }
 
 /** Serviço sai da lista de escolha, mas continua no histórico. */
@@ -468,6 +548,8 @@ const SETTING_LABELS: Record<string, string> = {
   [SETTING_KEYS.birthday]: 'Mensagem de aniversário (WhatsApp)',
   [SETTING_KEYS.workingHours]: 'Horário de trabalho e almoço',
   [SETTING_KEYS.publicTimes]: 'Minha página mostra os horários livres',
+  [SETTING_KEYS.pix]: 'Chave Pix para pedir o sinal',
+  [SETTING_KEYS.pageBooking]: 'Clientes pedem horário pela Minha página',
 }
 
 export function saveSetting(key: string, value: string) {
@@ -509,6 +591,8 @@ export interface AppointmentInput {
   services: { id: string; name: string; price: number; duration: number | null }[] | null
   notes: string | null
   status: AppointmentStatus
+  /** Sessão de um pacote (null: atendimento avulso) */
+  packageId?: string | null
 }
 
 export class ConflictError extends Error {
@@ -590,6 +674,7 @@ export async function saveAppointment(
   }
 
   const ref = opts.id ? tenantDoc('appointments', opts.id) : doc(col('appointments'))
+  const before = opts.id ? await readAppointment(opts.id) : null
   const linked = opts.id ? await readLinkedFinancials(opts.id) : []
   const ops = planAppointmentFinancials({ id: ref.id, ...input }, linked, now)
 
@@ -606,13 +691,16 @@ export async function saveAppointment(
     deposit: round2(input.deposit),
     notes: input.notes?.trim() || null,
     status: input.status,
+    packageId: input.packageId || null,
     updatedAt: serverTimestamp(),
   }
   const batch = writeBatch(db)
   if (opts.id) batch.update(ref, fields)
   else batch.set(ref, { ...fields, createdAt: serverTimestamp() })
   applyFinancialOps(batch, ops)
-  return { id: ref.id, result: await commit(() => batch.commit()) }
+  const result = await commit(() => batch.commit())
+  if (touchesVisits(before, input)) refreshVisits([before?.clientId, input.clientId])
+  return { id: ref.id, result }
 }
 
 /** Feito, Faltou, Confirmou, Cancelado ou de volta para Agendado, com a receita acompanhando. */
@@ -621,7 +709,9 @@ export async function setAppointmentStatus(apt: SyncAppointment, status: Appoint
   const batch = writeBatch(db)
   batch.update(tenantDoc('appointments', apt.id), { status, updatedAt: serverTimestamp() })
   applyFinancialOps(batch, ops)
-  return commit(() => batch.commit())
+  const result = await commit(() => batch.commit())
+  if (touchesVisits(apt, { status })) refreshVisits([apt.clientId])
+  return result
 }
 
 export async function setAppointmentPayment(apt: SyncAppointment, paymentMethodId: string | null) {
@@ -632,13 +722,75 @@ export async function setAppointmentPayment(apt: SyncAppointment, paymentMethodI
   return commit(() => batch.commit())
 }
 
+/** O sinal chegou (pelo Pix, por exemplo): grava o valor e a receita do sinal entra no Caixa. */
+export async function setAppointmentDeposit(apt: SyncAppointment, deposit: number) {
+  if (!isValidMoney(deposit) || deposit <= 0) throw new Error('Informe um sinal válido')
+  if (deposit > apt.value) throw new Error('O sinal não pode ser maior que o valor')
+  const ops = planAppointmentFinancials({ ...apt, deposit }, await readLinkedFinancials(apt.id), new Date())
+  const batch = writeBatch(db)
+  batch.update(tenantDoc('appointments', apt.id), { deposit: round2(deposit), updatedAt: serverTimestamp() })
+  applyFinancialOps(batch, ops)
+  return commit(() => batch.commit())
+}
+
 /** Apaga o atendimento e as receitas dele (sinal e restante). */
 export async function deleteAppointment(id: string) {
+  const before = await readAppointment(id)
   const linked = await readQuery(query(col('financials'), where('appointmentId', '==', id)))
   const batch = writeBatch(db)
   batch.delete(tenantDoc('appointments', id))
   linked.docs.forEach(d => batch.delete(d.ref))
-  return commit(() => batch.commit())
+  // Anota a exclusão: os outros aparelhos só pedem ao banco o que mudou (ver lib/agenda.tsx)
+  batch.set(tenantDoc('settings', DELETED_DOC), { v: { [id]: serverTimestamp() } }, { merge: true })
+  const result = await commit(() => batch.commit())
+  if (touchesVisits(before, null)) refreshVisits([before?.clientId])
+  return result
+}
+
+/** O atendimento como está agora: do cache do aparelho quando já está lá (sem leitura cobrada). */
+async function readAppointment(id: string): Promise<Appointment | null> {
+  const ref = tenantDoc('appointments', id)
+  try {
+    const cached = await getDocFromCache(ref)
+    if (cached.exists()) return toAppointment(cached)
+  } catch { /* fora do cache */ }
+  try {
+    return toAppointment(await getDoc(ref))
+  } catch {
+    return null
+  }
+}
+
+// ─── Contagem de visitas (Chamar de volta) ───────────────────────────────────
+
+/**
+ * Refaz a linha de cada cliente na contagem, lendo só os atendimentos dela. Roda depois da gravação
+ * e nunca derruba quem chamou: se falhar, a recontagem do mês corrige.
+ */
+function refreshVisits(clientIds: (string | null | undefined)[]) {
+  const ids = [...new Set(clientIds.filter((id): id is string => !!id))]
+  if (!ids.length || isReadOnly()) return
+  void Promise.all(ids.map(async id => {
+    const snap = await readQuery(queries.clientAppointments(id))
+    const apts = snap.docs.map(toAppointment).filter((a): a is Appointment => !!a)
+    const row = encodeVisit(visitStats(apts).get(id) ?? { count: 0, total: 0, last: null })
+    return [id, row ?? deleteField()] as const
+  })).then(rows => commit(() => setDoc(tenantDoc('settings', VISITS_DOC), { v: Object.fromEntries(rows) }, { merge: true })))
+    .catch(err => console.error('Contagem de visitas não atualizada', err))
+}
+
+/**
+ * Refaz a contagem do zero com todos os atendimentos feitos e grava (menos para o suporte).
+ * Só grava o que veio do servidor: o cache do aparelho pode ter só uma parte dos atendimentos.
+ */
+export async function recountVisits(save: boolean): Promise<Map<string, VisitStats>> {
+  const snap = await readQuery(queries.completedAppointments())
+  const stats = visitStats(snap.docs.map(toAppointment).filter((a): a is Appointment => !!a))
+  if (save && !snap.metadata.fromCache && !isReadOnly()) {
+    commit(() => setDoc(tenantDoc('settings', VISITS_DOC), { v: encodeVisits(stats), countedAt: serverTimestamp() }))
+      .catch(err => console.error('Contagem de visitas não gravada', err))
+  }
+  return stats
 }
 
 // ─── Lançamentos avulsos ─────────────────────────────────────────────────────
@@ -715,15 +867,71 @@ export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
   return commit(() => batch.commit())
 }
 
-/** "Usei 1": baixa uma unidade da compra (nunca abaixo de zero). */
+// ─── Pacotes de sessões ──────────────────────────────────────────────────────
+
+export interface PackageInput {
+  clientId: string
+  clientName: string
+  serviceId: string
+  serviceName: string
+  total: number
+  price: number
+  paymentMethodId: string | null
+  soldAt: Date
+  expiresAt: Date | null
+  notes: string | null
+}
+
+/** Vende o pacote: o valor entra no Caixa no dia da venda; as sessões depois saem com valor 0. */
+export function savePackage(input: PackageInput) {
+  if (!input.clientId) throw new Error('Escolha a cliente')
+  if (!input.serviceId) throw new Error('Escolha o serviço')
+  if (!validSessions(input.total)) throw new Error(`O pacote vai de 1 a ${PACKAGE_MAX_SESSIONS} sessões`)
+  if (!isValidMoney(input.price)) throw new Error('Informe um valor válido')
+  if (Number.isNaN(input.soldAt.getTime())) throw new Error('Data inválida')
+  if (input.expiresAt && input.expiresAt.getTime() < input.soldAt.getTime()) throw new Error('A validade não pode ser antes da venda')
+  const batch = writeBatch(db)
+  const ref = doc(col('packages'))
+  const price = round2(input.price)
+  const finRef = price > 0 ? doc(col('financials')) : null
+  batch.set(ref, {
+    clientId: input.clientId, clientName: input.clientName, serviceId: input.serviceId, serviceName: input.serviceName,
+    total: input.total, price, paymentMethodId: input.paymentMethodId, soldAt: ts(input.soldAt),
+    expiresAt: input.expiresAt ? ts(input.expiresAt) : null, notes: input.notes?.trim() || null,
+    financialId: finRef?.id ?? null, createdAt: serverTimestamp(),
+  })
+  if (finRef) {
+    batch.set(finRef, {
+      type: 'INCOME', kind: null, clientId: input.clientId, appointmentId: null, inventoryId: null, packageId: ref.id,
+      paymentMethodId: input.paymentMethodId, description: `Pacote ${input.total}x ${input.serviceName} - ${input.clientName}`,
+      value: price, date: ts(input.soldAt), category: 'Pacote', createdAt: serverTimestamp(),
+    })
+  }
+  return commit(() => batch.commit())
+}
+
+/** Apaga o pacote e a receita da venda. Só para pacote sem nenhum atendimento ligado (a tela confere). */
+export function deletePackage(pkg: Package) {
+  const batch = writeBatch(db)
+  batch.delete(tenantDoc('packages', pkg.id))
+  if (pkg.financialId) batch.delete(tenantDoc('financials', pkg.financialId))
+  return commit(() => batch.commit())
+}
+
+/**
+ * "Usei 1": baixa uma unidade da compra. Desconta no banco (increment), e não a partir do que o
+ * aparelho viu: duas baixas ao mesmo tempo, ou uma feita sem internet, contam as duas.
+ */
 export function takeOneUnit(item: Pick<InventoryItem, 'id' | 'quantity'>) {
   if (!item.quantity || item.quantity <= 0) return Promise.reject(new Error('Este produto já acabou'))
-  return commit(() => updateDoc(tenantDoc('inventory', item.id), { quantity: item.quantity! - 1, updatedAt: serverTimestamp() }))
+  return commit(() => updateDoc(tenantDoc('inventory', item.id), { quantity: increment(-1), updatedAt: serverTimestamp() }))
 }
 
 export function deletePurchase(item: InventoryItem) {
   const batch = writeBatch(db)
   batch.delete(tenantDoc('inventory', item.id))
   if (item.financialId) batch.delete(tenantDoc('financials', item.financialId))
+  // Anota a exclusão: os outros aparelhos só pedem ao banco o que mudou (ver lib/live.ts, useInventory)
+  batch.set(tenantDoc('settings', DELETED_DOC), { v: { [item.id]: serverTimestamp() } }, { merge: true })
   return commit(() => batch.commit())
 }

@@ -1,0 +1,33 @@
+name: Auditoria semanal
+
+# Confere toda segunda-feira se apareceu falha de segurança nova nas bibliotecas, mesmo com o
+# repositório parado. Não abre PR nem grava nada: se achar falha grave, o job fica vermelho em
+# Actions e o GitHub manda e-mail ao dono. Para rodar na hora: Actions › Auditoria semanal › Run workflow.
+# O GitHub pausa agendamentos depois de 60 dias sem nenhum commit; aí é só religar em Actions.
+
+on:
+  schedule:
+    - cron: '0 11 * * 1' # segunda, 8h de Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  auditoria:
+    name: Falhas de segurança nas bibliotecas
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pasta: [frontend, tools]
+    defaults:
+      run:
+        working-directory: ${{ matrix.pasta }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      # Lê só o package-lock: não instala nada
+      - run: npm audit --audit-level=high --package-lock-only

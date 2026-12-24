@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { Client } from '@/types'
 import Sheet, { useChanged } from '@/components/ui/Sheet'
+import { FieldError, useFieldError } from '@/components/ui/FieldError'
 import { useToast } from '@/app/providers'
 import { useRefData } from '@/lib/refdata'
 import { createClient, errorMessage, updateClient, type ClientInput } from '@/lib/firestore'
@@ -13,6 +14,8 @@ import { formatDate } from '@/lib/utils'
 import ContactField, { useContactInput } from './ContactField'
 import { findDuplicate } from './duplicates'
 import TagField from './TagField'
+import MessageButton from './MessageButton'
+import { healthConsentMessage } from '@/lib/domain/messages'
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 
@@ -42,6 +45,7 @@ export default function ClientFormSheet({
   const [notes, setNotes] = useState(client?.notes ?? '')
   const [tags, setTags] = useState<string[]>(client?.tags ?? [])
   const [error, setError] = useState('')
+  const field = useFieldError()
   const [saving, setSaving] = useState(false)
   const dirty = useChanged([firstName, lastName, contact.type, contact.value, bDay, bMonth, skinType, allergies, consent, preferences, notes, tags])
 
@@ -53,13 +57,14 @@ export default function ClientFormSheet({
 
   const submit = async () => {
     setError('')
-    if (!firstName.trim()) return setError('Informe o nome')
-    if (!contact.valid && !contactUnchanged) return setError(contact.value ? 'Confira o contato' : 'Informe o contato')
-    if (duplicate) return setError(`Já existe ${fullName(duplicate)} com este contato`)
-    if (!!bDay !== !!bMonth) return setError('Escolha o dia e o mês do aniversário')
+    field.clear()
+    if (!firstName.trim()) return field.fail('client-first', 'Informe o nome')
+    if (!contact.valid && !contactUnchanged) return field.fail('client-contact', contact.value ? 'Confira o contato' : 'Informe o contato')
+    if (duplicate) return field.fail('client-contact', `Já existe ${fullName(duplicate)} com este contato`)
+    if (!!bDay !== !!bMonth) return field.fail(bDay ? 'client-bmonth' : 'client-bday-day', 'Escolha o dia e o mês do aniversário')
     const birthdayValue = bDay && bMonth ? toBirthday(Number(bDay), Number(bMonth)) : ''
-    if (birthdayValue && !parseBirthday(birthdayValue)) return setError('Esse dia não existe no mês escolhido')
-    if (healthConsent(allergies, consent, client?.healthConsentAt) === 'missing') return setError('Marque que a pessoa autorizou anotar as alergias, ou deixe o campo vazio')
+    if (birthdayValue && !parseBirthday(birthdayValue)) return field.fail('client-bday-day', 'Esse dia não existe no mês escolhido')
+    if (healthConsent(allergies, consent, client?.healthConsentAt) === 'missing') return field.fail('client-consent', 'Marque que a pessoa autorizou anotar as alergias, ou deixe o campo vazio')
 
     const input: ClientInput = {
       firstName, lastName, ...contact.fields(),
@@ -99,11 +104,12 @@ export default function ClientFormSheet({
         </div>
       }
     >
-      <div className="space-y-5 pt-1">
+      <div className="space-y-5 pt-1" onChange={field.onEdit}>
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="label" htmlFor="client-first">Nome</label>
-            <input id="client-first" className="input" value={firstName} onChange={e => setFirstName(e.target.value)} autoCapitalize="words" autoComplete="off" />
+            <input id="client-first" className="input" value={firstName} onChange={e => setFirstName(e.target.value)} autoCapitalize="words" autoComplete="off" {...field.props('client-first')} />
+            <FieldError id="client-first">{field.of('client-first')}</FieldError>
           </div>
           <div>
             <label className="label" htmlFor="client-last">Sobrenome</label>
@@ -113,7 +119,7 @@ export default function ClientFormSheet({
 
         <div>
           <label className="label" htmlFor="client-contact">Contato</label>
-          <ContactField id="client-contact" contact={contact} onChange={() => setError('')} />
+          <ContactField id="client-contact" contact={contact} error={field.of('client-contact')} onChange={() => { setError(''); field.clear() }} />
           {duplicate && (
             <p className="mt-2 rounded-2xl bg-goldbg text-goldink p-3 text-[15px]">
               Já existe {fullName(duplicate)} com este contato.
@@ -128,15 +134,17 @@ export default function ClientFormSheet({
             <div>
               <span className="label" id="client-bday">Aniversário</span>
               <div className="grid grid-cols-[6rem_1fr] gap-2" role="group" aria-labelledby="client-bday">
-                <select className="select" value={bDay} onChange={e => setBDay(e.target.value)} aria-label="Dia do aniversário">
+                <select id="client-bday-day" className="select" value={bDay} onChange={e => setBDay(e.target.value)} aria-label="Dia do aniversário" {...field.props('client-bday-day')}>
                   <option value="">Dia</option>
                   {Array.from({ length: 31 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
                 </select>
-                <select className="select" value={bMonth} onChange={e => setBMonth(e.target.value)} aria-label="Mês do aniversário">
+                <select id="client-bmonth" className="select" value={bMonth} onChange={e => setBMonth(e.target.value)} aria-label="Mês do aniversário" {...field.props('client-bmonth')}>
                   <option value="">Mês</option>
                   {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
                 </select>
               </div>
+              <FieldError id="client-bday-day">{field.of('client-bday-day')}</FieldError>
+              <FieldError id="client-bmonth">{field.of('client-bmonth')}</FieldError>
             </div>
 
             <div>
@@ -156,12 +164,24 @@ export default function ClientFormSheet({
               <p className="hint">Aparece em destaque no agendamento. É informação de saúde: anote só com a autorização da pessoa.</p>
               {allergies.trim() !== '' && (
                 <label className="mt-2 flex items-start gap-3 text-[15px] cursor-pointer">
-                  <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-brand" checked={consent} onChange={e => setConsent(e.target.checked)} />
+                  <input id="client-consent" type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-brand" checked={consent} onChange={e => setConsent(e.target.checked)} {...field.props('client-consent')} />
                   <span>
                     A pessoa autorizou anotar
                     {consent && client?.healthConsentAt && <span className="block text-muted">Desde {formatDate(client.healthConsentAt)}</span>}
                   </span>
                 </label>
+              )}
+              <FieldError id="client-consent">{field.of('client-consent')}</FieldError>
+              {allergies.trim() !== '' && !consent && contact.valid && (
+                <div className="mt-2 space-y-1">
+                  <p className="hint">Ainda não perguntou? Mande a pergunta pronta e marque quando ela responder que sim.</p>
+                  <MessageButton
+                    client={{ ...client, firstName, ...contact.fields() } as Client}
+                    message={healthConsentMessage(firstName, allergies)}
+                    label="Pedir a autorização"
+                    variant="outline"
+                  />
+                </div>
               )}
             </div>
 

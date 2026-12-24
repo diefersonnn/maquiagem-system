@@ -3,6 +3,7 @@
  * - Páginas: busca na rede primeiro e guarda uma cópia; sem rede, usa a cópia.
  * - Arquivos do build (/_next/static) e ícones: do cache primeiro (o nome já muda a cada versão).
  * - Dados (Firestore) nunca passam por aqui: o próprio Firebase guarda a cópia no aparelho.
+ * - Avisos no celular: mostra o que o servidor das páginas mandou e, ao tocar, abre a tela do aviso.
  */
 const VERSION = 'blush-v1'
 const PAGES = `${VERSION}-pages`
@@ -10,10 +11,25 @@ const ASSETS = `${VERSION}-assets`
 const MAX_ASSETS = 250
 const START_PAGES = ['/dashboard', '/schedule', '/clients', '/cliente', '/financial', '/close-day', '/settings', '/login']
 
+/** Arquivos do build citados nas páginas guardadas: sem eles, a página sem internet fica em "Abrindo…". */
+async function cacheBuildFiles(pages) {
+  const files = new Set()
+  for (const key of await pages.keys()) {
+    const html = await (await pages.match(key)).text()
+    for (const [path] of html.matchAll(/\/_next\/static\/[^"'\s)\\]+/g)) files.add(path)
+  }
+  const assets = await caches.open(ASSETS)
+  await Promise.all([...files].map(file => assets.add(file).catch(() => undefined)))
+}
+
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(PAGES)
-      .then(cache => Promise.all(START_PAGES.map(p => cache.add(p).catch(() => undefined))))
+      .then(async cache => {
+        await Promise.all(START_PAGES.map(p => cache.add(p).catch(() => undefined)))
+        // Já na primeira visita, e não só a partir da segunda: quem abre uma vez e fica sem rede consegue abrir de novo
+        await cacheBuildFiles(cache).catch(() => undefined)
+      })
       .then(() => self.skipWaiting()),
   )
 })
@@ -81,4 +97,38 @@ self.addEventListener('fetch', event => {
   if (url.pathname.endsWith('.txt')) {
     event.respondWith(networkFirst(request, url.pathname))
   }
+})
+
+self.addEventListener('push', event => {
+  let notice = null
+  try { notice = event.data?.json() } catch { /* aviso sem texto: mostra o genérico */ }
+  const title = notice?.title || 'Blush'
+  const shown = self.registration.showNotification(title, {
+    body: notice?.body ?? '',
+    tag: notice?.tag,
+    renotify: Boolean(notice?.tag),
+    icon: '/icons/icon-192.png',
+    data: { url: notice?.url ?? '/dashboard' },
+  })
+  const badge = typeof notice?.badge === 'number' && self.navigator.setAppBadge
+    ? self.navigator.setAppBadge(notice.badge).catch(() => undefined)
+    : undefined
+  event.waitUntil(Promise.all([shown, badge]))
+})
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close()
+  const path = event.notification.data?.url ?? '/dashboard'
+  // Só telas do próprio app
+  let url = new URL(typeof path === 'string' ? path : '/dashboard', self.location.origin)
+  if (url.origin !== self.location.origin) url = new URL('/dashboard', self.location.origin)
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const tab = open.find(c => new URL(c.url).origin === self.location.origin)
+    if (tab) {
+      await tab.focus()
+      return tab.navigate(url.href).catch(() => undefined)
+    }
+    return self.clients.openWindow(url.href)
+  })())
 })

@@ -13,7 +13,8 @@ import { savedSupportChoice } from './support'
 export type TenantState =
   | { status: 'loading' | 'none' | 'offline' }
   /** Para o suporte, a assinatura vem vazia: ele não tem vencimento */
-  | { status: 'ready'; support: boolean; subscription: Subscription }
+  /** terms: versão dos termos que a dona confirmou ter lido no app (users.termos), se confirmou */
+  | { status: 'ready'; support: boolean; subscription: Subscription; terms: string | null }
   /** Conta de suporte que ainda não escolheu o espaço */
   | { status: 'choose'; name: string }
   | { status: 'error'; error: FirestoreError }
@@ -34,12 +35,13 @@ export function useTenantAccess(uid: string | null): TenantState {
   useEffect(() => {
     if (!uid) return
     const update = (access: TenantState) => setState({ uid, access })
-    const open = (tenantId: string, support: boolean, subscription: Subscription) => {
+    const open = (tenantId: string, support: boolean, subscription: Subscription, terms: string | null = null) => {
       if (!openTenant(tenantId)) return window.location.reload()
       setPaidUntil(subscription.paidUntil)
       setState(s => {
-        const same = s.uid === uid && s.access.status === 'ready' && JSON.stringify(s.access.subscription) === JSON.stringify(subscription)
-        return same ? s : { uid, access: { status: 'ready', support, subscription } }
+        const same = s.uid === uid && s.access.status === 'ready' && s.access.terms === terms
+          && JSON.stringify(s.access.subscription) === JSON.stringify(subscription)
+        return same ? s : { uid, access: { status: 'ready', support, subscription, terms } }
       })
     }
     const timer = setTimeout(() => update({ status: 'offline' }), SERVER_TIMEOUT_MS)
@@ -64,7 +66,8 @@ export function useTenantAccess(uid: string | null): TenantState {
         if (access.kind === 'none') return update({ status: 'none' })
         if (access.kind === 'tenant') {
           if (!snap.metadata.fromCache) recordAccess(toDate(snap.data()?.ultimoAcesso))
-          return open(access.tenantId, false, toSubscription(snap.data() ?? {}))
+          const terms = snap.data()?.termos
+          return open(access.tenantId, false, toSubscription(snap.data() ?? {}), typeof terms === 'string' ? terms : null)
         }
         const choice = savedSupportChoice(uid)
         if (choice) open(choice.tenantId, true, toSubscription({}))

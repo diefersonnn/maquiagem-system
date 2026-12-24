@@ -47,8 +47,9 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* Cor cheia: contraste de 5,4:1 no claro e 6,4:1 no escuro (a WCAG 1.4.11 pede 3:1) */
   :focus-visible {
-    outline: 3px solid rgb(var(--c-brand) / 0.45);
+    outline: 3px solid rgb(var(--c-brand));
     outline-offset: 2px;
   }
 
@@ -87,7 +88,7 @@
 
   .input {
     @apply w-full min-h-12 px-4 rounded-2xl bg-card border border-line text-base text-ink placeholder:text-muted
-      outline-none focus:border-brand/60 focus:ring-4 focus:ring-brand/15 transition;
+      outline-none focus:border-brand focus:ring-1 focus:ring-brand transition;
   }
   .input[aria-invalid='true'] {
     @apply border-red-600 dark:border-red-400;

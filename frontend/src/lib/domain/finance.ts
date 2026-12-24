@@ -9,7 +9,7 @@
  * - Editar o atendimento atualiza a receita; tirar o Feito apaga o restante.
  */
 import type { AppointmentStatus } from '@/types'
-import { isValidMoney, round2, safeMoney } from './money'
+import { round2, safeMoney } from './money'
 import { isActive, isOpen } from './status'
 
 export interface SyncAppointment {
@@ -187,6 +187,3 @@ export function dayCloseSummary<T extends MoneyAppointment & { paymentMethodId: 
   }
 }
 
-export function isValidAmount(n: unknown): n is number {
-  return isValidMoney(n)
-}

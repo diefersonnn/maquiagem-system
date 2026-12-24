@@ -167,7 +167,7 @@ function Purchases({ month, onOpen, onNew }: { month: Date; onOpen: (item: Inven
   return (
     <div className="space-y-3">
       {all && <Stock items={all} />}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Segmented<'mes' | 'todas'>
           label="Quais compras"
           value={scope}
@@ -279,7 +279,8 @@ function Caixa() {
 
   const changeTab = (next: Tab) => {
     if (next === tab) return
-    if (next === 'resumo') go({ tab: next, year: month.getFullYear() }) // abre no ano do mês que estava na tela
+    // Abre no mês que estava na tela: lê só aquele mês. "Ano todo" fica a um toque
+    if (next === 'resumo') go({ tab: next, month })
     else if (tab === 'resumo') go({ tab: next, month: detailMonth ?? (summaryYear === now.getFullYear() ? null : new Date(summaryYear, 11, 1)) })
     else go({ tab: next, month })
   }
@@ -333,7 +334,7 @@ function Caixa() {
             <button type="button" className="icon-btn" onClick={() => go({ tab, month: addMonths(month, -1) })} aria-label="Mês anterior">
               <ChevronLeft size={22} />
             </button>
-            <span className="font-semibold text-[17px]">{monthName}</span>
+            <span className="min-w-0 text-center font-semibold text-[17px]">{monthName}</span>
             <button type="button" className="icon-btn" onClick={() => go({ tab, month: addMonths(month, 1) })} aria-label="Próximo mês">
               <ChevronRight size={22} />
             </button>

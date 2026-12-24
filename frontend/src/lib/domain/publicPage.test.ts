@@ -3,7 +3,7 @@ import { cleanPage, cleanPhoto, PAGE_LIMITS, PHOTO_MAX_BYTES, RESERVED_SLUGS, sl
 
 const page: PublicPage = {
   slug: 'ana-exemplo', name: 'Ana Exemplo', city: 'São Paulo', about: 'Maquiagem para festas.', phone: '00900000000', instagram: 'ana.exemplo',
-  services: [{ id: 's1', name: 'Maquiagem social', price: 150 }, { id: 's2', name: 'Noiva', price: null }], showTimes: false,
+  services: [{ id: 's1', name: 'Maquiagem social', price: 150 }, { id: 's2', name: 'Noiva', price: null }], showTimes: false, hideFromSearch: false, booking: false,
 }
 
 describe('endereço da página', () => {
@@ -32,6 +32,10 @@ describe('conteúdo da página', () => {
     expect(cleanPage(page)).toEqual(page)
     expect(cleanPage({ ...page, name: '  Ana \n Exemplo ', phone: '(00) 90000-0000', instagram: '@Ana.Exemplo', clientes: ['x'], services: [{ ...page.services[0], segredo: 1 }] }))
       .toEqual({ ...page, services: [page.services[0]] })
+    // Páginas publicadas antes da opção continuam aparecendo no Google
+    const { hideFromSearch: _hide, ...old } = page
+    expect(cleanPage(old).hideFromSearch).toBe(false)
+    expect(cleanPage({ ...page, hideFromSearch: 'sim' }).hideFromSearch).toBe(false)
   })
 
   it('preço zero, negativo ou inválido não aparece', () => {

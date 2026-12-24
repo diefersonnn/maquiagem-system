@@ -10,6 +10,8 @@ import { EmptyState, ListSkeleton, SectionTitle } from '@/components/ui/bits'
 import AppointmentRow from '@/components/appointments/AppointmentRow'
 import { useAgendaActions } from '@/components/appointments/AgendaActions'
 import MessageButton from '@/components/clients/MessageButton'
+import RemindTomorrow from '@/components/appointments/RemindTomorrow'
+import PageRequests from '@/components/appointments/PageRequests'
 import BackupReminder from '@/components/settings/BackupReminder'
 import LowStockNotice from '@/components/finance/LowStockNotice'
 import StarterNotice from '@/components/layout/StarterNotice'
@@ -18,7 +20,7 @@ import { useAppointmentsBetween, useOpenAppointments } from '@/lib/live'
 import { useAppointmentViews, useRefData } from '@/lib/refdata'
 import { useNow } from '@/lib/hooks'
 import { useStatusWrite } from '@/lib/useStatusWrite'
-import { formatCurrency, formatTime } from '@/lib/utils'
+import { endTime, formatCurrency, formatTime } from '@/lib/utils'
 import { fullName, isBirthdayToday } from '@/lib/domain/clients'
 import { greetingTitle, longDay, parseDateInput, toDateInput, untilLabel } from '@/lib/domain/dates'
 import { dayCloseSummary, expectedTotal, remaining } from '@/lib/domain/finance'
@@ -118,7 +120,9 @@ export default function TodayPage() {
         )}
       </p>
 
-      <StarterNotice />
+      {/* Com atendimento a seguir, ele vem primeiro e os primeiros passos descem */}
+      {!next && <StarterNotice />}
+      <PageRequests />
 
       {!todayQuery.loading && !next && <PendingNotice {...pending} className="mt-4" />}
 
@@ -145,7 +149,7 @@ export default function TodayPage() {
                 <span className="flex items-baseline gap-2.5 mt-1.5">
                   <span className="font-display text-[34px] font-semibold num leading-none">{formatTime(next.date)}</span>
                   {next.duration ? (
-                    <span className="text-[15px] text-muted num">até {formatTime(new Date(next.date.getTime() + next.duration * 60_000))}</span>
+                    <span className="text-[15px] text-muted num">até {endTime(next)}</span>
                   ) : null}
                 </span>
                 <span className="block text-[19px] font-semibold leading-snug break-words mt-2">{next.clientLabel}</span>
@@ -214,6 +218,8 @@ export default function TodayPage() {
         </>
       )}
 
+      {next && <StarterNotice />}
+
       {birthdays.length > 0 && (
         <>
           <SectionTitle>Aniversário hoje</SectionTitle>
@@ -230,6 +236,8 @@ export default function TodayPage() {
           </div>
         </>
       )}
+
+      {open && <RemindTomorrow open={open} now={now} />}
 
       <SectionTitle action={<Link href="/schedule" className="text-brand font-semibold min-h-12 inline-flex items-center">Agenda</Link>}>
         Próximos dias

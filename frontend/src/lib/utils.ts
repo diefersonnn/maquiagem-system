@@ -39,3 +39,8 @@ export function formatDateTime(date: string | Date | null | undefined): string {
 export function formatTime(date: string | Date | null | undefined): string {
   return formatDate(date, 'HH:mm')
 }
+
+/** Hora em que o atendimento termina ("15:30"), ou '' sem duração. */
+export function endTime(apt: { date: Date; duration?: number | null }): string {
+  return apt.duration ? formatTime(new Date(apt.date.getTime() + apt.duration * 60_000)) : ''
+}

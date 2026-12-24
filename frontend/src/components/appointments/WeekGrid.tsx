@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import { isSameDay } from 'date-fns'
 import { AlertCircle, Ban, Check, CheckCheck, Clock, Plus, X, type LucideIcon } from 'lucide-react'
 import type { AppointmentView } from '@/types'
-import { cn, formatCurrency, formatTime } from '@/lib/utils'
+import { cn, endTime, formatCurrency, formatTime } from '@/lib/utils'
 import { longDay } from '@/lib/domain/dates'
 import { isActive, isOpen, STATUS_LABEL } from '@/lib/domain/status'
 import { capitalize, plural } from '@/lib/domain/text'
@@ -43,7 +43,7 @@ function AppointmentBox({ item, apt, now, onOpen }: { item: GridItem<Appointment
   const nameLines = lines >= 4 && !narrow ? 2 : 1
   const showService = lines > nameLines + 1
   const status = `${look.label} · ${formatTime(apt.date)}`
-  const until = apt.duration ? `, até ${formatTime(new Date(apt.date.getTime() + apt.duration * 60_000))}` : ''
+  const until = apt.duration ? `, até ${endTime(apt)}` : ''
   const end = `${until}, ${formatCurrency(apt.value)}`
   // O que não coube escrito vai para o leitor de tela e para a dica do mouse
   const unseen = (text: string) => <span className="sr-only">, {text}</span>

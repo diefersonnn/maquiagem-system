@@ -11,7 +11,7 @@ import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
 import { exampleBackup } from './exemplo.mjs'
 import {
-  brokenLinks, countDocs, decide, MAX_DOCS, migrate, readBackup, readTarget, refusal, summarize, TENANT_TYPES,
+  brokenLinks, countDocs, decide, decideRestore, MAX_DOCS, migrate, readBackup, readTarget, refusal, restore, summarize, TENANT_TYPES,
 } from './migracao.mjs'
 
 const HELP = `
@@ -19,7 +19,7 @@ Uso: node migrar.mjs [opções]
 
   --backup <arquivo>   arquivo .json do botão "Baixar backup"
   --exemplo            usa um backup fictício no lugar do arquivo
-  --ensaio             faz a migração inteira num banco temporário deste computador (pede Java 21)
+  --ensaio             faz a migração inteira num banco temporário deste computador (pede Java 25)
 
 Para um projeto Firebase de verdade:
   --projeto <id>       projeto de destino
@@ -29,13 +29,16 @@ Para um projeto Firebase de verdade:
   --espaco <nome>      nome do espaço (do negócio)
   --tipo <tipo>        ${TENANT_TYPES.join(' ou ')} (padrão: maquiagem)
   --gravar             grava de verdade; sem isto, só confere
+
+  --restaurar          para uma conta que JÁ usa o app: recria só os registros que o backup tem e o espaço
+                       perdeu. Nunca muda nem apaga o que está lá. Pede --projeto, --chave e --email
 `
 
 const REHEARSAL_PROJECT = 'demo-blush'
 const REHEARSAL_ACCOUNT = { email: 'ensaio@exemplo.com', name: 'Ensaio', tenantName: 'Ensaio' }
 const LABELS = {
   clients: 'Clientes', appointments: 'Atendimentos', financials: 'Lançamentos do Caixa', inventory: 'Compras',
-  services: 'Serviços', paymentMethods: 'Formas de pagamento', settings: 'Ajustes',
+  services: 'Serviços', paymentMethods: 'Formas de pagamento', settings: 'Ajustes', blocks: 'Horários bloqueados',
 }
 
 const money = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -55,7 +58,7 @@ function parseOptions() {
       backup: { type: 'string' }, exemplo: { type: 'boolean' }, ensaio: { type: 'boolean' },
       projeto: { type: 'string' }, chave: { type: 'string' }, email: { type: 'string' }, nome: { type: 'string' },
       espaco: { type: 'string' }, tipo: { type: 'string', default: 'maquiagem' },
-      gravar: { type: 'boolean' }, ajuda: { type: 'boolean' },
+      gravar: { type: 'boolean' }, restaurar: { type: 'boolean' }, ajuda: { type: 'boolean' },
     },
   })
   if (!!values.backup === !!values.exemplo) throw new Error('Informe --backup <arquivo> ou --exemplo.')
@@ -63,7 +66,8 @@ function parseOptions() {
   if (values.ensaio && (values.projeto || values.chave || values.gravar)) {
     throw new Error('O ensaio usa um banco temporário: tire --projeto, --chave e --gravar.')
   }
-  const required = values.gravar ? ['projeto', 'chave', 'email', 'nome', 'espaco'] : values.projeto || values.chave ? ['projeto', 'chave', 'email'] : []
+  if (values.restaurar && values.ensaio) throw new Error('--restaurar é para um projeto de verdade: tire --ensaio.')
+  const required = values.restaurar ? ['projeto', 'chave', 'email'] : values.gravar ? ['projeto', 'chave', 'email', 'nome', 'espaco'] : values.projeto || values.chave ? ['projeto', 'chave', 'email'] : []
   const missing = required.filter(name => !values[name]?.trim())
   if (missing.length > 0) throw new Error(`Faltam opções: ${missing.map(n => `--${n}`).join(', ')}.`)
   return values
@@ -122,6 +126,25 @@ async function connect(options) {
   return { app: initializeApp({ credential: cert(key), projectId: options.projeto }), account }
 }
 
+async function restoreSpace(db, uid, backup, write) {
+  if (!write) {
+    const decision = decideRestore(backup, await readTarget(db, uid), uid)
+    showDiff(decision.diff)
+    if (decision.action === 'blocked') throw new Error(decision.reason)
+    for (const { name, id } of decision.diff.missing.slice(0, 20)) line(LABELS[name] ?? name, id)
+    if (decision.diff.missing.length > 20) console.log(`  ... e mais ${decision.diff.missing.length - 20}`)
+    return console.log(decision.action === 'nothing'
+      ? '\nNão falta nada no espaço. Nada a gravar.'
+      : `\nConferência feita, nada foi gravado. Com --gravar, serão recriados ${decision.diff.missing.length} registros.`)
+  }
+  const result = await restore(db, uid, backup, (done, all) => console.log(`  recriados ${done} de ${all}`))
+  showDiff(result.diff)
+  if (result.action === 'blocked') throw new Error(result.reason)
+  console.log(result.action === 'nothing'
+    ? '\nNão faltava nada. Nada foi gravado.'
+    : `\nRestauração concluída: ${result.created} registros recriados. O que mudou depois do backup ficou como estava.`)
+}
+
 async function main() {
   if (process.env.MIGRAR_ARGS) {
     process.chdir(process.env.MIGRAR_CWD)
@@ -151,6 +174,7 @@ async function main() {
   const db = getFirestore(app)
 
   console.log(`\nDestino: projeto ${project}, espaço ${uid}`)
+  if (options.restaurar) return restoreSpace(db, uid, backup, options.gravar)
   if (!options.gravar && !options.ensaio) {
     const decision = decide(backup, await readTarget(db, uid), uid)
     showDiff(decision.diff)

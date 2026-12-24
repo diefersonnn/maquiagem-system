@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCurrency, heroNumberClass } from './utils'
+import { endTime, formatCurrency, heroNumberClass } from './utils'
 
 describe('formatCurrency', () => {
   it('mostra centavos só quando existem', () => {
@@ -16,5 +16,13 @@ describe('heroNumberClass', () => {
     expect(heroNumberClass(formatCurrency(10288.89))).toBe('text-[40px]')
     expect(heroNumberClass(formatCurrency(123466.68))).toBe('text-[34px]')
     expect(heroNumberClass(formatCurrency(1234567.89))).toBe('text-[34px]')
+  })
+})
+
+describe('endTime', () => {
+  it('soma a duração ao começo, e fica vazio sem duração', () => {
+    const date = new Date(2026, 11, 24, 14, 0)
+    expect(endTime({ date, duration: 90 })).toBe('15:30')
+    expect(endTime({ date, duration: null })).toBe('')
   })
 })

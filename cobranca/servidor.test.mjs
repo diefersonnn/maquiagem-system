@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { asaasUrl, configProblem, REQUIRED_VARS } from './config.mjs'
+import { mensagemLembrete } from './lembrete.mjs'
 import servidor from './servidor.mjs'
 import { endedLater, isPaid, isReversed, paidAgain, reversalDay } from './situacao.mjs'
 
@@ -50,6 +51,18 @@ test('configuração errada responde 500, sem dizer o motivo', async () => {
   console.error = log
   assert.equal(response.status, 500)
   assert.doesNotMatch(await response.text(), /ASAAS/)
+})
+
+test('saúde: ok com as variáveis certas, sem consultar nada, e 500 sem elas', async () => {
+  noNetwork()
+  const ok = await call('/saude')
+  assert.equal(ok.status, 200)
+  assert.deepEqual(await ok.json(), { ok: true })
+  const log = console.error; console.error = () => {}
+  const wrong = await call('/saude', {}, { ASAAS_KEY: '' })
+  console.error = log
+  assert.equal(wrong.status, 500)
+  assert.doesNotMatch(await wrong.text(), /ASAAS/)
 })
 
 test('só o app pode chamar pelo navegador', async () => {
@@ -112,6 +125,23 @@ test('estorno que o Asaas não confirma, ou que ele nem reconhece, responde 200 
   }
 })
 
+test('aviso que não tem conserto avisa o dono, com a cobrança e o motivo', async () => {
+  const sent = []
+  const mail = { AVISO_EMAIL: 'dono@exemplo.com', EMAIL_AVISO: { send: async m => sent.push(m) } }
+  globalThis.fetch = async () => Response.json({ errors: [{ description: 'Cobrança inválida.' }] }, { status: 400 })
+  const { error } = console
+  console.error = () => {}
+  try {
+    const response = await call('/asaas', { method: 'POST', headers: { 'asaas-access-token': env.ASAAS_WEBHOOK_TOKEN }, body: JSON.stringify({ event: 'PAYMENT_RECEIVED', payment: { id: 'pay_9' } }) }, mail)
+    assert.equal(response.status, 200)
+  } finally { console.error = error }
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].subject, 'Aviso do Asaas não processado')
+  assert.match(sent[0].text, /pay_9/)
+  assert.match(sent[0].text, /PAYMENT_RECEIVED/)
+  assert.match(sent[0].text, /Cobrança inválida\./)
+})
+
 test('com o Asaas fora do ar, o aviso volta depois', async () => {
   globalThis.fetch = async () => Response.json({}, { status: 503 })
   assert.equal((await notify({ event: 'PAYMENT_REFUNDED', payment: { id: 'pay_1' } })).status, 500)
@@ -145,16 +175,28 @@ test('religa só a nossa fila de avisos, e só se parou', async () => {
   const calls = []
   globalThis.fetch = async (url, { method }) => {
     calls.push(`${method} ${new URL(url).pathname}`)
+    if (new URL(url).pathname === '/v3/payments') return Response.json({ data: [] })
     return Response.json({ data: [
       { id: 'parada', url: 'https://cobranca.exemplo.com.br/asaas', interrupted: true },
       { id: 'andando', url: 'https://cobranca.exemplo.com.br/asaas', interrupted: false },
       { id: 'outra', url: 'https://outro.exemplo.com/avisos', interrupted: true },
     ] })
   }
+  const sent = []
   const log = console.log; console.log = () => {}
-  await servidor.scheduled({}, env)
+  await servidor.scheduled({}, { ...env, AVISO_EMAIL: 'dono@exemplo.com', EMAIL_AVISO: { send: async m => sent.push(m) } })
   console.log = log
-  assert.deepEqual(calls, ['GET /v3/webhooks', 'PUT /v3/webhooks/parada'])
+  assert.deepEqual(calls, ['GET /v3/webhooks', 'PUT /v3/webhooks/parada', 'GET /v3/payments', 'GET /v3/payments'])
+  assert.deepEqual(sent.map(m => m.subject), ['A fila de avisos do Asaas tinha parado'])
+})
+
+test('com a fila andando, o dono não recebe nada', async () => {
+  globalThis.fetch = async url => Response.json({ data: new URL(url).pathname === '/v3/webhooks' ? [{ id: 'andando', url: 'https://cobranca.exemplo.com.br/asaas', interrupted: false }] : [] })
+  const sent = []
+  const log = console.log; console.log = () => {}
+  await servidor.scheduled({}, { ...env, AVISO_EMAIL: 'dono@exemplo.com', EMAIL_AVISO: { send: async m => sent.push(m) } })
+  console.log = log
+  assert.equal(sent.length, 0)
 })
 
 test('registro de erros: só o formato esperado, só do endereço do app, nada de texto livre', async () => {
@@ -175,4 +217,16 @@ test('registro de erros: só o formato esperado, só do endereço do app, nada d
       'Erro no app: TypeError em /schedule, versão ?',
     ])
   } finally { console.log = log }
+})
+
+test('lembrete do Pix: só sai com alguém na lista, e traz a mensagem pronta com o link', () => {
+  assert.equal(mensagemLembrete([], []), null)
+  const ana = { account: { name: 'Ana Souza', email: 'ana@exemplo.com' }, payment: { value: 39.9, dueDate: '2027-01-10', invoiceUrl: 'https://asaas.exemplo/i/1' } }
+  const bia = { account: { name: 'Bia', email: 'bia@exemplo.com' }, payment: { value: 34.9, dueDate: '2027-01-06', invoiceUrl: 'https://asaas.exemplo/i/2' } }
+  const { assunto, texto } = mensagemLembrete([ana], [bia])
+  assert.equal(assunto, 'Lembrete do Pix: 2 pessoas para avisar')
+  assert.match(texto, /Ana Souza \(ana@exemplo\.com\), R\$ 39,90, vence em 10\/01\/2027/)
+  assert.match(texto, /Oi, Ana! A assinatura do Blush vence em 10\/01\/2027\. Para pagar no Pix: https:\/\/asaas\.exemplo\/i\/1/)
+  assert.match(texto, /Bia \(bia@exemplo\.com\), R\$ 34,90, venceu em 06\/01\/2027/)
+  assert.equal(mensagemLembrete([ana], []).assunto, 'Lembrete do Pix: 1 pessoa para avisar')
 })

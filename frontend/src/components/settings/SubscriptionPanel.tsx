@@ -10,14 +10,18 @@ import { cancelPlan, loadPlan, subscribe, type BillingPlan, type PayWith } from 
 import { PLATFORM_NAME } from '@/lib/brand'
 import { errorMessage } from '@/lib/firestore'
 import { useRefData } from '@/lib/refdata'
+import { useTrial } from '@/lib/trial'
 import { hasSite, TERMS_URL } from '@/lib/site'
 import { cn, formatCurrency } from '@/lib/utils'
-import { accessLabel, brazilDay, cleanDocument, dayText, firstDueDay, planPrice, PLANS, type PlanId } from '@/lib/domain/subscription'
+import {
+  accessLabel, brazilDay, CANCEL_NOTE_MAX, CANCEL_REASONS, cleanDocument, dayText, firstDueDay, planPrice, PLANS, type CancelReason, type PlanId,
+} from '@/lib/domain/subscription'
 
 const PLAN_IDS = Object.keys(PLANS) as PlanId[]
+const CANCEL_REASON_IDS = Object.keys(CANCEL_REASONS) as CancelReason[]
 const PERIOD: Record<PlanId, string> = { mensal: 'por mês', anual: 'por ano' }
 const PAY_WITH: { id: PayWith; label: string; hint: string }[] = [
-  { id: 'pix', label: 'Pix', hint: 'O app avisa quando estiver perto de vencer, e você paga cada cobrança pelo Pix.' },
+  { id: 'pix', label: 'Pix', hint: 'O app avisa 5 dias antes de vencer, e você paga cada cobrança pelo Pix.' },
   { id: 'cartao', label: 'Cartão de crédito', hint: 'Renova sozinho. O número do cartão você digita só na página do Asaas, e não fica no app.' },
 ]
 const RETRY = 'A cobrança não respondeu. Tente de novo daqui a pouco.'
@@ -144,9 +148,18 @@ function CurrentPlan({ plan, onChange, onCancel }: { plan: BillingPlan; onChange
         <p className="text-[15px]">A próxima cobrança no cartão é em {dayText(cobranca.vence)}. Não precisa fazer nada.</p>
       ) : (
         <div>
-          <p className="text-[15px] mb-3">Cobrança em aberto, com vencimento em <b>{dayText(cobranca.vence)}</b>.</p>
+          {cobranca.recusado ? (
+            <div role="alert" className="mb-3 rounded-2xl bg-goldbg text-goldink px-4 py-3">
+              <p className="font-semibold">O cartão não passou</p>
+              <p className="text-[15px]">
+                A cobrança com vencimento em <b>{dayText(cobranca.vence)}</b> não foi paga. Pague pela página do Asaas, com o mesmo cartão ou com outro.
+              </p>
+            </div>
+          ) : (
+            <p className="text-[15px] mb-3">Cobrança em aberto, com vencimento em <b>{dayText(cobranca.vence)}</b>.</p>
+          )}
           <a href={cobranca.link} target="_blank" rel="noopener noreferrer" className="btn-primary w-full">
-            {plan.forma === 'pix' ? 'Pagar com Pix' : 'Pagar com cartão'} <ExternalLink size={18} aria-hidden />
+            {plan.forma === 'pix' ? 'Pagar com Pix' : cobranca.recusado ? 'Pagar com outro cartão' : 'Pagar com cartão'} <ExternalLink size={18} aria-hidden />
           </a>
           <p className="hint">
             Abre a página do Asaas, a empresa que recebe os pagamentos. Depois de pagar, volte aqui: a data muda sozinha em alguns minutos.
@@ -161,15 +174,19 @@ function CurrentPlan({ plan, onChange, onCancel }: { plan: BillingPlan; onChange
   )
 }
 
-function CancelSheet({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
-  const { paidUntil } = useRefData().subscription
+function CancelSheet({ plan, onDone, onClose, onChangePlan }: { plan: BillingPlan; onDone: () => void; onClose: () => void; onChangePlan: () => void }) {
+  const { paidUntil, monthlyPrice } = useRefData().subscription
+  const [reason, setReason] = useState<CancelReason | null>(null)
+  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const annual = planPrice('anual', monthlyPrice)
+  const offerAnnual = reason === 'preco' && plan.plano === 'mensal' && annual !== null
   const confirm = async () => {
     setError('')
     setBusy(true)
     try {
-      await cancelPlan()
+      await cancelPlan({ ...(reason && { motivo: reason }), ...(note.trim() && { comentario: note.trim() }) })
       onDone()
     } catch (err) {
       setError(errorMessage(err, RETRY))
@@ -193,7 +210,40 @@ function CancelSheet({ onDone, onClose }: { onDone: () => void; onClose: () => v
         {paidUntil && paidUntil > new Date() && ` O acesso continua até ${paidUntil.toLocaleDateString('pt-BR')}.`}
       </p>
       <p className="mt-2 text-muted text-[15px]">Depois do vencimento, a conta fica só para consulta, e os dados continuam guardados por 12 meses. Dá para assinar de novo quando quiser.</p>
-      {hasSite && <p className="mt-2 text-muted text-[15px]">Para pedir a devolução de um pagamento, veja como nos <TermsLink />. Com a devolução, a conta fica só para consulta na hora.</p>}
+
+      <div role="group" aria-labelledby="cancel-reason-label" className="mt-4">
+        <p id="cancel-reason-label" className="label">Por que você quer cancelar? <span className="font-normal text-muted">(opcional)</span></p>
+        <div className="flex flex-wrap gap-2">
+          {CANCEL_REASON_IDS.map(id => (
+            <button key={id} type="button" className="chip" aria-pressed={reason === id} onClick={() => setReason(reason === id ? null : id)}>{CANCEL_REASONS[id]}</button>
+          ))}
+        </div>
+      </div>
+
+      {reason && (
+        <div className="mt-3 rounded-2xl bg-soft/60 px-4 py-3 space-y-2">
+          {offerAnnual ? (
+            <>
+              <p className="text-[15px]">
+                No plano anual, sai {formatCurrency(annual / PLANS.anual.months)} por mês, {formatCurrency(PLANS.mensal.price * PLANS.anual.months - annual)} a menos no ano.
+              </p>
+              <button type="button" className="btn-soft w-full" disabled={busy} onClick={onChangePlan}>Ver o plano anual</button>
+            </>
+          ) : (
+            <p className="text-[15px]">
+              {reason === 'falta' || reason === 'pouco-uso' ? 'Conte para o suporte o que faltou. Isso ajuda a melhorar o app.' : 'Se quiser, fale com o suporte antes de sair. Às vezes dá para resolver.'}
+            </p>
+          )}
+          <SupportWhatsApp className="btn-ghost w-full" label="Falar com o suporte" message={`Oi! Estou pensando em cancelar a minha assinatura do ${PLATFORM_NAME}.`} />
+        </div>
+      )}
+
+      <div className="mt-3">
+        <label className="label" htmlFor="cancel-note">Quer contar mais? <span className="font-normal text-muted">(opcional)</span></label>
+        <textarea id="cancel-note" className="input py-3 min-h-[80px]" value={note} maxLength={CANCEL_NOTE_MAX} onChange={e => setNote(e.target.value)} rows={2} />
+      </div>
+
+      {hasSite && <p className="mt-3 text-muted text-[15px]">Para pedir a devolução de um pagamento, veja como nos <TermsLink />. Com a devolução, a conta fica só para consulta na hora.</p>}
       {error && <p role="alert" className="mt-3 text-[15px] text-red-600 dark:text-red-400">{error}</p>}
     </Sheet>
   )
@@ -202,6 +252,7 @@ function CancelSheet({ onDone, onClose }: { onDone: () => void; onClose: () => v
 /** Ajustes › Assinatura: situação do acesso, escolha do plano, pagamento e cancelamento. */
 export default function SubscriptionPanel() {
   const { paidUntil, autoRenew } = useRefData().subscription
+  const trial = useTrial(paidUntil)
   const { addToast } = useToast()
   /** undefined: ainda não respondeu; null: sem assinatura */
   const [plan, setPlan] = useState<BillingPlan | null>()
@@ -230,7 +281,8 @@ export default function SubscriptionPanel() {
     <div className="space-y-4">
       <section className="card p-4 sm:p-5">
         <p className="eyebrow">Situação</p>
-        <p className="font-display font-semibold text-[22px] leading-tight mt-1">{accessLabel(paidUntil, new Date())}</p>
+        <p className="font-display font-semibold text-[22px] leading-tight mt-1">{accessLabel(paidUntil, new Date(), trial)}</p>
+        {trial && <p className="text-[15px] text-muted mt-1">Tudo liberado até o fim do teste. Assine quando quiser: a primeira cobrança vence no fim do teste, e você não perde nenhum dia.</p>}
         {autoRenew && paidUntil && paidUntil > new Date() && <p className="text-[15px] text-muted mt-1">Renova sozinho no cartão.</p>}
       </section>
 
@@ -240,8 +292,10 @@ export default function SubscriptionPanel() {
           ? <CurrentPlan plan={plan} onChange={() => setView('change')} onCancel={() => setView('cancel')} />
           : <PlanForm current={plan} onBack={() => setView('plan')} onDone={async () => { await load(); setView('plan') }} />}
 
-      {view === 'cancel' && (
+      {view === 'cancel' && plan && (
         <CancelSheet
+          plan={plan}
+          onChangePlan={() => setView('change')}
           onClose={() => setView('plan')}
           onDone={() => { setPlan(null); setView('plan'); addToast('success', 'Assinatura cancelada') }}
         />

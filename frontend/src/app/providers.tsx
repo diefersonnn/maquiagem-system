@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react'
 import { reportError } from '@/lib/errorReport'
 import { errorMessage, onLateWriteError } from '@/lib/firestore'
@@ -87,8 +87,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const addToast = useCallback((type: ToastType, message: string, action?: ToastAction) => {
     const id = nextToastId++
     setToasts(prev => [...prev.slice(-2), { id, type, message, action }])
-    setTimeout(() => removeToast(id), action ? 8000 : type === 'error' ? 6000 : 4000)
-  }, [removeToast])
+  }, [])
 
   // Gravação que terminou com erro depois de a tela já ter seguido (ex.: estava sem internet)
   useEffect(() => onLateWriteError(err => addToast('error', `Uma alteração não foi salva: ${errorMessage(err)}`)), [addToast])
@@ -122,44 +121,71 @@ export function Providers({ children }: { children: React.ReactNode }) {
           className="fixed inset-x-0 z-[70] flex flex-col items-center gap-2 px-4 pointer-events-none
             bottom-[calc(92px+env(safe-area-inset-bottom))] lg:bottom-6 lg:items-end lg:right-6 lg:left-auto"
           aria-live="polite"
+          aria-relevant="additions"
         >
-          {toasts.map(toast => (
-            <div
-              key={toast.id}
-              role={toast.type === 'error' ? 'alert' : 'status'}
-              className={`pointer-events-auto flex items-start gap-3 w-full max-w-sm px-4 py-3 rounded-2xl shadow-card text-[15px] font-medium animate-fade-in
-                ${toast.type === 'success' ? 'bg-emerald-700 text-white' : ''}
-                ${toast.type === 'error' ? 'bg-red-700 text-white' : ''}
-                ${toast.type === 'warning' ? 'bg-amber-500 text-amber-950' : ''}
-                ${toast.type === 'info' ? 'bg-ink text-bg' : ''}`}
-            >
-              {toast.type === 'success' && <CheckCircle2 size={20} className="shrink-0 mt-0.5" />}
-              {toast.type === 'error' && <XCircle size={20} className="shrink-0 mt-0.5" />}
-              {toast.type === 'warning' && <AlertTriangle size={20} className="shrink-0 mt-0.5" />}
-              {toast.type === 'info' && <Info size={20} className="shrink-0 mt-0.5" />}
-              <span className="flex-1">{toast.message}</span>
-              {/* Área de toque de 44 px sem deixar o aviso mais alto */}
-              {toast.action && (
-                <button
-                  type="button"
-                  className="-my-2.5 min-h-11 px-2 shrink-0 font-bold underline underline-offset-4"
-                  onClick={() => { removeToast(toast.id); toast.action?.onPress() }}
-                >
-                  {toast.action.label}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => removeToast(toast.id)}
-                className="-my-2.5 -ml-3 -mr-3 w-11 h-11 shrink-0 inline-flex items-center justify-center opacity-80 hover:opacity-100"
-                aria-label="Fechar aviso"
-              >
-                <X size={18} />
-              </button>
-            </div>
-          ))}
+          {toasts.map(toast => <ToastItem key={toast.id} toast={toast} onClose={removeToast} />)}
         </div>
       </ToastContext.Provider>
     </ThemeContext.Provider>
+  )
+}
+
+/** Tempo na tela. Com "Desfazer" fica mais, para dar tempo de ler e decidir. */
+function toastDuration(toast: Toast) {
+  return toast.action ? 12000 : toast.type === 'error' ? 8000 : 5000
+}
+
+/**
+ * Um aviso. O tempo para enquanto o mouse está em cima ou o foco está dentro dele
+ * (WCAG 2.2.1), e volta a contar do zero ao sair. Sem role próprio: a área de avisos
+ * já é anunciada pelo leitor de tela, e um role a mais faria ele falar duas vezes.
+ */
+function ToastItem({ toast, onClose }: { toast: Toast; onClose: (id: number) => void }) {
+  const [paused, setPaused] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (paused) return
+    const timer = setTimeout(() => onClose(toast.id), toastDuration(toast))
+    return () => clearTimeout(timer)
+  }, [paused, toast, onClose])
+
+  return (
+    <div
+      ref={box}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(box.current?.contains(document.activeElement) ?? false)}
+      onFocus={() => setPaused(true)}
+      onBlur={e => { if (!box.current?.contains(e.relatedTarget as Node | null)) setPaused(box.current?.matches(':hover') ?? false) }}
+      className={`pointer-events-auto flex items-start gap-3 w-full max-w-sm px-4 py-3 rounded-2xl shadow-card text-[15px] font-medium animate-fade-in
+        ${toast.type === 'success' ? 'bg-emerald-700 text-white' : ''}
+        ${toast.type === 'error' ? 'bg-red-700 text-white' : ''}
+        ${toast.type === 'warning' ? 'bg-amber-500 text-amber-950' : ''}
+        ${toast.type === 'info' ? 'bg-ink text-bg' : ''}`}
+    >
+      {toast.type === 'success' && <CheckCircle2 size={20} className="shrink-0 mt-0.5" aria-hidden />}
+      {toast.type === 'error' && <XCircle size={20} className="shrink-0 mt-0.5" aria-hidden />}
+      {toast.type === 'warning' && <AlertTriangle size={20} className="shrink-0 mt-0.5" aria-hidden />}
+      {toast.type === 'info' && <Info size={20} className="shrink-0 mt-0.5" aria-hidden />}
+      <span className="flex-1">{toast.type === 'error' && <span className="sr-only">Erro: </span>}{toast.message}</span>
+      {/* Área de toque de 44 px sem deixar o aviso mais alto */}
+      {toast.action && (
+        <button
+          type="button"
+          className="-my-2.5 min-h-11 px-2 shrink-0 font-bold underline underline-offset-4"
+          onClick={() => { onClose(toast.id); toast.action?.onPress() }}
+        >
+          {toast.action.label}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => onClose(toast.id)}
+        className="-my-2.5 -ml-3 -mr-3 w-11 h-11 shrink-0 inline-flex items-center justify-center opacity-80 hover:opacity-100"
+        aria-label="Fechar aviso"
+      >
+        <X size={18} />
+      </button>
+    </div>
   )
 }

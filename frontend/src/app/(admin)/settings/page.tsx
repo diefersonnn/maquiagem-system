@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
-  CalendarCheck, ArrowLeft, BadgeCheck, FileUp, ChevronRight, Clock, CreditCard, DatabaseBackup, Globe, LifeBuoy, LogOut, MessageCircle, Moon, Plus, Sparkles, UserRound,
+  BellRing, CalendarCheck, ArrowLeft, BadgeCheck, FileUp, ChevronRight, Clock, CreditCard, DatabaseBackup, Globe, LifeBuoy, LogOut, MessageCircle, Moon, Plus, QrCode, Smartphone, Sparkles, UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { PaymentMethod, Service } from '@/types'
@@ -12,10 +12,13 @@ import PageHeader from '@/components/layout/PageHeader'
 import { Loading } from '@/components/ui/bits'
 import BackupPanel from '@/components/settings/BackupPanel'
 import ImportPanel from '@/components/settings/ImportPanel'
+import PixPanel from '@/components/settings/PixPanel'
 import { PaymentMethodSheet, ServiceSheet } from '@/components/settings/CatalogSheets'
 import ProfileForm from '@/components/settings/ProfileForm'
 import PublicPagePanel from '@/components/settings/PublicPagePanel'
 import GoogleCalendarPanel from '@/components/settings/GoogleCalendarPanel'
+import InstallPanel from '@/components/settings/InstallPanel'
+import NoticesPanel from '@/components/settings/NoticesPanel'
 import SubscriptionPanel from '@/components/settings/SubscriptionPanel'
 import SupportLogPanel from '@/components/settings/SupportLogPanel'
 import TemplateEditor from '@/components/settings/TemplateEditor'
@@ -33,9 +36,10 @@ import type { ThemeChoice } from '@/lib/theme'
 import { useWrite } from '@/lib/useWrite'
 import { cn, formatCurrency } from '@/lib/utils'
 import { formatDuration } from '@/lib/domain/slots'
+import { pendingSuggestions } from '@/lib/domain/services'
 import { SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
-type SectionId = 'importar' | 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'google' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia'
+type SectionId = 'pix' | 'importar' | 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'google' | 'avisos' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia' | 'instalar'
 
 /** O id fica no endereço (?tab=) e não muda com o nome. As descrições cabem numa linha em 360 px. */
 const GROUPS: { title: string; sections: { id: SectionId; label: string; hint: string; icon: LucideIcon }[] }[] = [
@@ -45,7 +49,9 @@ const GROUPS: { title: string; sections: { id: SectionId; label: string; hint: s
       { id: 'servicos', label: 'Serviços', hint: 'Nomes, preços e duração', icon: Sparkles },
       { id: 'agenda', label: 'Horário de trabalho', hint: 'Expediente e intervalo', icon: Clock },
       { id: 'pagamentos', label: 'Formas de pagamento', hint: 'Pix, cartão, dinheiro…', icon: CreditCard },
+      { id: 'pix', label: 'Pix para o sinal', hint: 'Sua chave para pedir sinal', icon: QrCode },
       { id: 'google', label: 'Google Agenda', hint: 'Seus horários no Google', icon: CalendarCheck },
+      { id: 'avisos', label: 'Avisos no celular', hint: 'Lembretes e pedidos novos', icon: BellRing },
     ],
   },
   {
@@ -62,6 +68,7 @@ const GROUPS: { title: string; sections: { id: SectionId; label: string; hint: s
       { id: 'perfil', label: 'Perfil e senha', hint: 'Seu nome e o do espaço', icon: UserRound },
       { id: 'assinatura', label: 'Assinatura', hint: 'Plano e pagamento', icon: BadgeCheck },
       { id: 'aparencia', label: 'Aparência', hint: 'Claro ou escuro', icon: Moon },
+      { id: 'instalar', label: 'Instalar no celular', hint: 'Abrir como app, da tela inicial', icon: Smartphone },
       { id: 'backup', label: 'Backup', hint: 'Baixar todos os dados', icon: DatabaseBackup },
       { id: 'suporte', label: 'Acessos do suporte', hint: 'Quando o suporte entrou', icon: LifeBuoy },
     ],
@@ -85,11 +92,27 @@ function ListRow({ title, subtitle, right, onClick, muted }: { title: string; su
 
 function ServicesSection() {
   const ref = useRefData()
-  const [editing, setEditing] = useState<Service | 'new' | null>(null)
+  const [editing, setEditing] = useState<Service | 'new' | { name: string; duration: number } | null>(null)
   const list = [...ref.activeServices, ...ref.services.filter(s => !s.active)]
+  const suggestions = pendingSuggestions(ref.texts.serviceSuggestions, ref.services)
   return (
     <>
       <button type="button" className="btn-soft w-full mb-4" onClick={() => setEditing('new')}><Plus size={20} /> Novo serviço</button>
+      {suggestions.length > 0 && (
+        <section className="card p-4 sm:p-5 mb-4" aria-labelledby="service-suggestions">
+          <h2 id="service-suggestions" className="font-semibold">Comece pelos mais comuns</h2>
+          <p className="text-[15px] text-muted mt-0.5">Toque, confira o nome e ponha o seu preço.</p>
+          <ul className="flex flex-wrap gap-2 mt-3">
+            {suggestions.map(s => (
+              <li key={s.name}>
+                <button type="button" className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full border border-line bg-card text-[15px] font-semibold hover:bg-soft" onClick={() => setEditing(s)}>
+                  <Plus size={16} className="text-brand" aria-hidden /> {s.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {list.length === 0 ? (
         <p className="card p-5 text-muted">Nenhum serviço ainda.</p>
       ) : (
@@ -106,7 +129,13 @@ function ServicesSection() {
           ))}
         </div>
       )}
-      {editing && <ServiceSheet service={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <ServiceSheet
+          service={editing !== 'new' && 'id' in editing ? editing : undefined}
+          initial={editing !== 'new' && !('id' in editing) ? editing : undefined}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </>
   )
 }
@@ -157,7 +186,7 @@ function AgendaSection() {
           </button>
         ))}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <label htmlFor="interval" className="text-[15px] text-muted">Outro:</label>
         <input id="interval" type="number" inputMode="numeric" min={0} max={480} step={5} className="input w-28 num text-center" value={value} onChange={e => setValue(e.target.value)} />
         <span className="text-[15px] text-muted">minutos</span>
@@ -257,15 +286,18 @@ function SectionContent({ id }: { id: SectionId }) {
     case 'servicos': return <ServicesSection />
     case 'pagamentos': return <PaymentsSection />
     case 'importar': return <ImportPanel />
+    case 'pix': return <PixPanel />
     case 'agenda': return <div className="space-y-4"><WorkingHoursEditor /><AgendaSection /></div>
     case 'mensagens': return <MessagesSection />
     case 'pagina': return <PublicPagePanel />
     case 'google': return <GoogleCalendarPanel />
+    case 'avisos': return <NoticesPanel />
     case 'perfil': return <ProfileSection />
     case 'assinatura': return <SubscriptionPanel />
     case 'suporte': return <SupportLogPanel />
     case 'backup': return <BackupPanel />
     case 'aparencia': return <AppearanceSection />
+    case 'instalar': return <InstallPanel />
   }
 }
 
@@ -281,6 +313,8 @@ function Settings() {
     if (id === 'pagina') return hasPages
     // Só a dona da conta conecta a agenda dela
     if (id === 'google') return hasGoogleServer && !support
+    // Os avisos vão para o aparelho da dona da conta
+    if (id === 'avisos') return hasPages && !support
     return true
   }
   const groups = GROUPS

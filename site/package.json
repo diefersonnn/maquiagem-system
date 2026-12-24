@@ -9,5 +9,8 @@
     "build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON build.mjs",
     "previa": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON build.mjs --previa",
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
   }
 }

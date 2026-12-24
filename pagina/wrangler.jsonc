@@ -10,8 +10,13 @@
   "preview_urls": false,
   // As variáveis são preenchidas no painel da Cloudflare. Sem isto, cada publicação as apagaria
   "keep_vars": true,
+  // Guarda o registro (erros das páginas e do Google Agenda) para ver depois em Workers › blush-pagina › Logs.
+  // Grátis até 200 mil linhas por dia; cada linha fica 3 dias.
+  "observability": { "enabled": true },
   // Só as fontes e o ícone da aba. O resto passa pelo servidor.mjs
   "assets": { "directory": "./public" },
+  // Aviso das clientes de amanhã: 9h a 10h50 em Brasília (12h a 13h50 UTC), um pouco por rodada
+  "triggers": { "crons": ["*/10 12-13 * * *"] },
   // A primeira publicação cria o banco, e as seguintes usam o mesmo. A tabela quem cria é o banco.mjs
   "d1_databases": [{ "binding": "DB", "database_name": "blush-paginas" }]
 }
