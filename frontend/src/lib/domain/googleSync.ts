@@ -73,6 +73,17 @@ export function planSync(apts: SyncSource[], sent: SentMap, now: Date, intervalM
   return { send, remove, forget }
 }
 
+/**
+ * Cliente anonimizada: os eventos dela que ficaram para trás da janela (antes de ontem) nunca são
+ * mandados de novo com o nome trocado, então saem do Google. Os da janela vão de novo sozinhos.
+ */
+export function oldEventIds(apts: { id: string; date: Date }[], now: Date): string[] {
+  const start = new Date(now)
+  start.setHours(0, 0, 0, 0)
+  start.setDate(start.getDate() - SYNC_PAST_DAYS)
+  return apts.filter(a => a.date.getTime() < start.getTime()).map(a => a.id)
+}
+
 /** Pedidos de até SYNC_BATCH itens: primeiro os que saem, depois os que vão. */
 export function batches(plan: Pick<SyncPlan, 'send' | 'remove'>): { eventos: SyncEvent[]; apagar: string[] }[] {
   const items: ({ kind: 'send'; event: SyncEvent } | { kind: 'remove'; id: string })[] = [

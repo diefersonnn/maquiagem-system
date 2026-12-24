@@ -75,6 +75,16 @@ function writeSent(sent: SentMap) {
   } catch { /* sem espaço no aparelho: manda de novo da próxima vez */ }
 }
 
+/** Tira do Google os eventos destes atendimentos (o servidor trata "não existe" como feito). */
+export async function removeFromGoogle(ids: string[]) {
+  let failed = 0
+  for (const batch of batches({ send: [], remove: ids })) {
+    const result = await callServer<{ falharam: string[] }>(url('/google/eventos'), 'POST', batch)
+    failed += result.falharam.length
+  }
+  if (failed) throw new Error(`${failed} eventos não saíram do Google Agenda`)
+}
+
 /** Ao trocar de agenda ou do que aparece, tudo vai de novo. */
 export function forgetSent() {
   try {

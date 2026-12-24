@@ -27,6 +27,10 @@ import { HoldButton } from '@/components/ui/HoldButton'
 import { REMOVED_NAME } from '@/lib/domain/anonymize'
 import { clientDataFileName, clientDataText } from '@/lib/domain/clientData'
 import { downloadText } from '@/lib/backup'
+import { useToast } from '@/app/providers'
+import { useGoogleConnected } from '@/components/layout/GoogleSync'
+import { removeFromGoogle } from '@/lib/googleCalendar'
+import { oldEventIds } from '@/lib/domain/googleSync'
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -54,6 +58,8 @@ function ClientProfile() {
   const now = useNow()
   const { newAppointment, showAppointment } = useAgendaActions()
   const { busy, run } = useWrite()
+  const { addToast } = useToast()
+  const google = useGoogleConnected()
   const [editing, setEditing] = useState(false)
 
   const client = ref.clientsById.get(id) ?? null
@@ -241,7 +247,13 @@ function ClientProfile() {
             busy={busy === 'anonymize'}
             hint={`Segure o botão para anonimizar o cadastro de ${fullName(client)}. Não dá para desfazer.`}
             onConfirm={async () => {
-              if (await run('anonymize', () => anonymizeClient(client), 'Cadastro anonimizado')) clearClientSearch()
+              if (!(await run('anonymize', () => anonymizeClient(client), 'Cadastro anonimizado'))) return
+              clearClientSearch()
+              // No Google, os eventos antigos ainda têm o nome dela; os de ontem em diante vão de novo sem o nome
+              const old = google ? oldEventIds(all, new Date()) : []
+              if (old.length) {
+                removeFromGoogle(old).catch(() => addToast('error', 'Os atendimentos antigos dela não saíram do Google Agenda. Apague-os por lá.'))
+              }
             }}
           >
             <EyeOff size={18} /> Anonimizar cadastro
@@ -249,6 +261,7 @@ function ClientProfile() {
           <p className="hint">
             Para quando a cliente pede para apagar os dados dela. Saem o nome, o contato, a ficha, as anotações e as observações,
             também dos atendimentos. Os valores continuam no Caixa, como &quot;{REMOVED_NAME}&quot;.
+            {google && ' No Google Agenda, os atendimentos antigos dela são apagados e os próximos ficam sem o nome.'}
           </p>
         </section>
       )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyResult, batches, CONNECT_MINUTES, eventSig, freshConnect, planSync, SYNC_BATCH, toSyncEvent, type SentMap, type SyncSource } from './googleSync'
+import { applyResult, batches, CONNECT_MINUTES, eventSig, freshConnect, oldEventIds, planSync, SYNC_BATCH, toSyncEvent, type SentMap, type SyncSource } from './googleSync'
 
 const now = new Date('2026-12-23T12:00:00Z')
 const apt = (id: string, hoursFromNow: number, extra: Partial<SyncSource> = {}): SyncSource => ({
@@ -66,5 +66,18 @@ describe('freshConnect', () => {
     expect(freshConnect(JSON.stringify({ ligacao: 'abc' }), 1_000_000)).toBeNull()
     expect(freshConnect('{', 1_000_000)).toBeNull()
     expect(freshConnect(null, 1_000_000)).toBeNull()
+  })
+})
+
+describe('oldEventIds', () => {
+  it('só os de antes de ontem, que a sincronização não manda de novo', () => {
+    const at = new Date(2026, 11, 24, 15)
+    const list = [
+      { id: 'semana', date: new Date(2026, 11, 17, 10) },
+      { id: 'anteontem', date: new Date(2026, 11, 22, 23, 59) },
+      { id: 'ontem', date: new Date(2026, 11, 23, 0, 0) },
+      { id: 'amanha', date: new Date(2026, 11, 25, 10) },
+    ]
+    expect(oldEventIds(list, at)).toEqual(['semana', 'anteontem'])
   })
 })
