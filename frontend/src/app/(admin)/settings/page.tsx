@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
-  CalendarCheck, ArrowLeft, BadgeCheck, FileUp, ChevronRight, Clock, CreditCard, DatabaseBackup, Globe, LifeBuoy, LogOut, MessageCircle, Moon, Plus, Sparkles, UserRound,
+  CalendarCheck, ArrowLeft, BadgeCheck, FileUp, ChevronRight, Clock, CreditCard, DatabaseBackup, Globe, LifeBuoy, LogOut, MessageCircle, Moon, Plus, Smartphone, Sparkles, UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { PaymentMethod, Service } from '@/types'
@@ -16,6 +16,7 @@ import { PaymentMethodSheet, ServiceSheet } from '@/components/settings/CatalogS
 import ProfileForm from '@/components/settings/ProfileForm'
 import PublicPagePanel from '@/components/settings/PublicPagePanel'
 import GoogleCalendarPanel from '@/components/settings/GoogleCalendarPanel'
+import InstallPanel from '@/components/settings/InstallPanel'
 import SubscriptionPanel from '@/components/settings/SubscriptionPanel'
 import SupportLogPanel from '@/components/settings/SupportLogPanel'
 import TemplateEditor from '@/components/settings/TemplateEditor'
@@ -35,7 +36,7 @@ import { cn, formatCurrency } from '@/lib/utils'
 import { formatDuration } from '@/lib/domain/slots'
 import { SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
-type SectionId = 'importar' | 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'google' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia'
+type SectionId = 'importar' | 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'google' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia' | 'instalar'
 
 /** O id fica no endereço (?tab=) e não muda com o nome. As descrições cabem numa linha em 360 px. */
 const GROUPS: { title: string; sections: { id: SectionId; label: string; hint: string; icon: LucideIcon }[] }[] = [
@@ -62,6 +63,7 @@ const GROUPS: { title: string; sections: { id: SectionId; label: string; hint: s
       { id: 'perfil', label: 'Perfil e senha', hint: 'Seu nome e o do espaço', icon: UserRound },
       { id: 'assinatura', label: 'Assinatura', hint: 'Plano e pagamento', icon: BadgeCheck },
       { id: 'aparencia', label: 'Aparência', hint: 'Claro ou escuro', icon: Moon },
+      { id: 'instalar', label: 'Instalar no celular', hint: 'Abrir como app, da tela inicial', icon: Smartphone },
       { id: 'backup', label: 'Backup', hint: 'Baixar todos os dados', icon: DatabaseBackup },
       { id: 'suporte', label: 'Acessos do suporte', hint: 'Quando o suporte entrou', icon: LifeBuoy },
     ],
@@ -266,6 +268,7 @@ function SectionContent({ id }: { id: SectionId }) {
     case 'suporte': return <SupportLogPanel />
     case 'backup': return <BackupPanel />
     case 'aparencia': return <AppearanceSection />
+    case 'instalar': return <InstallPanel />
   }
 }
 

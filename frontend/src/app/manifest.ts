@@ -14,16 +14,23 @@ export default function manifest(): MetadataRoute.Manifest {
     description: PLATFORM_TAGLINE,
     lang: 'pt-BR',
     dir: 'ltr',
+    // Identidade fixa do app instalado, mesmo se o endereço de abertura mudar um dia
+    id: '/dashboard',
     start_url: '/dashboard',
     scope: '/',
     display: 'standalone',
-    orientation: 'portrait',
     background_color: '#f7f2f4',
     theme_color: '#f7f2f4',
     icons: [
       { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
       { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+    // Janela de instalação completa no Android e no computador (com imagens das telas)
+    screenshots: [
+      { src: '/telas/hoje-celular.png', sizes: '720x1560', type: 'image/png', form_factor: 'narrow', label: 'Hoje: atendimentos do dia e quanto entra' },
+      { src: '/telas/agenda-celular.png', sizes: '720x1560', type: 'image/png', form_factor: 'narrow', label: 'Agenda da semana e do dia' },
+      { src: '/telas/agenda-computador.png', sizes: '1366x768', type: 'image/png', form_factor: 'wide', label: 'A semana em grade no computador' },
     ],
     shortcuts: [
       { name: 'Agenda', url: '/schedule', icons: icon192 },
