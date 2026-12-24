@@ -125,7 +125,7 @@ jobs:
         working-directory: frontend
       - run: npm ci
         working-directory: tools
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
         working-directory: tools
       - run: npm run telas
         working-directory: tools
