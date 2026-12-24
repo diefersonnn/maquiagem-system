@@ -638,6 +638,48 @@ Em **Ajustes › Backup**, o botão **Baixar backup** lê todas as coleções do
 (só leitura: nada é alterado). O app lembra na tela Hoje quando passa uma semana sem backup.
 A exportação automática do Firestore exige o plano Blaze, por isso o backup é manual.
 
+### Backup do banco inteiro (no seu computador)
+
+O botão do app copia só um espaço, e só se a profissional lembrar. O `tools/fazer-backup.mjs` copia o banco inteiro:
+contas, pedidos de cadastro, cada espaço e o histórico de entradas do suporte. Ele **só lê**: nada é gravado no banco.
+Cada espaço sai no mesmo formato do botão do app, então o `migrar.mjs` sabe restaurar.
+
+**Uma vez:** crie uma chave que só lê. Google Cloud Console › projeto `blush-producao` › IAM › Contas de serviço ›
+Criar conta de serviço, nome `backup-leitura`, papel **Leitor do Cloud Datastore** (`roles/datastore.viewer`). Na conta
+criada, Chaves › Adicionar chave › JSON. Guarde o arquivo fora do repositório (por exemplo, `C:\Users\<você>\chaves\backup-leitura.json`).
+Com esse papel, a chave não consegue gravar nem apagar nada.
+
+**Rodar:**
+
+```
+cd tools
+node fazer-backup.mjs --projeto blush-producao --chave C:\Users\<você>\chaves\backup-leitura.json --pasta D:\Backups\Blush
+```
+
+Ele recusa uma pasta dentro do repositório (que é público). Antes de ler, conta os documentos e mostra quantas leituras vai
+gastar da cota grátis de 50 mil por dia; passando de 30 mil, para sem ler nada. Hoje são algumas centenas ou poucos milhares.
+
+**Toda semana, sozinho:** no Prompt de Comando, uma vez (domingo às 21h; o computador precisa estar ligado):
+
+```
+schtasks /Create /SC WEEKLY /D SUN /ST 21:00 /TN "Backup Blush" /TR "cmd /c cd /d D:\Projetos\maquiagem-system\tools && node fazer-backup.mjs --projeto blush-producao --chave C:\Users\<você>\chaves\backup-leitura.json --pasta D:\Backups\Blush >> D:\Backups\Blush\registro.txt 2>&1"
+```
+
+Guarde de vez em quando uma cópia da pasta em outro lugar (pendrive ou Google Drive). Os arquivos têm dados pessoais: não compartilhe.
+
+### Restaurar um espaço que já está em uso
+
+Se a profissional apagou clientes ou lançamentos por engano, o `migrar.mjs --restaurar` recria **só o que falta** no espaço,
+a partir do backup dela (botão do app) ou do arquivo do espaço no backup do banco inteiro. Nunca muda nem apaga o que está lá:
+o que mudou depois do backup fica como está. Precisa de uma chave que grava (a da migração), apagada no fim.
+
+```
+cd tools
+node migrar.mjs --restaurar --backup <arquivo.json> --projeto blush-producao --chave <chave.json> --email <e-mail da conta>
+```
+
+Sem `--gravar`, só mostra o que seria recriado. Confira e rode de novo com `--gravar`.
+
 ## Como o app economiza leituras (cota grátis: 50 mil por dia)
 
 - Nome e tipo do espaço, clientes, serviços, formas de pagamento e ajustes são lidos uma vez por sessão e reaproveitados em todas as telas.
@@ -681,7 +723,9 @@ maquiagem-system/
 ├── site/                      # página de apresentação, termos de uso e privacidade
 ├── tools/                     # migração e testes das regras e da cobrança (emulador)
 │   ├── migrar.mjs             # o comando
-│   ├── migracao.mjs           # regras e passos da migração
+│   ├── migracao.mjs           # regras e passos da migração e da restauração
+│   ├── fazer-backup.mjs       # backup do banco inteiro (o comando)
+│   ├── backup-geral.mjs       # leitura do banco inteiro
 │   ├── exemplo.mjs            # backup fictício
 │   └── *.test.mjs
 ├── firebase.json              # alternativa: Firebase Hosting (frontend/out)
