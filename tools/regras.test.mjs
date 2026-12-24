@@ -136,6 +136,18 @@ describe('firestore.rules', () => {
     await assertFails(updateDoc(doc(as('papel-errado'), 'users/papel-errado'), { ultimoAcesso: serverTimestamp() }))
   })
 
+  it('a profissional confirma a versão nova dos termos, só com a data da versão e a hora do servidor', async () => {
+    const own = doc(as('ana'), 'users/ana')
+    await assertSucceeds(updateDoc(own, { termos: TERMS_VERSION, termosEm: serverTimestamp() }))
+    for (const termos of ['ontem', '2026-1-1', 20261223, null]) await assertFails(updateDoc(own, { termos, termosEm: serverTimestamp() }))
+    await assertFails(updateDoc(own, { termos: TERMS_VERSION, termosEm: Timestamp.fromDate(new Date(2020, 0, 1)) }))
+    await assertFails(updateDoc(own, { termos: TERMS_VERSION }))
+    // Junto com outro campo, no cadastro de outra conta ou sem ser profissional, não
+    await assertFails(updateDoc(own, { termos: TERMS_VERSION, termosEm: serverTimestamp(), pagoAte: Timestamp.fromDate(new Date(2030, 0, 1)) }))
+    await assertFails(updateDoc(doc(as('ana'), 'users/bia'), { termos: TERMS_VERSION, termosEm: serverTimestamp() }))
+    await assertFails(updateDoc(doc(as('suporte'), 'users/suporte'), { termos: TERMS_VERSION, termosEm: serverTimestamp() }))
+  })
+
   it('a dona muda só o nome do espaço, com até 60 letras', async () => {
     const space = doc(as('ana'), 'tenants/esp-ana')
     await assertSucceeds(updateDoc(space, { name: 'Studio da Ana' }))

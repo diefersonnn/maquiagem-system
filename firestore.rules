@@ -139,6 +139,14 @@ service cloud.firestore {
         && mudaSo(['ultimoAcesso'])
         && request.resource.data.ultimoAcesso == request.time;
 
+      // A profissional confirma que leu a versão nova dos termos. Só a versão (uma data) e a hora do servidor.
+      allow update: if request.auth != null && request.auth.uid == uid
+        && resource.data.role == 'admin'
+        && mudaSo(['termos', 'termosEm'])
+        && request.resource.data.termos is string
+        && request.resource.data.termos.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.termosEm == request.time;
+
       // O suporte muda o vencimento da assinatura e o preço combinado. Sem pagoAte, o acesso não vence.
       // O Asaas não cobra menos que R$ 10,00.
       allow update: if ehSuporte()
