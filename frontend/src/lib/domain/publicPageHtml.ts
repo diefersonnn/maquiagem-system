@@ -208,7 +208,7 @@ ${services.join('\n')}
 `
 
   return document(`<title>${title}</title>
-<meta name="description" content="${summary}">${share}`, `<main class="page${photo ? '' : ' plain'}">
+<meta name="description" content="${summary}">${page.hideFromSearch ? '\n<meta name="robots" content="noindex">' : ''}${share}`, `<main class="page${photo ? '' : ' plain'}">
 <div class="pic">${photo ? `<img src="${photo}" alt="Foto de ${name}">` : `<span aria-hidden="true">${escapeHtml([...page.name][0].toLocaleUpperCase('pt-BR'))}</span>`}</div>
 <div class="who">
 ${city && `<p class="city">${city}</p>\n`}<h1>${name}</h1>

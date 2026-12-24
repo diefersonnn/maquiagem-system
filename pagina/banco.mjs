@@ -65,6 +65,14 @@ export async function publicPage(db, slug) {
   return row && { ...toPage(row), space: row.space, hasPhoto: row.has_photo === 1 }
 }
 
+/** Endereço e data de cada página no ar que pode aparecer na busca, para o mapa das páginas. */
+export async function searchablePages(db) {
+  const { results } = await (await open(db))
+    .prepare("SELECT slug, updated_at FROM pages WHERE online = 1 AND coalesce(json_extract(content, '$.hideFromSearch'), 0) = 0 ORDER BY slug")
+    .all()
+  return results.map(row => ({ slug: row.slug, updatedAt: row.updated_at }))
+}
+
 export async function publicPhoto(db, slug) {
   return (await (await open(db)).prepare('SELECT photo FROM pages WHERE slug = ? AND online = 1').bind(slug).first())?.photo ?? null
 }

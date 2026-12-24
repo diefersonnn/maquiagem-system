@@ -87,6 +87,11 @@ describe('página pública', () => {
     expect(renderMissing('')).toContain('noindex')
   })
 
+  it('quem pediu para ficar fora do Google ganha o noindex; os outros, não', () => {
+    expect(renderPage(page, context)).not.toContain('name="robots"')
+    expect(renderPage({ ...page, hideFromSearch: true }, context)).toContain('<meta name="robots" content="noindex">')
+  })
+
   it('horários livres só quando a página mostra, com a conversa pronta', () => {
     const times = pageDays(['2026-12-24T09:00-03:00', '2026-12-24T14:00-03:00'])
     expect(renderPage(page, { ...context, days: times })).not.toContain('Horários livres')

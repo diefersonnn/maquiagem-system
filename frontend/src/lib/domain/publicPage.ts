@@ -24,6 +24,8 @@ export interface PublicPage {
   services: PageService[]
   /** Mostra os horários livres dos próximos dias (o app manda só dia e hora) */
   showTimes: boolean
+  /** Pede ao Google para não mostrar a página na busca e a deixa fora do mapa das páginas. Ela continua abrindo pelo link */
+  hideFromSearch: boolean
 }
 
 export const PAGE_LIMITS = { slugMin: 3, slug: 30, name: 60, city: 60, about: 300, services: 60, serviceName: 100 } as const
@@ -98,6 +100,7 @@ export function cleanPage(raw: unknown): PublicPage {
     instagram,
     services: services.map(cleanService),
     showTimes: data.showTimes === true,
+    hideFromSearch: data.hideFromSearch === true,
   }
 }
 
