@@ -162,3 +162,10 @@ test('horários livres: só dia e hora, e só aparecem quando a página mostra',
   await put('bia', { horarios: [] })
   assert.equal((await (await visit('/ana')).text()).match(/class="t"/g)?.length, 1)
 })
+
+test('as páginas mandam os cabeçalhos de segurança', async () => {
+  const response = await visit('/ninguem')
+  assert.match(response.headers.get('Strict-Transport-Security'), /max-age=31536000/)
+  assert.match(response.headers.get('Content-Security-Policy'), /default-src 'none'/)
+  assert.match(response.headers.get('Permissions-Policy'), /camera=\(\)/)
+})
