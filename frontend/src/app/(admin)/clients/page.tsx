@@ -21,6 +21,7 @@ import {
 import { fillTemplate } from '@/lib/domain/messages'
 import { normalizeText, onlyDigits, plural } from '@/lib/domain/text'
 import { hasTag, sameTag, tagCounts } from '@/lib/domain/tags'
+import { memo } from 'react'
 
 type Filter = 'todas' | 'voltar' | 'aniversario' | 'etiqueta'
 
@@ -38,21 +39,39 @@ function ClientLink({ client, children, className, avatar = true }: { client: Cl
   )
 }
 
-function AllClients({ query, month }: { query: string; month: number }) {
+/** Quantos nomes aparecem de cada vez: desenhar milhares de uma vez travava o celular por segundos. */
+const PAGE = 100
+
+/** Memo: digitar na busca muda a tela de cima a cada letra, e a lista só precisa mudar com a busca pronta. */
+const AllClients = memo(function AllClients({ query, month }: { query: string; month: number }) {
   const ref = useRefData()
   const list = useMemo(() => searchClients(ref.clients, query), [ref.clients, query])
+  // Volta ao começo a cada busca (a lista recebe key={query})
+  const [shown, setShown] = useState(PAGE)
+  const visible = useMemo(() => list.slice(0, shown), [list, shown])
+  const more = list.length - visible.length
+
+  // Perto do fim da lista, desenha mais (o botão "Mostrar mais" faz o mesmo para quem usa teclado)
+  const watchEnd = (el: HTMLDivElement | null) => {
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) setShown(n => n + PAGE * 2)
+    }, { rootMargin: '600px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }
 
   // Sem busca: em ordem alfabética, com a letra inicial separando os grupos
   const groups = useMemo(() => {
-    if (query.trim()) return [{ letter: '', items: list }]
+    if (query.trim()) return [{ letter: '', items: visible }]
     const map = new Map<string, Client[]>()
-    for (const c of list) {
+    for (const c of visible) {
       const letter = normalizeText(fullName(c)).charAt(0).toUpperCase() || '#'
       const key = /[A-Z]/.test(letter) ? letter : '#'
       map.set(key, [...(map.get(key) ?? []), c])
     }
     return Array.from(map, ([letter, items]) => ({ letter, items }))
-  }, [list, query])
+  }, [visible, query])
 
   if (list.length === 0) {
     return (
@@ -78,9 +97,16 @@ function AllClients({ query, month }: { query: string; month: number }) {
           </div>
         </section>
       ))}
+      {more > 0 && (
+        <div ref={watchEnd} key={shown} className="flex justify-center">
+          <button type="button" className="btn-ghost text-brand" onClick={() => setShown(n => n + PAGE * 2)}>
+            Mostrar mais ({plural(more, 'cadastro', 'cadastros')})
+          </button>
+        </div>
+      )}
     </div>
   )
-}
+})
 
 function WinBack({ query, now }: { query: string; now: Date }) {
   const ref = useRefData()
@@ -319,7 +345,7 @@ function ClientsPage() {
       ) : filter === 'aniversario' ? (
         <Birthdays query={query} now={now} />
       ) : (
-        <AllClients query={query} month={month} />
+        <AllClients key={query} query={query} month={month} />
       )}
 
       {creating && (
