@@ -22,7 +22,7 @@ afterEach(() => { globalThis.fetch = realFetch; console.error = realError })
 const admin = (uid, pagoAte) => ({
   role: { stringValue: 'admin' }, tenantId: { stringValue: `esp-${uid}` }, ...(pagoAte && { pagoAte: { timestampValue: new Date(pagoAte).toISOString() } }),
 })
-const page = { slug: 'ana', name: 'Ana Exemplo', city: '', about: '', phone: '00900000000', instagram: '', services: [{ id: 's', name: 'Noiva', price: 300 }], showTimes: false, hideFromSearch: false }
+const page = { slug: 'ana', name: 'Ana Exemplo', city: '', about: '', phone: '00900000000', instagram: '', services: [{ id: 's', name: 'Noiva', price: 300 }], showTimes: false, hideFromSearch: false, booking: false }
 const PHOTO = `/9j/${'AAAA'.repeat(10)}`
 
 const visit = (url, init) => servidor.fetch(new Request(url.startsWith('/') ? `https://teste.workers.dev${url}` : url, init), env)
@@ -204,4 +204,75 @@ test('as páginas mandam os cabeçalhos de segurança', async () => {
   assert.match(response.headers.get('Strict-Transport-Security'), /max-age=31536000/)
   assert.match(response.headers.get('Content-Security-Policy'), /default-src 'none'/)
   assert.match(response.headers.get('Permissions-Policy'), /camera=\(\)/)
+})
+
+test('pedido de horário pela página: formulário, envio, horário some e o app responde', async () => {
+  const auth = uid => ({ Authorization: `Bearer x.${btoa(JSON.stringify({ user_id: uid }))}.x` })
+  const hour = 3_600_000
+  const iso = ms => new Date(ms - 3 * hour).toISOString().slice(0, 16) + '-03:00'
+  const a = iso(Date.now() + 5 * hour), b = iso(Date.now() + 26 * hour)
+  await visit('/api/horarios', { method: 'PUT', headers: auth('ana'), body: JSON.stringify({ horarios: [a, b] }) })
+  const form = (fields, ip = '1.1.1.1') => visit('/ana/marcar', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'CF-Connecting-IP': ip }, body: new URLSearchParams(fields).toString(), redirect: 'manual',
+  })
+  const fields = { h: a, servico: 's', nome: 'Maria Silva', whatsapp: '(11) 98765-4321', obs: '', site: '' }
+
+  // Sem a opção ligada, o formulário não existe
+  await api('ana', 'PUT', { ...page, showTimes: true })
+  assert.equal((await visit(`/ana/marcar?h=${encodeURIComponent(a)}`, { redirect: 'manual' })).status, 303)
+  assert.equal((await form(fields)).status, 303)
+  assert.deepEqual((await visit('/api/pedidos', { headers: auth('ana') }).then(r => r.json())).pedidos, [])
+
+  await api('ana', 'PUT', { ...page, showTimes: true, booking: true })
+  const home = await (await visit('/ana')).text()
+  assert.match(home, /href="https:\/\/teste\.workers\.dev\/ana\/marcar\?h=/)
+  const open = await visit(`/ana/marcar?h=${encodeURIComponent(a)}`)
+  assert.equal(open.status, 200)
+  assert.match(open.headers.get('Content-Security-Policy'), /form-action 'self'/)
+  assert.match(await open.text(), /Pedir horário[\s\S]*name="servico" value="s"/)
+
+  // Faltou o WhatsApp: volta com o erro e o que foi digitado
+  const bad = await form({ ...fields, whatsapp: '123' })
+  assert.equal(bad.status, 400)
+  assert.match(await bad.text(), /Confira o WhatsApp[\s\S]*value="Maria Silva"/)
+
+  const sent = await form(fields)
+  assert.equal(sent.status, 303)
+  assert.match(sent.headers.get('Location'), /\/ana\/marcar\/enviado\?h=/)
+  assert.match(await (await visit(new URL(sent.headers.get('Location')).pathname + new URL(sent.headers.get('Location')).search)).text(), /Pedido enviado/)
+
+  // O horário pedido sai da página e não aceita outro pedido
+  const after = await (await visit('/ana')).text()
+  assert.equal((after.match(/class="t"/g) ?? []).length, 1)
+  assert.match(await (await form({ ...fields, nome: 'Outra' }, '2.2.2.2')).text(), /não está mais livre/)
+
+  // O app vê o pedido; outro espaço não vê; apagar devolve o horário à página
+  const list = await visit('/api/pedidos', { headers: auth('ana') }).then(r => r.json())
+  assert.equal(list.pedidos.length, 1)
+  assert.deepEqual({ ...list.pedidos[0], id: '', createdAt: 0 }, {
+    id: '', at: a, serviceId: 's', serviceName: 'Noiva', price: 300, name: 'Maria Silva', phone: '11987654321', note: '', createdAt: 0,
+  })
+  assert.deepEqual((await visit('/api/pedidos', { headers: auth('bia') }).then(r => r.json())).pedidos, [])
+  await visit(`/api/pedidos?id=${list.pedidos[0].id}`, { method: 'DELETE', headers: auth('bia') })
+  assert.equal((await visit('/api/pedidos', { headers: auth('ana') }).then(r => r.json())).pedidos.length, 1)
+  const gone = await visit(`/api/pedidos?id=${list.pedidos[0].id}`, { method: 'DELETE', headers: auth('ana') }).then(r => r.json())
+  assert.deepEqual(gone.pedidos, [])
+  assert.equal(((await (await visit('/ana')).text()).match(/class="t"/g) ?? []).length, 2)
+})
+
+test('pedido de horário: limite por aparelho', async () => {
+  const auth = { Authorization: `Bearer x.${btoa(JSON.stringify({ user_id: 'ana' }))}.x` }
+  const hour = 3_600_000
+  const times = Array.from({ length: 7 }, (_, i) => new Date(Date.now() + (5 + i) * hour - 3 * hour).toISOString().slice(0, 16) + '-03:00')
+  await visit('/api/horarios', { method: 'PUT', headers: auth, body: JSON.stringify({ horarios: times }) })
+  await api('ana', 'PUT', { ...page, showTimes: true, booking: true })
+  const statuses = []
+  for (const h of times) {
+    const response = await visit('/ana/marcar', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'CF-Connecting-IP': '9.9.9.9' }, redirect: 'manual',
+      body: new URLSearchParams({ h, servico: 's', nome: 'Robô', whatsapp: '11987654321' }).toString(),
+    })
+    statuses.push(response.status)
+  }
+  assert.deepEqual(statuses, [303, 303, 303, 303, 303, 429, 429])
 })

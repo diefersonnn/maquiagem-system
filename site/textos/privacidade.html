@@ -41,6 +41,12 @@
 <section>
   <h2>Sua página pública</h2>
   <p>Se você publicar a sua página, o que estiver nela fica visível para qualquer pessoa: nome, foto, cidade, apresentação, contatos e serviços. Ela também pode aparecer no Google e em outros buscadores; se não quiser, desligue "Aparecer no Google" em Minha página, e ela só abre por quem tem o link. Se você ligar "Mostrar horários livres", o app manda para a página só o dia e a hora dos horários vagos dos próximos 14 dias, e atualiza a cada mudança na agenda. Os dados de clientes nunca vão para lá, nem quem está marcado em cada horário.</p>
+  <p>Se você ligar "Clientes pedem o horário pela página", quem toca num horário livre pode mandar um pedido com o serviço, o nome, o WhatsApp e um recado opcional. O pedido fica guardado na Cloudflare só até você aceitar ou recusar no app, ou por no máximo 30 dias, e só você vê. Para limitar pedidos de robôs, guardamos junto um resumo (hash) do endereço de internet de quem pediu, que não permite recuperar o endereço. Quando você aceita, o nome e o WhatsApp entram na sua lista de clientes.</p>
+</section>
+
+<section>
+  <h2>Avisos no celular</h2>
+  <p>É opcional e vale só para o aparelho em que você ligar, em Ajustes. O aparelho recebe um endereço de aviso do próprio navegador (Google, Apple, Mozilla ou Microsoft, conforme o aparelho), que guardamos na Cloudflare até você desligar. Para o aviso das 9h, o app manda só quantas clientes de cada um dos próximos 7 dias ainda não confirmaram, sem nomes. O aviso de pedido novo pela página mostra o primeiro nome de quem pediu, o dia, a hora e o serviço. Os avisos vão cifrados: quem entrega não consegue ler.</p>
 </section>
 
 <section>

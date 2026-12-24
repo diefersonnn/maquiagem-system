@@ -4,6 +4,7 @@
  * Só tipos podem ser importados aqui.
  */
 import type { PublicPage } from './publicPage'
+import type { TimeParts } from './publicTimes'
 
 export interface PageContext {
   /** Nome da plataforma, no rodapé */
@@ -19,7 +20,7 @@ export interface PageContext {
   /** De onde vêm as fontes: vazio é o próprio endereço */
   assets: string
   /** Horários livres que ainda vão acontecer, por dia, já com a mensagem (ver publicTimes.ts) */
-  days?: { label: string; times: { time: string; message: string }[] }[]
+  days?: { label: string; times: { time: string; message: string; iso: string }[] }[]
 }
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -76,6 +77,22 @@ a.t:hover{background:var(--soft)}
 .more summary{display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:24px;box-shadow:inset 0 0 0 2px var(--mag);color:var(--mag);font-weight:700;cursor:pointer;list-style:none}
 .more summary::-webkit-details-marker{display:none}
 .more[open] summary{display:none}
+form.ask{padding:32px 24px 0;display:grid;gap:22px;max-width:560px}
+.ask h1{font-size:clamp(30px,8vw,44px)}
+.ask .when{font-size:20px;font-weight:700;color:var(--mag)}
+.ask fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}
+.ask legend,.ask label.l{font-weight:700;margin-bottom:6px}
+.ask .opt{display:flex;align-items:center;gap:12px;min-height:52px;padding:10px 16px;border-radius:16px;box-shadow:inset 0 0 0 2px var(--line);cursor:pointer}
+.ask .opt:has(input:checked){box-shadow:inset 0 0 0 2px var(--mag);background:var(--soft)}
+.ask .opt input{width:22px;height:22px;accent-color:var(--mag);flex:none}
+.ask .opt span{flex:1}.ask .opt b{color:var(--mag);white-space:nowrap}
+.ask input[type=text],.ask input[type=tel],.ask textarea{width:100%;min-height:52px;padding:12px 16px;border-radius:16px;border:2px solid var(--line);background:#fff;color:inherit;font:inherit}
+.ask textarea{min-height:88px;resize:vertical}
+.ask .hint{color:var(--muted);font-size:15px;margin-top:6px}
+.ask .err{padding:12px 16px;border-radius:16px;background:#fdecc8;color:#6b3d00;font-weight:600}
+.ask button{border:0;font:inherit;cursor:pointer;width:100%}
+.ask .trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.sent{display:grid;gap:16px;padding:56px 24px;max-width:560px;margin-inline:auto}
 footer{padding:22px 24px;text-align:center;font-size:15px;color:var(--muted);border-top:1px solid var(--soft)}
 footer a{display:inline-block;padding-block:8px;color:var(--mag);font-weight:700}
 .none{display:grid;place-content:center;gap:14px;padding:56px 24px;text-align:center}
@@ -184,15 +201,20 @@ export function renderPage(page: PublicPage, context: PageContext): string {
   const platform = escapeHtml(context.platform)
   // Horário tocado abre a conversa já com o dia e a hora; só pelo Instagram, abre o direct
   const days = page.showTimes && (page.phone || page.instagram) ? context.days ?? [] : []
+  // Com os pedidos ligados, o horário leva ao formulário da própria página, sem sair para o WhatsApp
+  const booking = page.booking && page.services.length > 0
+  const slotLink = (t: (typeof days)[number]['times'][number]) => booking
+    ? `<a class="t" href="${escapeHtml(`${context.url}/marcar?h=${encodeURIComponent(t.iso)}`)}">${escapeHtml(t.time)}</a>`
+    : link(page.phone ? whatsapp(page.phone, t.message) : `https://ig.me/m/${page.instagram}`, 't', escapeHtml(t.time))
   const slots = (d: (typeof days)[number]) => `<div class="day">
 <h3>${escapeHtml(d.label)}</h3>
-<div class="slots">${d.times.map(t => link(page.phone ? whatsapp(page.phone, t.message) : `https://ig.me/m/${page.instagram}`, 't', escapeHtml(t.time))).join('')}</div>
+<div class="slots">${d.times.map(slotLink).join('')}</div>
 </div>`
   // Os primeiros dias à vista; o resto abre em "Ver mais dias", sem JavaScript, para a página não ficar enorme no celular
   const first = days.slice(0, TIMES_SHOWN_DAYS), rest = days.slice(TIMES_SHOWN_DAYS)
   const timesSection = days.length === 0 ? '' : `<section class="times">
 <h2>Horários livres</h2>
-<p>Toque num horário para pedir. ${page.phone ? 'A conversa abre com o dia e a hora.' : 'Mande o dia e a hora no direct.'}</p>
+<p>${booking ? `Toque num horário, escolha o serviço e mande o pedido. ${escapeHtml(page.name)} confirma pelo WhatsApp.` : `Toque num horário para pedir. ${page.phone ? 'A conversa abre com o dia e a hora.' : 'Mande o dia e a hora no direct.'}`}</p>
 ${first.map(slots).join('\n')}${rest.length === 0 ? '' : `
 <details class="more"><summary>Ver mais ${rest.length === 1 ? '1 dia' : `${rest.length} dias`}</summary>
 ${rest.map(slots).join('\n')}
@@ -222,6 +244,60 @@ ${[
 ${servicesSection}${timesSection}</main>
 <footer>${footer(platform, context.platformUrl)}</footer>`, context)
 }
+
+const footer = (context: Pick<PageContext, 'platform' | 'platformUrl'>) => {
+  const platform = escapeHtml(context.platform)
+  return `<footer>Página feita com ${context.platformUrl ? `<a href="${context.platformUrl}">${platform}</a>` : platform}</footer>`
+}
+
+/** Formulário do pedido de horário, sem JavaScript. Os campos voltam preenchidos quando algo falta. */
+export function renderBookingForm(
+  page: PublicPage,
+  context: Omit<PageContext, 'photo' | 'days'> & { at: TimeParts; error?: string; values?: Record<string, string> },
+): string {
+  const v = context.values ?? {}
+  const val = (key: string) => escapeHtml(v[key] ?? '')
+  const name = escapeHtml(page.name)
+  const when = `${context.at.longWeekday}, ${context.at.date}, às ${context.at.time}`
+  const options = page.services.map(s => `<label class="opt"><input type="radio" name="servico" value="${escapeHtml(s.id)}" required${v.servico === s.id || page.services.length === 1 ? ' checked' : ''}><span>${escapeHtml(s.name)}</span>${s.price === null ? '' : `<b>${money(s.price)}</b>`}</label>`)
+  return document(`<title>Pedir horário - ${name}</title>\n<meta name="robots" content="noindex">`, `<main>
+<form class="ask" method="post" action="${escapeHtml(`${context.url}/marcar`)}">
+<p class="city">${name}</p>
+<h1>Pedir horário</h1>
+<p class="when">${escapeHtml(capitalizeFirst(when))}</p>
+${context.error ? `<p class="err" role="alert">${escapeHtml(context.error)}</p>\n` : ''}<input type="hidden" name="h" value="${escapeHtml(context.at.iso)}">
+<fieldset><legend>Serviço</legend>
+${options.join('\n')}
+</fieldset>
+<div><label class="l" for="nome">Seu nome</label>
+<input type="text" id="nome" name="nome" required maxlength="60" autocomplete="name" value="${val('nome')}"></div>
+<div><label class="l" for="whatsapp">Seu WhatsApp, com DDD</label>
+<input type="tel" id="whatsapp" name="whatsapp" required inputmode="tel" autocomplete="tel-national" placeholder="(11) 98765-4321" value="${val('whatsapp')}">
+<p class="hint">${name} responde por aqui para confirmar.</p></div>
+<div><label class="l" for="obs">Quer avisar algo? (opcional)</label>
+<textarea id="obs" name="obs" maxlength="200">${val('obs')}</textarea></div>
+<div class="trap" aria-hidden="true"><label for="site">Não preencha</label><input type="text" id="site" name="site" tabindex="-1" autocomplete="off"></div>
+<button type="submit" class="b main">Mandar pedido</button>
+<p class="hint">O horário só fica marcado quando ${name} confirmar. Seu nome e WhatsApp vão só para ${name} e são apagados depois da resposta.</p>
+<a class="b" href="${escapeHtml(context.url || '.')}/">Voltar</a>
+</form>
+</main>
+${footer(context)}`, context)
+}
+
+/** Pedido enviado. */
+export function renderBookingSent(page: PublicPage, context: Omit<PageContext, 'photo' | 'days'> & { at: TimeParts }): string {
+  const name = escapeHtml(page.name)
+  return document(`<title>Pedido enviado - ${name}</title>\n<meta name="robots" content="noindex">`, `<main class="sent">
+<h1>Pedido enviado</h1>
+<p>${name} recebeu o seu pedido para ${escapeHtml(`${context.at.longWeekday}, ${context.at.date}, às ${context.at.time}`)} e vai confirmar pelo WhatsApp.</p>
+<p>O horário só fica marcado depois da confirmação.</p>
+<a class="b" href="${escapeHtml(context.url || '.')}/">Voltar para a página</a>
+</main>
+${footer(context)}`, context)
+}
+
+const capitalizeFirst = (text: string) => text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
 
 /** Endereço sem página, ou página fora do ar. */
 export function renderMissing(assets: string): string {

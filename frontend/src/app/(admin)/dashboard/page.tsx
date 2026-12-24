@@ -11,6 +11,7 @@ import AppointmentRow from '@/components/appointments/AppointmentRow'
 import { useAgendaActions } from '@/components/appointments/AgendaActions'
 import MessageButton from '@/components/clients/MessageButton'
 import RemindTomorrow from '@/components/appointments/RemindTomorrow'
+import PageRequests from '@/components/appointments/PageRequests'
 import BackupReminder from '@/components/settings/BackupReminder'
 import LowStockNotice from '@/components/finance/LowStockNotice'
 import StarterNotice from '@/components/layout/StarterNotice'
@@ -121,6 +122,7 @@ export default function TodayPage() {
 
       {/* Com atendimento a seguir, ele vem primeiro e os primeiros passos descem */}
       {!next && <StarterNotice />}
+      <PageRequests />
 
       {!todayQuery.loading && !next && <PendingNotice {...pending} className="mt-4" />}
 

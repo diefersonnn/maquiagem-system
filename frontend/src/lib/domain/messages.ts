@@ -16,6 +16,7 @@ export const SETTING_KEYS = {
   workingHours: 'working_hours',
   publicTimes: 'public_page_times',
   pix: 'pix_sinal',
+  pageBooking: 'public_page_booking',
 } as const
 
 export const DEFAULT_INTERVAL_MINUTES = 45

@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
-  CalendarCheck, ArrowLeft, BadgeCheck, FileUp, ChevronRight, Clock, CreditCard, DatabaseBackup, Globe, LifeBuoy, LogOut, MessageCircle, Moon, Plus, QrCode, Smartphone, Sparkles, UserRound,
+  BellRing, CalendarCheck, ArrowLeft, BadgeCheck, FileUp, ChevronRight, Clock, CreditCard, DatabaseBackup, Globe, LifeBuoy, LogOut, MessageCircle, Moon, Plus, QrCode, Smartphone, Sparkles, UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { PaymentMethod, Service } from '@/types'
@@ -18,6 +18,7 @@ import ProfileForm from '@/components/settings/ProfileForm'
 import PublicPagePanel from '@/components/settings/PublicPagePanel'
 import GoogleCalendarPanel from '@/components/settings/GoogleCalendarPanel'
 import InstallPanel from '@/components/settings/InstallPanel'
+import NoticesPanel from '@/components/settings/NoticesPanel'
 import SubscriptionPanel from '@/components/settings/SubscriptionPanel'
 import SupportLogPanel from '@/components/settings/SupportLogPanel'
 import TemplateEditor from '@/components/settings/TemplateEditor'
@@ -38,7 +39,7 @@ import { formatDuration } from '@/lib/domain/slots'
 import { pendingSuggestions } from '@/lib/domain/services'
 import { SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
-type SectionId = 'pix' | 'importar' | 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'google' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia' | 'instalar'
+type SectionId = 'pix' | 'importar' | 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'google' | 'avisos' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia' | 'instalar'
 
 /** O id fica no endereço (?tab=) e não muda com o nome. As descrições cabem numa linha em 360 px. */
 const GROUPS: { title: string; sections: { id: SectionId; label: string; hint: string; icon: LucideIcon }[] }[] = [
@@ -50,6 +51,7 @@ const GROUPS: { title: string; sections: { id: SectionId; label: string; hint: s
       { id: 'pagamentos', label: 'Formas de pagamento', hint: 'Pix, cartão, dinheiro…', icon: CreditCard },
       { id: 'pix', label: 'Pix para o sinal', hint: 'Sua chave para pedir sinal', icon: QrCode },
       { id: 'google', label: 'Google Agenda', hint: 'Seus horários no Google', icon: CalendarCheck },
+      { id: 'avisos', label: 'Avisos no celular', hint: 'Lembretes e pedidos novos', icon: BellRing },
     ],
   },
   {
@@ -289,6 +291,7 @@ function SectionContent({ id }: { id: SectionId }) {
     case 'mensagens': return <MessagesSection />
     case 'pagina': return <PublicPagePanel />
     case 'google': return <GoogleCalendarPanel />
+    case 'avisos': return <NoticesPanel />
     case 'perfil': return <ProfileSection />
     case 'assinatura': return <SubscriptionPanel />
     case 'suporte': return <SupportLogPanel />
@@ -310,6 +313,8 @@ function Settings() {
     if (id === 'pagina') return hasPages
     // Só a dona da conta conecta a agenda dela
     if (id === 'google') return hasGoogleServer && !support
+    // Os avisos vão para o aparelho da dona da conta
+    if (id === 'avisos') return hasPages && !support
     return true
   }
   const groups = GROUPS

@@ -4,6 +4,7 @@ import { currentTenant } from './paths'
 import { callServer, serverUrl } from './server'
 import { cleanPhoto, PHOTO_MAX_BYTES, type PublicPage } from './domain/publicPage'
 import { renderPage } from './domain/publicPageHtml'
+import type { BookingRequest } from './domain/booking'
 
 const PAGES_URL = serverUrl(process.env.NEXT_PUBLIC_PAGES_URL)
 
@@ -31,6 +32,12 @@ export const publishPage = (page: PublicPage, photo: string | null) => call('PUT
 /** Troca os horários livres que a página mostra (só dia e hora). */
 export const sendFreeTimes = (times: string[]) =>
   callServer<{ horarios: number }>(`${PAGES_URL}/api/horarios?espaco=${encodeURIComponent(currentTenant())}`, 'PUT', { horarios: times })
+/** Pedidos de horário feitos pela página, esperando resposta. */
+export const loadRequests = () =>
+  callServer<{ pedidos: BookingRequest[] }>(`${PAGES_URL}/api/pedidos?espaco=${encodeURIComponent(currentTenant())}`, 'GET')
+/** Apaga o pedido respondido (depois de aceitar e criar o atendimento, ou de recusar). */
+export const removeRequest = (id: string) =>
+  callServer<{ pedidos: BookingRequest[] }>(`${PAGES_URL}/api/pedidos?espaco=${encodeURIComponent(currentTenant())}&id=${encodeURIComponent(id)}`, 'DELETE')
 /** Guarda a página e o endereço, para publicar de novo depois. */
 export const takePageOffline = () => call('DELETE')
 

@@ -26,6 +26,8 @@ export interface PublicPage {
   showTimes: boolean
   /** Pede ao Google para não mostrar a página na busca e a deixa fora do mapa das páginas. Ela continua abrindo pelo link */
   hideFromSearch: boolean
+  /** A cliente pede o horário pela página (precisa dos horários livres); a profissional aceita no app */
+  booking: boolean
 }
 
 export const PAGE_LIMITS = { slugMin: 3, slug: 30, name: 60, city: 60, about: 300, services: 60, serviceName: 100 } as const
@@ -101,6 +103,7 @@ export function cleanPage(raw: unknown): PublicPage {
     services: services.map(cleanService),
     showTimes: data.showTimes === true,
     hideFromSearch: data.hideFromSearch === true,
+    booking: data.showTimes === true && data.booking === true,
   }
 }
 

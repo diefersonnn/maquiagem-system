@@ -74,6 +74,6 @@ export function timeMessage(p: TimeParts): string {
 }
 
 /** Os dias e horários prontos para a página (PageContext.days). */
-export function pageDays(times: string[]): { label: string; times: { time: string; message: string }[] }[] {
-  return timesByDay(times).map(d => ({ label: d.label, times: d.times.map(t => ({ time: t.time, message: timeMessage(t) })) }))
+export function pageDays(times: string[]): { label: string; times: { time: string; message: string; iso: string }[] }[] {
+  return timesByDay(times).map(d => ({ label: d.label, times: d.times.map(t => ({ time: t.time, message: timeMessage(t), iso: t.iso })) }))
 }
