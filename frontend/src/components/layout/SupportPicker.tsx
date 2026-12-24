@@ -13,6 +13,7 @@ import { lastAccessLabel } from '@/lib/domain/lastAccess'
 import { accessLabel } from '@/lib/domain/subscription'
 import { TENANT_TEXTS } from '@/lib/domain/tenantType'
 import { formatCurrency } from '@/lib/utils'
+import SecondFactorPanel from './SecondFactorPanel'
 import SubscriptionSheet from './SubscriptionSheet'
 
 const situation = (s: SupportSpace) =>
@@ -125,6 +126,8 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
           onSaved={change => setSpaces(list => list && list.map(s => (s.id === paying.id ? { ...s, ...change } : s)))}
         />
       )}
+
+      <SecondFactorPanel />
 
       <button
         aria-busy={leaving}
