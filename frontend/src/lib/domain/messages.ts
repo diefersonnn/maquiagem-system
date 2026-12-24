@@ -88,3 +88,14 @@ export function facebookSearchLink(name: string | null | undefined): string | nu
   const n = (name ?? '').trim()
   return n ? `https://www.facebook.com/search/people/?q=${encodeURIComponent(n)}` : null
 }
+
+/**
+ * Pergunta pronta para pedir à cliente a autorização de anotar as alergias (dado de saúde, art. 11 da LGPD):
+ * diz o que vai ser anotado, para quê, e que ela pode pedir para apagar.
+ */
+export function healthConsentMessage(firstName: string, allergies: string): string {
+  const name = firstName.trim()
+  const what = allergies.trim().replace(/\s+/g, ' ')
+  return `Oi${name ? `, ${name}` : ''}! Para cuidar bem de você no atendimento, posso anotar no meu cadastro que você tem ` +
+    `alergia${what ? ` a ${what}` : ''}? Fica só comigo, e você pode pedir para apagar quando quiser.`
+}

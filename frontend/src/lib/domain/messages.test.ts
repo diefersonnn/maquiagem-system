@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  appointmentMessage, facebookSearchLink, fillTemplate, instagramDmLink,
+  appointmentMessage, facebookSearchLink, fillTemplate, healthConsentMessage, instagramDmLink,
   instagramProfileLink, whatsappLink, whatsappNumber, whenLabel,
 } from './messages'
 import { TENANT_TEXTS } from './tenantType'
@@ -46,5 +46,17 @@ describe('links', () => {
     expect(instagramDmLink('@ana.make')).toBe('https://ig.me/m/ana.make')
     expect(facebookSearchLink('Bruna Ribeiro')).toBe('https://www.facebook.com/search/people/?q=Bruna%20Ribeiro')
     expect(instagramProfileLink('')).toBeNull()
+  })
+})
+
+describe('healthConsentMessage', () => {
+  it('pergunta pelo nome, diz o que vai anotar e que dá para apagar', () => {
+    expect(healthConsentMessage(' Ana ', ' látex   e  esmalte ')).toBe(
+      'Oi, Ana! Para cuidar bem de você no atendimento, posso anotar no meu cadastro que você tem alergia a látex e esmalte? ' +
+      'Fica só comigo, e você pode pedir para apagar quando quiser.',
+    )
+  })
+  it('sem nome nem alergia escrita, a pergunta continua certa', () => {
+    expect(healthConsentMessage('', '')).toMatch(/^Oi! .* tem alergia\? Fica só comigo/)
   })
 })

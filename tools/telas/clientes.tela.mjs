@@ -18,11 +18,16 @@ test('alergia só salva com a autorização marcada, e a data fica', async ({ pa
   await expect(folha.getByLabel('Alergias')).toHaveValue('Látex')
   const autorizou = folha.getByRole('checkbox', { name: /autorizou anotar/ })
   await expect(autorizou).not.toBeChecked()
+  // Pergunta pronta para pedir a autorização pelo contato dela, até marcar
+  const pedir = folha.getByRole('link', { name: 'Pedir a autorização' })
+  await expect(pedir).toHaveAttribute('href', /wa\.me\/.*alergia/)
+  await semProblemasGraves(page)
 
   await folha.getByRole('button', { name: /Salvar/ }).click()
   await expect(folha.getByText(/Marque que a pessoa autorizou/)).toBeVisible()
 
   await autorizou.check()
+  await expect(pedir).toBeHidden()
   await folha.getByRole('button', { name: /Salvar/ }).click()
   await expect(folha).toBeHidden()
 

@@ -13,6 +13,8 @@ import { formatDate } from '@/lib/utils'
 import ContactField, { useContactInput } from './ContactField'
 import { findDuplicate } from './duplicates'
 import TagField from './TagField'
+import MessageButton from './MessageButton'
+import { healthConsentMessage } from '@/lib/domain/messages'
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 
@@ -162,6 +164,17 @@ export default function ClientFormSheet({
                     {consent && client?.healthConsentAt && <span className="block text-muted">Desde {formatDate(client.healthConsentAt)}</span>}
                   </span>
                 </label>
+              )}
+              {allergies.trim() !== '' && !consent && contact.valid && (
+                <div className="mt-2 space-y-1">
+                  <p className="hint">Ainda não perguntou? Mande a pergunta pronta e marque quando ela responder que sim.</p>
+                  <MessageButton
+                    client={{ ...client, firstName, ...contact.fields() } as Client}
+                    message={healthConsentMessage(firstName, allergies)}
+                    label="Pedir a autorização"
+                    variant="outline"
+                  />
+                </div>
               )}
             </div>
 
