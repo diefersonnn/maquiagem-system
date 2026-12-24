@@ -5,7 +5,7 @@
  * só cobra os documentos que mudaram, e a tela se atualiza sozinha quando algo é gravado,
  * inclusive em outro aparelho. Substitui a atualização a cada 60 segundos.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   onSnapshot,
   type DocumentData, type DocumentReference, type DocumentSnapshot, type FirestoreError, type Query, type QueryDocumentSnapshot,
@@ -17,6 +17,10 @@ import {
 } from './firestore'
 import type { Appointment, Financial, InventoryItem, Package } from '@/types'
 import type { Block } from './domain/workingHours'
+import { useAgenda } from './agenda'
+import { useRefData } from './refdata'
+import { useSyncedCollection } from './syncedCollection'
+import { isOpen } from './domain/status'
 
 export interface LiveResult<T> {
   data: T | undefined
@@ -100,13 +104,32 @@ export function useLiveDoc<T>(
 
 // ─── Leituras usadas pelas telas ─────────────────────────────────────────────
 
+/** Dentro da janela da agenda única (lib/agenda.tsx), filtra dela; fora, pede ao banco. */
 export function useAppointmentsBetween(start: Date | null, end: Date | null): LiveResult<Appointment[]> {
-  const key = start && end ? `apts:${start.getTime()}:${end.getTime()}` : null
-  return useLiveQuery(key, () => queries.appointmentsBetween(start as Date, end as Date), toAppointment)
+  const agenda = useAgenda()
+  const from = start?.getTime() ?? null
+  const to = end?.getTime() ?? null
+  const covered = !!agenda && from !== null && to !== null && from >= agenda.start.getTime() && to <= agenda.end.getTime()
+  const key = !covered && from !== null && to !== null ? `apts:${from}:${to}` : null
+  const own = useLiveQuery(key, () => queries.appointmentsBetween(start as Date, end as Date), toAppointment)
+  const apts = agenda?.apts
+  const shared = useMemo(
+    () => (covered ? apts?.filter(a => a.date.getTime() >= (from as number) && a.date.getTime() <= (to as number)) : undefined),
+    [covered, apts, from, to],
+  )
+  if (!covered) return own
+  return { data: shared, error: agenda.error, loading: shared === undefined && !agenda.error }
 }
 
+/** Agendados e confirmados de qualquer data (sempre estão na agenda única). */
 export function useOpenAppointments(enabled = true): LiveResult<Appointment[]> {
-  return useLiveQuery(enabled ? 'apts:open' : null, queries.openAppointments, toAppointment)
+  const agenda = useAgenda()
+  const own = useLiveQuery(enabled && !agenda ? 'apts:open' : null, queries.openAppointments, toAppointment)
+  const apts = agenda?.apts
+  const shared = useMemo(() => (agenda && enabled ? apts?.filter(a => isOpen(a.status)) : undefined), [agenda, enabled, apts])
+  if (!agenda) return own
+  if (!enabled) return { data: undefined, error: null, loading: false }
+  return { data: shared, error: agenda.error, loading: shared === undefined && !agenda.error }
 }
 
 export function useCompletedAppointments(enabled = true): LiveResult<Appointment[]> {
@@ -126,8 +149,18 @@ export function useFinancialsBetween(start: Date | null, end: Date | null): Live
   return useLiveQuery(key, () => queries.financialsBetween(start as Date, end as Date), toFinancial)
 }
 
+const INVENTORY_SYNC = { name: 'estoque', collection: 'inventory' as const, full: () => [queries.inventory()], checkCount: true }
+
+/** Compras do estoque, da mais nova para a mais antiga, lidas "só o que mudou" (ver syncedCollection.ts). */
 export function useInventory(enabled = true): LiveResult<InventoryItem[]> {
-  return useLiveQuery(enabled ? 'inventory' : null, queries.inventory, toInventoryItem)
+  const { deleted } = useRefData()
+  const { docs, error } = useSyncedCollection(enabled, INVENTORY_SYNC)
+  const data = useMemo(() => docs
+    ?.map(toInventoryItem)
+    .filter((i): i is InventoryItem => !!i && !deleted.has(i.id))
+    .sort((a, b) => b.purchaseDate.getTime() - a.purchaseDate.getTime()), [docs, deleted])
+  if (!enabled) return { data: undefined, error: null, loading: false }
+  return { data, error, loading: data === undefined && !error }
 }
 
 export function useAppointment(id: string | null): LiveResult<Appointment | null> {

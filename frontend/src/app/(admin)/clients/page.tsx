@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Cake, ChevronLeft, ChevronRight, Search, Tag, UserPlus, Users, X } from 'lucide-react'
@@ -10,8 +10,10 @@ import { Avatar, EmptyState, ErrorState, Loading } from '@/components/ui/bits'
 import ClientContact from '@/components/clients/ClientContact'
 import ClientFormSheet from '@/components/clients/ClientFormSheet'
 import MessageButton from '@/components/clients/MessageButton'
-import { useCompletedAppointments, useOpenAppointments } from '@/lib/live'
+import { useOpenAppointments } from '@/lib/live'
 import { useRefData } from '@/lib/refdata'
+import { recountVisits } from '@/lib/firestore'
+import { needsRecount } from '@/lib/domain/visits'
 import { useDebounced, useNow } from '@/lib/hooks'
 import { clearClientSearch, setClientSearch, useClientSearch } from '@/lib/clientSearch'
 import { cn } from '@/lib/utils'
@@ -110,18 +112,32 @@ const AllClients = memo(function AllClients({ query, month }: { query: string; m
 
 function WinBack({ query, now }: { query: string; now: Date }) {
   const ref = useRefData()
-  const completed = useCompletedAppointments()
+  // A contagem pronta (settings/visitas) basta. Só lê todos os atendimentos feitos quando ela
+  // nunca foi feita ou tem mais de um mês, e grava o resultado para as próximas aberturas.
+  const recount = ref.ready && needsRecount(ref.visits, now)
   const open = useOpenAppointments()
+  const [counted, setCounted] = useState<{ stats: ReturnType<typeof visitStats> | null; failed: boolean }>({ stats: null, failed: false })
+  const support = ref.support
+  useEffect(() => {
+    if (!recount) return
+    let alive = true
+    recountVisits(!support).then(
+      stats => { if (alive) setCounted({ stats, failed: false }) },
+      err => { console.error('Contagem de visitas falhou', err); if (alive) setCounted({ stats: null, failed: true }) },
+    )
+    return () => { alive = false }
+  }, [recount, support])
+  const stats = !ref.ready ? null : recount ? counted.stats : ref.visits?.stats ?? null
 
   const list = useMemo(() => {
-    if (!completed.data || !open.data) return null
+    if (!stats || !open.data) return null
     const scheduled = new Set(open.data.filter(a => a.date.getTime() >= now.getTime()).map(a => a.clientId))
-    return winBackList(ref.clients, visitStats(completed.data), now, { exclude: scheduled })
+    return winBackList(ref.clients, stats, now, { exclude: scheduled })
       .filter(x => matchesClient(x.client, query))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [completed.data, open.data, ref.clients, query, now.toDateString()])
+  }, [stats, open.data, ref.clients, query, now.toDateString()])
 
-  if (completed.error || open.error) return <ErrorState />
+  if (counted.failed || open.error) return <ErrorState />
   if (!list) return <Loading className="py-10" />
 
   return (

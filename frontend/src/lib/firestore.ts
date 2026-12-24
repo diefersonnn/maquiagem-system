@@ -6,11 +6,12 @@
  * Só usamos faixa de data com orderBy no mesmo campo, ou igualdade em um único campo
  * (clientId, status, appointmentId), ordenando no aparelho.
  *
- * Nada aqui grava sozinho: toda gravação parte de um toque da usuária.
+ * Nada aqui grava sozinho: toda gravação parte de um toque da usuária. A única exceção é a contagem
+ * de visitas (settings/visitas, ver domain/visits.ts), que é refeita ao abrir "Chamar de volta" uma vez por mês.
  */
 import {
-  arrayRemove, arrayUnion, deleteDoc, doc, getDocs, getDocsFromCache, increment, limit, orderBy, query, serverTimestamp,
-  setDoc, Timestamp, updateDoc, where, writeBatch,
+  arrayRemove, arrayUnion, deleteDoc, deleteField, doc, getDoc, getDocFromCache, getDocs, getDocsFromCache, increment, limit, orderBy, query,
+  serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
   type DocumentData, type DocumentSnapshot, type Query, type QueryDocumentSnapshot, type WriteBatch,
 } from 'firebase/firestore'
 import { db } from './firebase'
@@ -39,6 +40,9 @@ import { STARTER_PAYMENT_METHODS } from './domain/starter'
 import { PACKAGE_MAX_SESSIONS, validSessions } from './domain/packages'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
 import { parsePixSettings } from './domain/pix'
+import { visitStats, type VisitStats } from './domain/clients'
+import { encodeVisit, encodeVisits, touchesVisits, VISITS_DOC } from './domain/visits'
+import { DELETED_DOC } from './domain/deltaSync'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
 
@@ -338,6 +342,7 @@ export function errorMessage(err: unknown, fallback = 'Não foi possível salvar
 }
 
 // ─── Clientes ────────────────────────────────────────────────────────────────
+// Toda gravação aqui põe updatedAt: os aparelhos pedem ao banco só os cadastros mais novos (syncedClients.ts).
 
 export interface ClientInput {
   firstName: string
@@ -474,7 +479,11 @@ export function deleteClientNote(client: Client, noteId: string) {
 export async function deleteClient(id: string) {
   const apts = await readQuery(query(col('appointments'), where('clientId', '==', id), limit(1)))
   if (!apts.empty) throw new Error('Este cadastro tem atendimentos no histórico e por isso não pode ser excluído.')
-  return commit(() => deleteDoc(tenantDoc('clients', id)))
+  // Anota a exclusão: os outros aparelhos só pedem ao banco o que mudou (ver syncedClients.ts)
+  const batch = writeBatch(db)
+  batch.delete(tenantDoc('clients', id))
+  batch.set(tenantDoc('settings', DELETED_DOC), { v: { [id]: serverTimestamp() } }, { merge: true })
+  return commit(() => batch.commit())
 }
 
 // ─── Serviços e formas de pagamento ──────────────────────────────────────────
@@ -665,6 +674,7 @@ export async function saveAppointment(
   }
 
   const ref = opts.id ? tenantDoc('appointments', opts.id) : doc(col('appointments'))
+  const before = opts.id ? await readAppointment(opts.id) : null
   const linked = opts.id ? await readLinkedFinancials(opts.id) : []
   const ops = planAppointmentFinancials({ id: ref.id, ...input }, linked, now)
 
@@ -688,7 +698,9 @@ export async function saveAppointment(
   if (opts.id) batch.update(ref, fields)
   else batch.set(ref, { ...fields, createdAt: serverTimestamp() })
   applyFinancialOps(batch, ops)
-  return { id: ref.id, result: await commit(() => batch.commit()) }
+  const result = await commit(() => batch.commit())
+  if (touchesVisits(before, input)) refreshVisits([before?.clientId, input.clientId])
+  return { id: ref.id, result }
 }
 
 /** Feito, Faltou, Confirmou, Cancelado ou de volta para Agendado, com a receita acompanhando. */
@@ -697,7 +709,9 @@ export async function setAppointmentStatus(apt: SyncAppointment, status: Appoint
   const batch = writeBatch(db)
   batch.update(tenantDoc('appointments', apt.id), { status, updatedAt: serverTimestamp() })
   applyFinancialOps(batch, ops)
-  return commit(() => batch.commit())
+  const result = await commit(() => batch.commit())
+  if (touchesVisits(apt, { status })) refreshVisits([apt.clientId])
+  return result
 }
 
 export async function setAppointmentPayment(apt: SyncAppointment, paymentMethodId: string | null) {
@@ -721,11 +735,62 @@ export async function setAppointmentDeposit(apt: SyncAppointment, deposit: numbe
 
 /** Apaga o atendimento e as receitas dele (sinal e restante). */
 export async function deleteAppointment(id: string) {
+  const before = await readAppointment(id)
   const linked = await readQuery(query(col('financials'), where('appointmentId', '==', id)))
   const batch = writeBatch(db)
   batch.delete(tenantDoc('appointments', id))
   linked.docs.forEach(d => batch.delete(d.ref))
-  return commit(() => batch.commit())
+  // Anota a exclusão: os outros aparelhos só pedem ao banco o que mudou (ver lib/agenda.tsx)
+  batch.set(tenantDoc('settings', DELETED_DOC), { v: { [id]: serverTimestamp() } }, { merge: true })
+  const result = await commit(() => batch.commit())
+  if (touchesVisits(before, null)) refreshVisits([before?.clientId])
+  return result
+}
+
+/** O atendimento como está agora: do cache do aparelho quando já está lá (sem leitura cobrada). */
+async function readAppointment(id: string): Promise<Appointment | null> {
+  const ref = tenantDoc('appointments', id)
+  try {
+    const cached = await getDocFromCache(ref)
+    if (cached.exists()) return toAppointment(cached)
+  } catch { /* fora do cache */ }
+  try {
+    return toAppointment(await getDoc(ref))
+  } catch {
+    return null
+  }
+}
+
+// ─── Contagem de visitas (Chamar de volta) ───────────────────────────────────
+
+/**
+ * Refaz a linha de cada cliente na contagem, lendo só os atendimentos dela. Roda depois da gravação
+ * e nunca derruba quem chamou: se falhar, a recontagem do mês corrige.
+ */
+function refreshVisits(clientIds: (string | null | undefined)[]) {
+  const ids = [...new Set(clientIds.filter((id): id is string => !!id))]
+  if (!ids.length || isReadOnly()) return
+  void Promise.all(ids.map(async id => {
+    const snap = await readQuery(queries.clientAppointments(id))
+    const apts = snap.docs.map(toAppointment).filter((a): a is Appointment => !!a)
+    const row = encodeVisit(visitStats(apts).get(id) ?? { count: 0, total: 0, last: null })
+    return [id, row ?? deleteField()] as const
+  })).then(rows => commit(() => setDoc(tenantDoc('settings', VISITS_DOC), { v: Object.fromEntries(rows) }, { merge: true })))
+    .catch(err => console.error('Contagem de visitas não atualizada', err))
+}
+
+/**
+ * Refaz a contagem do zero com todos os atendimentos feitos e grava (menos para o suporte).
+ * Só grava o que veio do servidor: o cache do aparelho pode ter só uma parte dos atendimentos.
+ */
+export async function recountVisits(save: boolean): Promise<Map<string, VisitStats>> {
+  const snap = await readQuery(queries.completedAppointments())
+  const stats = visitStats(snap.docs.map(toAppointment).filter((a): a is Appointment => !!a))
+  if (save && !snap.metadata.fromCache && !isReadOnly()) {
+    commit(() => setDoc(tenantDoc('settings', VISITS_DOC), { v: encodeVisits(stats), countedAt: serverTimestamp() }))
+      .catch(err => console.error('Contagem de visitas não gravada', err))
+  }
+  return stats
 }
 
 // ─── Lançamentos avulsos ─────────────────────────────────────────────────────
@@ -866,5 +931,7 @@ export function deletePurchase(item: InventoryItem) {
   const batch = writeBatch(db)
   batch.delete(tenantDoc('inventory', item.id))
   if (item.financialId) batch.delete(tenantDoc('financials', item.financialId))
+  // Anota a exclusão: os outros aparelhos só pedem ao banco o que mudou (ver lib/live.ts, useInventory)
+  batch.set(tenantDoc('settings', DELETED_DOC), { v: { [item.id]: serverTimestamp() } }, { merge: true })
   return commit(() => batch.commit())
 }

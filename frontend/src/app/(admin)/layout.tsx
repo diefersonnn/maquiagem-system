@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
 import { RefDataProvider, useRefData } from '@/lib/refdata'
+import { AgendaProvider } from '@/lib/agenda'
 import { errorMessage } from '@/lib/firestore'
 import { forgetSupportChoice } from '@/lib/support'
 import { clearClientSearch } from '@/lib/clientSearch'
@@ -67,27 +68,29 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <RefDataProvider support={access.support} subscription={access.subscription}>
-      <AgendaActionsProvider>
-        {/* Teclado no computador: o primeiro Tab pula o menu. Escondido até receber o foco */}
-        <a href="#conteudo" className="btn-primary fixed left-4 top-4 z-[80] -translate-y-24 focus:translate-y-0">Pular para o conteúdo</a>
-        <Sidebar />
-        <div className="lg:pl-64">
-          {access.support && <SupportBanner uid={user.uid} />}
-          <main id="conteudo" tabIndex={-1} className="outline-none max-w-3xl mx-auto px-4 sm:px-6 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-12">
-            <OfflineNotice />
-            <Suspense fallback={null}><AccessNotice subscription={access.subscription} email={user.email} /></Suspense>
-            {!access.support && <TermsNotice uid={user.uid} accepted={access.terms} />}
-            <RefDataError />
-            {children}
-          </main>
-        </div>
-        <BottomNav />
-        <UpdateNotice />
-        <FreeTimesSync />
-        <GoogleSync />
-        <NoticeCounts />
-        <StarterSetup />
-      </AgendaActionsProvider>
+      <AgendaProvider>
+        <AgendaActionsProvider>
+          {/* Teclado no computador: o primeiro Tab pula o menu. Escondido até receber o foco */}
+          <a href="#conteudo" className="btn-primary fixed left-4 top-4 z-[80] -translate-y-24 focus:translate-y-0">Pular para o conteúdo</a>
+          <Sidebar />
+          <div className="lg:pl-64">
+            {access.support && <SupportBanner uid={user.uid} />}
+            <main id="conteudo" tabIndex={-1} className="outline-none max-w-3xl mx-auto px-4 sm:px-6 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-12">
+              <OfflineNotice />
+              <Suspense fallback={null}><AccessNotice subscription={access.subscription} email={user.email} /></Suspense>
+              {!access.support && <TermsNotice uid={user.uid} accepted={access.terms} />}
+              <RefDataError />
+              {children}
+            </main>
+          </div>
+          <BottomNav />
+          <UpdateNotice />
+          <FreeTimesSync />
+          <GoogleSync />
+          <NoticeCounts />
+          <StarterSetup />
+        </AgendaActionsProvider>
+      </AgendaProvider>
     </RefDataProvider>
   )
 }
