@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { addDays, endOfDay, format, startOfDay } from 'date-fns'
-import { AlertTriangle, MessageSquarePlus } from 'lucide-react'
+import { AlertTriangle, MessageSquarePlus, Plus } from 'lucide-react'
 import type { AppointmentStatus, AppointmentView } from '@/types'
 import Sheet, { useChanged } from '@/components/ui/Sheet'
 import { Avatar } from '@/components/ui/bits'
 import { errorProps, FieldError, focusField } from '@/components/ui/FieldError'
 import ClientContact from '@/components/clients/ClientContact'
 import ClientPicker from '@/components/clients/ClientPicker'
+import QuickServiceForm from './QuickServiceForm'
 import { useToast } from '@/app/providers'
 import { toView, useRefData } from '@/lib/refdata'
 import { useAppointmentsBetween, useBlocksFrom } from '@/lib/live'
@@ -24,7 +25,7 @@ import {
 import { moneyInput, parseMoney } from '@/lib/domain/money'
 import { cleanDuration, endOf, findConflict, formatDuration, occupiedMinutes } from '@/lib/domain/slots'
 import { blocksOnDay, hoursWarning, warningText, workingSlots } from '@/lib/domain/workingHours'
-import { combineServices, toggleService } from '@/lib/domain/services'
+import { combineServices, toggleService, type ServiceItem } from '@/lib/domain/services'
 import { ALL_STATUSES, isOpen, STATUS_LABEL } from '@/lib/domain/status'
 import { capitalize } from '@/lib/domain/text'
 
@@ -153,13 +154,16 @@ export default function BookingSheet({
     ? ref.activePaymentMethods
     : [...ref.activePaymentMethods, ...ref.paymentMethods.filter(p => p.id === paymentMethodId)]
 
-  const pickService = (id: string) => {
-    const ids = toggleService(serviceIds, id)
+  const pickService = (id: string, created?: ServiceItem) => {
+    const ids = created && serviceIds.includes(id) ? serviceIds : toggleService(serviceIds, id)
     setServiceIds(ids)
-    const next = combineServices(ids.map(i => ref.servicesById.get(i)).filter((s): s is NonNullable<typeof s> => !!s), ref.settings.intervalMinutes)
+    // O serviço recém-criado pode ainda não ter chegado à lista: usa o que a folha acabou de gravar
+    const items = ids.map(i => (created?.id === i ? created : ref.servicesById.get(i))).filter((s): s is NonNullable<typeof s> => !!s)
+    const next = combineServices(items, ref.settings.intervalMinutes)
     if (!valueEdited) setValue(next ? moneyInput(next.price) : '')
     if (!durationEdited) setDuration(next?.duration ? String(next.duration) : '')
   }
+  const [creatingService, setCreatingService] = useState(false)
 
   const parsedValue = parseMoney(value)
   const finalStatus: AppointmentStatus = editing ? status : isPast ? pastOutcome : 'SCHEDULED'
@@ -342,8 +346,16 @@ export default function BookingSheet({
         </Section>
 
         <Section title="Serviço" field="service" error={errors.service}>
-          {services.length === 0 ? (
-            <p className="text-[15px] text-muted">Cadastre os serviços em Ajustes › Serviços.</p>
+          {creatingService ? (
+            <QuickServiceForm
+              onCancel={() => setCreatingService(false)}
+              onCreated={service => { setCreatingService(false); pickService(service.id, service) }}
+            />
+          ) : services.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-line p-4 space-y-3">
+              <p className="text-[15px] text-muted">Você ainda não tem serviços. Crie o primeiro aqui mesmo: a cliente e o horário continuam escolhidos.</p>
+              <button type="button" className="btn-soft w-full" onClick={() => setCreatingService(true)}><Plus size={20} aria-hidden /> Novo serviço</button>
+            </div>
           ) : (
             <div className="rounded-2xl border border-line overflow-hidden divide-y divide-line">
               {services.map(s => {
@@ -363,6 +375,11 @@ export default function BookingSheet({
                 )
               })}
             </div>
+          )}
+          {services.length > 0 && !creatingService && (
+            <button type="button" className="inline-flex items-center gap-1.5 min-h-11 text-[15px] font-semibold text-brand" onClick={() => setCreatingService(true)}>
+              <Plus size={18} aria-hidden /> Novo serviço
+            </button>
           )}
           {services.length > 1 && (
             <p className="text-[14px] text-muted">

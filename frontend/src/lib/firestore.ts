@@ -431,6 +431,19 @@ export function saveService(input: { name: string; price: number; duration?: num
   return commit(() => setDoc(doc(col('services')), { ...fields, active: true, createdAt: serverTimestamp() }))
 }
 
+/** Serviço novo, devolvendo o id (para já marcar no agendamento). */
+export async function createService(input: { name: string; price: number; duration?: number | null }): Promise<{ id: string; result: 'saved' | 'queued' }> {
+  const name = input.name.trim()
+  if (!name) throw new Error('Informe o nome do serviço')
+  if (!isValidMoney(input.price)) throw new Error('Informe um preço válido')
+  if (input.duration != null && cleanDuration(input.duration) === null) throw new Error('A duração vai de 5 min a 12 h')
+  const ref = doc(col('services'))
+  const result = await commit(() => setDoc(ref, {
+    name, price: round2(input.price), duration: cleanDuration(input.duration), active: true, createdAt: serverTimestamp(),
+  }))
+  return { id: ref.id, result }
+}
+
 /** Serviço sai da lista de escolha, mas continua no histórico. */
 export function setServiceActive(id: string, active: boolean) {
   return commit(() => updateDoc(tenantDoc('services', id), { active, updatedAt: serverTimestamp() }))

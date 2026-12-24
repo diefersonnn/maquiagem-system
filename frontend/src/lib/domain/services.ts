@@ -1,5 +1,7 @@
 /** Mais de um serviço no mesmo atendimento (maquiagem + penteado). Funções puras. */
 
+import { normalizeText } from './text'
+
 export interface ServiceItem {
   id: string
   name: string
@@ -32,4 +34,11 @@ export function combineServices(items: ServiceItem[], intervalMinutes: number) {
 /** Marca ou desmarca um serviço, mantendo a ordem em que foram escolhidos. */
 export function toggleService(ids: string[], id: string): string[] {
   return ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id]
+}
+
+/** Serviço com o mesmo nome (sem diferença de acento, maiúscula ou espaços), para não cadastrar duas vezes. */
+export function findSameName<T extends { id: string; name: string }>(services: T[], name: string, exceptId?: string): T | null {
+  const key = normalizeText(name).replace(/\s+/g, ' ').trim()
+  if (!key) return null
+  return services.find(s => s.id !== exceptId && normalizeText(s.name).replace(/\s+/g, ' ').trim() === key) ?? null
 }

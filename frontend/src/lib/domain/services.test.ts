@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { combineServices, toggleService } from './services'
+import { combineServices, findSameName, toggleService } from './services'
 
 const make = { id: 'm', name: 'Maquiagem', price: 180, duration: 60 }
 const hair = { id: 'p', name: 'Penteado', price: 120.5, duration: 45 }
@@ -30,5 +30,18 @@ describe('toggleService', () => {
   it('marca no fim e desmarca', () => {
     expect(toggleService(['a'], 'b')).toEqual(['a', 'b'])
     expect(toggleService(['a', 'b'], 'a')).toEqual(['b'])
+  })
+})
+
+describe('findSameName', () => {
+  it('acha o mesmo nome sem olhar acento, maiúscula e espaços', () => {
+    expect(findSameName([make, hair], '  maquiagem ')?.id).toBe('m')
+    expect(findSameName([{ id: 'x', name: 'Maquiagem Noiva' }], 'maquiagem  noiva')?.id).toBe('x')
+    expect(findSameName([{ id: 'x', name: 'Depilação' }], 'depilacao')?.id).toBe('x')
+  })
+  it('nome diferente, vazio ou o próprio serviço', () => {
+    expect(findSameName([make], 'Maquiagem social')).toBeNull()
+    expect(findSameName([make], '   ')).toBeNull()
+    expect(findSameName([make], 'Maquiagem', 'm')).toBeNull()
   })
 })
