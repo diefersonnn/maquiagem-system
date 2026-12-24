@@ -12,7 +12,8 @@ import { SIGNUP_NAME_MAX } from '../frontend/src/lib/domain/signup.ts'
 import { accessState, GRACE_DAYS, MIN_PRICE, readOnlyFrom, TRIAL_DAYS, trialEnd } from '../frontend/src/lib/domain/subscription.ts'
 import { SUPPORT_HOURS } from '../frontend/src/lib/domain/support.ts'
 import { TERMS_VERSION } from '../frontend/src/lib/domain/terms.ts'
-import { COLLECTIONS, TENANT_TYPES } from './migracao.mjs'
+import { exampleBackup } from './exemplo.mjs'
+import { COLLECTIONS, readBackup, TENANT_TYPES } from './migracao.mjs'
 
 const rulesFile = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')
 const startEnv = (projectId, rules) =>
@@ -98,6 +99,45 @@ describe('firestore.rules', () => {
       await assertFails(updateDoc(doc(db, `tenants/esp-ana/${name}/1`), { value: 2 }))
       await assertFails(deleteDoc(doc(db, `tenants/esp-ana/${name}/1`)))
     }
+  })
+
+  it('os registros do espaço de exemplo passam pela conferência dos campos', async () => {
+    // O Admin SDK devolve Timestamp do Admin: troca pelo do app antes de gravar
+    const toApp = v => v?.constructor?.name === 'Timestamp' ? new Timestamp(v.seconds, v.nanoseconds)
+      : Array.isArray(v) ? v.map(toApp) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toApp(x)])) : v
+    const { docs } = readBackup(exampleBackup(new Date(2026, 11, 15, 12)))
+    const db = as('ana')
+    const batch = writeBatch(db)
+    for (const name of COLLECTIONS) for (const [id, data] of docs[name]) batch.set(doc(db, `tenants/esp-ana/${name}/${id}`), toApp(data))
+    await assertSucceeds(batch.commit())
+  })
+
+  it('recusa campo principal com tipo errado ou texto enorme, e apagar continua livre', async () => {
+    const db = as('ana')
+    const at = path => doc(db, `tenants/esp-ana/${path}`)
+    const now = Timestamp.fromDate(new Date(2026, 11, 15, 10))
+    const apt = { clientId: 'c1', serviceId: 's1', date: now, status: 'SCHEDULED', value: 180, deposit: 0, notes: null, clientName: 'Ana', serviceName: 'Noiva', packageId: null }
+    await assertSucceeds(setDoc(at('appointments/a1'), apt))
+    for (const wrong of [{ date: '2026-12-15' }, { value: '180' }, { status: 3 }, { notes: 'x'.repeat(5001) }, { services: Array(31).fill({ id: 's' }) }]) {
+      await assertFails(setDoc(at('appointments/a2'), { ...apt, ...wrong }))
+    }
+    await assertFails(updateDoc(at('appointments/a1'), { value: 'muito' }))
+    await assertSucceeds(updateDoc(at('appointments/a1'), { status: 'COMPLETED', campoNovo: 'qualquer' }))
+
+    const fin = { type: 'INCOME', value: 180, date: now, description: 'Noiva', clientId: 'c1', appointmentId: 'a1' }
+    await assertSucceeds(setDoc(at('financials/f1'), fin))
+    for (const wrong of [{ value: null, date: 5 }, { value: true }, { description: 'x'.repeat(1001) }]) {
+      await assertFails(setDoc(at('financials/f2'), { ...fin, ...wrong }))
+    }
+
+    const client = { firstName: 'Ana', lastName: 'Exemplo', phone: '(00) 90000-0001', tags: ['noiva'], log: [] }
+    await assertSucceeds(setDoc(at('clients/c1'), client))
+    for (const wrong of [{ firstName: 7 }, { allergies: 'x'.repeat(5001) }, { tags: Array(51).fill('t') }, { tags: 'noiva' }]) {
+      await assertFails(setDoc(at('clients/c2'), { ...client, ...wrong }))
+    }
+    // Cadastro antigo, só com nome e telefone, e campos nulos passam
+    await assertSucceeds(setDoc(at('clients/c3'), { firstName: 'Antiga', phone: '', notes: null, birthday: null }))
+    for (const path of ['appointments/a1', 'financials/f1', 'clients/c1']) await assertSucceeds(deleteDoc(at(path)))
   })
 
   it('sem login, nada abre', async () => {
