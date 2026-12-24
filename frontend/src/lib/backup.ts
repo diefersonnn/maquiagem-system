@@ -5,14 +5,12 @@
  * Nada aqui grava, altera ou apaga dados no banco. O resultado é um arquivo .json baixado
  * no computador do usuário, com IDs e tipos preservados para permitir uma restauração fiel.
  */
-import {
-  getDocsFromServer,
-  Timestamp, GeoPoint, Bytes, DocumentReference,
-} from 'firebase/firestore'
+import { getDocsFromServer } from 'firebase/firestore'
 import { db } from './firebase'
 import { currentTenant, tenantCol } from './paths'
 import { TENANT_COLLECTIONS, type TenantCollection } from './domain/tenant'
 import { formatDate } from './utils'
+import { serializeValue } from './domain/backupFormat'
 
 export const BACKUP_COLLECTIONS = TENANT_COLLECTIONS
 export type BackupCollection = TenantCollection
@@ -36,25 +34,6 @@ export interface BackupFile {
   exportedAt: string
   counts: Record<BackupCollection, number>
   collections: Record<BackupCollection, Record<string, Record<string, unknown>>>
-}
-
-/** Converte um valor do Firestore para JSON, marcando os tipos especiais com "__type". */
-export function serializeValue(value: unknown): unknown {
-  if (value === null || value === undefined) return null
-  if (value instanceof Timestamp) {
-    return { __type: 'timestamp', seconds: value.seconds, nanoseconds: value.nanoseconds, iso: value.toDate().toISOString() }
-  }
-  if (value instanceof GeoPoint) return { __type: 'geopoint', latitude: value.latitude, longitude: value.longitude }
-  if (value instanceof Bytes) return { __type: 'bytes', base64: value.toBase64() }
-  if (value instanceof DocumentReference) return { __type: 'reference', path: value.path }
-  if (typeof value === 'number' && !Number.isFinite(value)) return { __type: 'number', value: String(value) }
-  if (Array.isArray(value)) return value.map(serializeValue)
-  if (typeof value === 'object') {
-    const out: Record<string, unknown> = {}
-    for (const [key, v] of Object.entries(value as Record<string, unknown>)) out[key] = serializeValue(v)
-    return out
-  }
-  return value
 }
 
 /**
