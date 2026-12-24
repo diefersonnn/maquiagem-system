@@ -40,8 +40,8 @@ describe('backup do banco inteiro e restauração (no emulador)', () => {
     await db.doc('signupRequests/uid2').set({ nome: 'Pedido', status: 'pendente', createdAt: AdminTimestamp.fromDate(NOW) })
     await db.doc('tenants/uid1/supportLog/l1').set({ uid: 'suporte', nome: 'Suporte', at: AdminTimestamp.fromDate(NOW) })
 
-    // 22 do espaço, mais conta, espaço, pedido e entrada do suporte; mais 1 leitura por contagem
-    expect(await estimateReads(db)).toEqual({ docs: 26, reads: 26 + 12 })
+    // 22 do espaço, mais conta, espaço, pedido e entrada do suporte; mais 1 leitura por contagem (13 coleções)
+    expect(await estimateReads(db)).toEqual({ docs: 26, reads: 26 + 13 })
     const { accounts, spaces } = await readAll(db, 'demo-backup', NOW)
     expect(Object.keys(accounts.users)).toEqual(['uid1'])
     expect(accounts.signupRequests.uid2.createdAt).toMatchObject({ __type: 'timestamp' })

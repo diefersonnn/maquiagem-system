@@ -13,6 +13,9 @@ test('sem internet, o app abre de novo com os dados do aparelho', async ({ page,
     for (let i = 0; i < 50 && !(await caches.match('/dashboard')); i++) await new Promise(r => setTimeout(r, 200))
   })
 
+  // E espera a primeira leitura completa das clientes chegar do servidor (fica anotada no aparelho)
+  await page.waitForFunction(() => Object.keys(localStorage).some(k => k.includes(':clientes-sync:')))
+
   await context.setOffline(true)
   // Sem rede, o Firebase avisa no console que não alcança o banco: só erro do próprio app conta
   const erros = []
@@ -36,7 +39,8 @@ test('Sem internet: faixa fixa, resposta na hora e conta do que espera', async (
   await page.getByText('Cliente Exemplo Um').first().click()
   await page.waitForURL('**/cliente**')
 
-  const faixa = page.getByText(/^Sem internet/)
+  // Só a faixa (o aviso "Sem internet agora: ficou salvo…" fica na tela mais tempo e não conta)
+  const faixa = page.getByText(/^Sem internet( ·|\. Pode)/)
   await expect(faixa).toHaveCount(0)
   await context.setOffline(true)
   await expect(page.getByText('Sem internet. Pode continuar: o que você salvar fica no aparelho.')).toBeVisible()
@@ -46,6 +50,9 @@ test('Sem internet: faixa fixa, resposta na hora e conta do que espera', async (
   await page.getByRole('button', { name: 'Editar' }).click()
   const folha = page.getByRole('dialog')
   await folha.getByLabel('Preferências').fill(`Teste sem internet ${Date.now()}`)
+  // A cliente de exemplo tem alergia: sem a autorização marcada, a folha não salva (depende da ordem dos testes)
+  const autorizou = folha.getByLabel('A pessoa autorizou anotar')
+  if (!(await autorizou.isChecked())) await autorizou.check()
   const antes = Date.now()
   await folha.getByRole('button', { name: /Salvar/ }).click()
   await expect(page.getByText(/ficou salvo no aparelho/)).toBeVisible({ timeout: 3000 })
