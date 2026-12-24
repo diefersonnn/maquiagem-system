@@ -174,3 +174,10 @@ test('saúde: responde ok com o banco, e 500 sem dizer o motivo quando falta alg
   const broken = await servidor.fetch(new Request('https://teste.workers.dev/api/saude'), { ...env, DB: { prepare: () => ({ first: async () => { throw new Error('D1 fora') } }) } })
   assert.equal(broken.status, 500)
 })
+
+test('as páginas mandam os cabeçalhos de segurança', async () => {
+  const response = await visit('/ninguem')
+  assert.match(response.headers.get('Strict-Transport-Security'), /max-age=31536000/)
+  assert.match(response.headers.get('Content-Security-Policy'), /default-src 'none'/)
+  assert.match(response.headers.get('Permissions-Policy'), /camera=\(\)/)
+})
