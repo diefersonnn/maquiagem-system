@@ -116,6 +116,8 @@ export interface AppSettings {
   workingHours: WorkingHours
   /** A página pública mostra os horários livres: o app mantém a lista atualizada */
   publicTimes: boolean
+  /** A Minha página aceita pedidos de horário: o app busca os pedidos */
+  pageBooking: boolean
   /** O horário de trabalho já foi salvo (sem ele, vale o padrão de todo dia das 6h às 21h) */
   hasWorkingHours: boolean
 }

@@ -53,6 +53,7 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
   const [shown, setShown] = useState(() => new Set((saved?.services ?? activeServices).map(s => s.id)))
   const [prices, setPrices] = useState(saved?.services.some(s => s.price !== null) ?? false)
   const [showTimes, setShowTimes] = useState(saved?.showTimes ?? false)
+  const [booking, setBooking] = useState(saved?.booking ?? false)
   const [needHours, setNeedHours] = useState(false)
   const [busy, setBusy] = useState<'publish' | 'offline' | 'photo' | null>(null)
   const [error, setError] = useState('')
@@ -63,7 +64,8 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
     slug: toSlug(slug), name, city, about, phone, instagram,
     services: activeServices.filter(s => shown.has(s.id)).map(s => ({ id: s.id, name: s.name, price: prices ? s.price : null })),
     showTimes,
-  }), [slug, name, city, about, phone, instagram, activeServices, shown, prices, showTimes])
+    booking: showTimes && booking,
+  }), [slug, name, city, about, phone, instagram, activeServices, shown, prices, showTimes, booking])
 
   /** Há algo aqui, ou em Ajustes › Serviços, que ainda não está no ar */
   const changed = useMemo(() => {
@@ -92,6 +94,7 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
     const page = cleanPage(draft)
     // Antes de publicar, já começa a mandar os horários (ou para de mandar)
     if (page.showTimes !== settings.publicTimes) await saveSetting(SETTING_KEYS.publicTimes, page.showTimes ? '1' : '')
+    if (page.booking !== settings.pageBooking) await saveSetting(SETTING_KEYS.pageBooking, page.booking ? '1' : '')
     onChange(await publishPage(page, photo))
     addToast('success', 'Página publicada')
     window.scrollTo({ top: 0, behavior: 'smooth' }) // o link fica no alto
@@ -99,6 +102,7 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
   const offline = () => attempt('offline', async () => {
     onChange(await takePageOffline())
     if (settings.publicTimes) await saveSetting(SETTING_KEYS.publicTimes, '')
+    if (settings.pageBooking) await saveSetting(SETTING_KEYS.pageBooking, '')
     addToast('success', 'Página fora do ar')
   })
   const choosePhoto = (file: File | undefined) => file && attempt('photo', async () => setPhoto(await readPhoto(file)))
@@ -213,6 +217,18 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
             <Link href="/settings?tab=agenda" className="font-semibold underline">Ajustes › Horário de trabalho</Link>.
             Sem ele, a página mostraria todos os dias, das 6h às 21h.
           </p>
+        )}
+        {showTimes && (
+          <div className="flex items-center gap-3 mt-4 pt-4 border-t border-line">
+            <label htmlFor="pagina-pedidos" className="flex-1 cursor-pointer">
+              <span className="block font-semibold text-[17px]">Clientes pedem o horário pela página</span>
+              <span className="block text-[15px] text-muted">
+                Tocar num horário abre um formulário: a cliente escolhe o serviço e manda nome e WhatsApp. O pedido aparece na
+                tela Hoje para você aceitar ou recusar, e o horário só fica marcado quando você aceita.
+              </span>
+            </label>
+            <Switch id="pagina-pedidos" checked={booking} onChange={setBooking} label="Clientes pedem o horário pela página" />
+          </div>
         )}
       </section>
 

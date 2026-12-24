@@ -7,6 +7,10 @@
  *   PUT    /api/pagina          grava e põe no ar
  *   DELETE /api/pagina          tira do ar
  *   PUT    /api/horarios        troca os horários livres (só dia e hora) que a página mostra
+ *   GET    ana.<domínio>/marcar?h=   formulário do pedido de horário (com os pedidos ligados)
+ *   POST   ana.<domínio>/marcar      guarda o pedido
+ *   GET    /api/pedidos         pedidos esperando resposta
+ *   DELETE /api/pedidos?id=     apaga um pedido respondido (o app já criou o atendimento ou recusou)
  *   ...    /api/google/...      atendimentos no Google Agenda (ver google.mjs)
  *
  * O suporte usa os mesmos três, com ?espaco=, e só no espaço em que entrou.
@@ -15,13 +19,16 @@ import { callerAccount } from '../cobranca/firebase.mjs'
 import { UserError } from '../cobranca/erro.mjs'
 import { PLATFORM_NAME } from '../frontend/src/lib/brand.ts'
 import { cleanPage, cleanPhoto, slugProblem } from '../frontend/src/lib/domain/publicPage.ts'
-import { renderMissing, renderPage } from '../frontend/src/lib/domain/publicPageHtml.ts'
+import { renderBookingForm, renderBookingSent, renderMissing, renderPage } from '../frontend/src/lib/domain/publicPageHtml.ts'
+import { acceptsBooking, BOOKING_KEEP_DAYS, BOOKING_MAX_PENDING, BOOKING_PER_HOUR, cleanBooking } from '../frontend/src/lib/domain/booking.ts'
 import { accessState, READ_ONLY_MESSAGE } from '../frontend/src/lib/domain/subscription.ts'
-import { cleanTimes, pageDays, upcomingTimes } from '../frontend/src/lib/domain/publicTimes.ts'
+import { cleanTimes, pageDays, timeParts, upcomingTimes } from '../frontend/src/lib/domain/publicTimes.ts'
 import {
   chooseCalendar, confirmConnect, disconnect, finishConnect, googleReady, returnPage, linkState, listCalendars, startConnect, syncEvents,
 } from './google.mjs'
-import { pageOfSpace, publicPage, publicPhoto, publish, saveTimes, takeOffline, timesOf } from './banco.mjs'
+import {
+  countRequests, deleteRequest, pageOfSpace, publicPage, publicPhoto, publish, purgeRequests, requestedTimes, requestsOf, saveRequest, saveTimes, takeOffline, timesOf,
+} from './banco.mjs'
 
 /** Nome que recebe o app: pagina.<domínio>/api/pagina */
 const SERVER_NAME = 'pagina'
@@ -43,7 +50,64 @@ const SECURITY = {
   'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 }
 
-async function visit(env, url) {
+const DAY = 86_400_000
+const BOOKING_CSP = SECURITY['Content-Security-Policy'].replace("form-action 'none'", "form-action 'self'")
+
+/** Horários que a página oferece: os livres que ainda vão acontecer, menos os que já têm pedido esperando. */
+async function openTimes(env, space) {
+  const taken = new Set(await requestedTimes(env.DB, space))
+  return upcomingTimes(await timesOf(env.DB, space), Date.now()).filter(t => !taken.has(t))
+}
+
+/** Resumo do endereço de internet de quem pediu, só para contar pedidos por aparelho. */
+async function ipHash(request, slug) {
+  const ip = request.headers.get('CF-Connecting-IP') ?? ''
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${ip}|${slug}`))
+  return [...new Uint8Array(digest)].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Formulário e envio do pedido de horário. */
+async function book(env, request, url, page, link, headers) {
+  const context = { platform: PLATFORM_NAME, platformUrl: env.PAGES_DOMAIN ? `https://${env.PAGES_DOMAIN}` : '', url: link, assets: '' }
+  const html = (body, status = 200) => new Response(body, {
+    status, headers: { ...headers, 'Content-Security-Policy': BOOKING_CSP, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  })
+  const { path } = target(url, env.PAGES_DOMAIN)
+  if (path === '/marcar/enviado') {
+    const at = url.searchParams.get('h') ?? ''
+    try { return html(renderBookingSent(page, { ...context, at: timeParts(at) })) } catch { return Response.redirect(`${link}/`, 303) }
+  }
+  const free = await openTimes(env, page.space)
+  if (request.method === 'GET') {
+    const at = url.searchParams.get('h') ?? ''
+    // Horário que não está mais livre: volta para a página, que mostra os que sobraram
+    if (!free.includes(at)) return Response.redirect(`${link}/`, 303)
+    return html(renderBookingForm(page, { ...context, at: timeParts(at) }))
+  }
+
+  const form = Object.fromEntries([...(await request.formData().catch(() => new FormData())).entries()].map(([k, v]) => [k, typeof v === 'string' ? v : '']))
+  const fail = (message, status = 400) => {
+    let at
+    try { at = timeParts(String(form.h ?? '')) } catch { return Response.redirect(`${link}/`, 303) }
+    return html(renderBookingForm(page, { ...context, at, error: message, values: form }), status)
+  }
+  let clean
+  try {
+    clean = cleanBooking(form, page, free)
+  } catch (err) {
+    return fail(err.message)
+  }
+  const now = Date.now()
+  await purgeRequests(env.DB, now - BOOKING_KEEP_DAYS * DAY)
+  const ip = await ipHash(request, page.slug)
+  const counts = await countRequests(env.DB, { space: page.space, ip, since: now - 3_600_000 })
+  if (counts.fromIp >= BOOKING_PER_HOUR) return fail('Muitos pedidos deste aparelho agora. Tente de novo daqui a uma hora ou chame no WhatsApp.', 429)
+  if (counts.pending >= BOOKING_MAX_PENDING) return fail('A agenda está com muitos pedidos esperando resposta. Tente de novo mais tarde ou chame no WhatsApp.', 429)
+  await saveRequest(env.DB, page.space, { ...clean, id: crypto.randomUUID(), createdAt: now }, ip)
+  return Response.redirect(`${link}/marcar/enviado?h=${encodeURIComponent(clean.at)}`, 303)
+}
+
+async function visit(env, request, url) {
   // Os endereços de teste ficam fora das buscas
   const headers = { ...SECURITY, ...(!env.PAGES_DOMAIN && { 'X-Robots-Tag': 'noindex' }) }
   const { slug, path } = target(url, env.PAGES_DOMAIN)
@@ -56,6 +120,13 @@ async function visit(env, url) {
     // O endereço da foto muda a cada publicação (?v=), então ela pode ficar guardada no aparelho
     if (photo) return new Response(Uint8Array.fromBase64(photo), { headers: { ...headers, 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable' } })
   }
+  const bookingPath = path === '/marcar' || path === '/marcar/enviado'
+  if (known && bookingPath) {
+    const found = await publicPage(env.DB, slug)
+    if (found && acceptsBooking(found)) return book(env, request, url, found, linkTo(slug, env, url.origin), headers)
+    if (found) return Response.redirect(`${linkTo(slug, env, url.origin)}/`, 303)
+  }
+  if (request.method === 'POST') throw new UserError(405, 'Pedido não aceito.')
   const page = known && path === '/' ? await publicPage(env.DB, slug) : null
   const link = page && linkTo(slug, env, url.origin)
   const html = page
@@ -65,7 +136,7 @@ async function visit(env, url) {
       url: link,
       photo: page.hasPhoto ? `${link}/foto?v=${page.updatedAt}` : '',
       assets: '',
-      days: page.showTimes ? pageDays(upcomingTimes(await timesOf(env.DB, page.space), Date.now())) : [],
+      days: page.showTimes ? pageDays(await openTimes(env, page.space)) : [],
     })
     : renderMissing('')
   return new Response(html, { status: page ? 200 : 404, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } })
@@ -138,6 +209,19 @@ async function google(env, request, url, path) {
   return path === '/google' && request.method === 'GET' ? { disponivel: true, ...result } : result
 }
 
+/** Pedidos da página: o app lista, e apaga cada um depois de aceitar ou recusar. */
+async function requests(env, request, url) {
+  if (!['GET', 'DELETE'].includes(request.method)) throw new UserError(405, 'Pedido não aceito.')
+  const space = await callerSpace(env, request, url)
+  if (request.method === 'DELETE') {
+    const id = url.searchParams.get('id') ?? ''
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new UserError(400, 'Pedido não encontrado.')
+    await deleteRequest(env.DB, space, id)
+  }
+  await purgeRequests(env.DB, Date.now() - BOOKING_KEEP_DAYS * DAY)
+  return { pedidos: await requestsOf(env.DB, space) }
+}
+
 async function manage(env, request, url) {
   if (!['GET', 'PUT', 'DELETE'].includes(request.method)) throw new UserError(405, 'Pedido não aceito.')
   const space = await callerSpace(env, request, url)
@@ -164,7 +248,7 @@ export default {
       })
     }
     const isGoogle = path === '/google' || path.startsWith('/google/')
-    const api = slug === 'api' && (path === '/pagina' || path === '/horarios' || isGoogle)
+    const api = slug === 'api' && (path === '/pagina' || path === '/horarios' || path === '/pedidos' || isGoogle)
     const headers = api ? {
       'Access-Control-Allow-Origin': env.APP_ORIGIN ?? '',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
@@ -176,11 +260,11 @@ export default {
     try {
       if (api) {
         if (!env.FIREBASE_PROJECT_ID || !env.APP_ORIGIN) throw new Error('Faltam variáveis: FIREBASE_PROJECT_ID e APP_ORIGIN')
-        const handler = isGoogle ? google(env, request, url, path) : (path === '/horarios' ? updateTimes : manage)(env, request, url)
+        const handler = isGoogle ? google(env, request, url, path) : (path === '/horarios' ? updateTimes : path === '/pedidos' ? requests : manage)(env, request, url)
         return Response.json(await handler, { headers })
       }
-      if (request.method !== 'GET' && request.method !== 'HEAD') throw new UserError(405, 'Pedido não aceito.')
-      return await visit(env, url)
+      if (!['GET', 'HEAD', 'POST'].includes(request.method)) throw new UserError(405, 'Pedido não aceito.')
+      return await visit(env, request, url)
     } catch (err) {
       const known = err instanceof UserError
       if (!known) console.error(err.message)

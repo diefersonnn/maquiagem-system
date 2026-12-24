@@ -200,6 +200,7 @@ export function settingsFrom(entries: { id: string; value: string }[], defaults:
     birthdayTemplate: map.get(SETTING_KEYS.birthday)?.trim() || defaults.birthday,
     workingHours: parseWorkingHours(map.get(SETTING_KEYS.workingHours)),
     publicTimes: map.get(SETTING_KEYS.publicTimes) === '1',
+    pageBooking: map.get(SETTING_KEYS.pageBooking) === '1',
     hasWorkingHours: !!map.get(SETTING_KEYS.workingHours)?.trim(),
   }
 }
@@ -468,6 +469,7 @@ const SETTING_LABELS: Record<string, string> = {
   [SETTING_KEYS.birthday]: 'Mensagem de aniversário (WhatsApp)',
   [SETTING_KEYS.workingHours]: 'Horário de trabalho e almoço',
   [SETTING_KEYS.publicTimes]: 'Minha página mostra os horários livres',
+  [SETTING_KEYS.pageBooking]: 'Clientes pedem horário pela Minha página',
 }
 
 export function saveSetting(key: string, value: string) {
