@@ -25,8 +25,11 @@ service cloud.firestore {
         && perfil().tenantId == tenantId;
     }
 
+    // A conta de suporte vê todos os espaços: só vale com o login feito com o app autenticador
+    // (segundo fator TOTP; README, "Segundo fator")
     function ehSuporte() {
-      return request.auth != null && perfil().role == 'suporte';
+      return request.auth != null && perfil().role == 'suporte'
+        && request.auth.token.firebase.get('sign_in_second_factor', '') == 'totp';
     }
 
     // O suporte registrou a entrada neste espaço há menos de 8 horas

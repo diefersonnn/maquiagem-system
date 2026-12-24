@@ -15,6 +15,13 @@ describe('servidor das páginas', () => {
     const { localId, idToken } = await response.json()
     return { uid: localId, token: idToken }
   }
+  /** O login com o app autenticador, como as regras exigem do suporte. O emulador não confere a assinatura. */
+  const withCode = who => {
+    const [head, payload, signature] = who.token.split('.')
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString())
+    claims.firebase = { ...claims.firebase, sign_in_second_factor: 'totp' }
+    return { ...who, token: `${head}.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.${signature}` }
+  }
   const save = (path, data) => rules.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), path), data))
   const call = async (who, method = 'GET', body, space = '') => {
     const response = await servidor.fetch(new Request(`https://teste.workers.dev/api/pagina?espaco=${space}`, {
@@ -30,6 +37,7 @@ describe('servidor das páginas', () => {
     env = { FIREBASE_PROJECT_ID: 'demo-pagina', APP_ORIGIN: 'https://app.exemplo.com.br', FIRESTORE_URL: 'http://127.0.0.1:8085', DB: localDb() }
     const n = Date.now()
     ;[ana, bia, support] = await Promise.all(['ana', 'bia', 'suporte'].map(name => signUp(`${name}-${n}@exemplo.com`)))
+    support = withCode(support)
     for (const who of [ana, bia]) await save(`users/${who.uid}`, { role: 'admin', tenantId: who.uid })
     await save(`users/${support.uid}`, { role: 'suporte', nome: 'Suporte' })
   })

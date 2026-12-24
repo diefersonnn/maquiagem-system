@@ -49,7 +49,10 @@ it('o preço mínimo é o mesmo no app e nas regras', () => {
 
 describe('firestore.rules', () => {
   let env
-  const as = uid => env.authenticatedContext(uid).firestore()
+  // A conta de suporte entra com o app autenticador, como exigem as regras. Sem ele: semCodigo()
+  const TOTP = { firebase: { sign_in_provider: 'password', sign_in_second_factor: 'totp' } }
+  const as = uid => env.authenticatedContext(uid, uid.startsWith('suporte') ? TOTP : undefined).firestore()
+  const semCodigo = uid => env.authenticatedContext(uid).firestore()
 
   beforeAll(async () => { env = await startEnv('demo-regras', rulesFile('firestore.rules')) })
   afterAll(() => env.cleanup())
@@ -246,6 +249,17 @@ describe('firestore.rules', () => {
       doc(ctx.firestore(), 'tenants/esp-ana/supportAccess/suporte'),
       { at: Timestamp.fromMillis(Date.now() - hours * 3_600_000), logId: 'x' },
     ))
+
+    it('sem o app autenticador no login, a conta de suporte não vê nada', async () => {
+      const db = semCodigo('suporte')
+      await assertSucceeds(getDoc(doc(db, 'users/suporte'))) // o próprio cadastro, para a tela abrir
+      await assertFails(getDocs(collection(db, 'tenants')))
+      await assertFails(getDocs(collection(db, 'users')))
+      await assertFails(getDocs(collection(db, 'signupRequests')))
+      await assertFails(setDoc(doc(db, 'tenants/esp-ana/supportLog/l1'), { uid: 'suporte', nome: 'Suporte', at: serverTimestamp() }))
+      const sms = env.authenticatedContext('suporte', { firebase: { sign_in_provider: 'password', sign_in_second_factor: 'phone' } }).firestore()
+      await assertFails(getDocs(collection(sms, 'tenants')))
+    })
 
     it('lista espaços e contas, para escolher', async () => {
       const db = as('suporte')
@@ -598,7 +612,7 @@ describe('firestore.rules', () => {
 
     it('depois de aprovado, o pedido sai da fila, lida direto do servidor como no app', async () => {
       const db = lite.getFirestore(initializeApp({ projectId: 'demo-regras' }, 'leitura-direta'))
-      lite.connectFirestoreEmulator(db, '127.0.0.1', 8085, { mockUserToken: { sub: 'suporte' } })
+      lite.connectFirestoreEmulator(db, '127.0.0.1', 8085, { mockUserToken: { sub: 'suporte', firebase: { sign_in_provider: 'password', sign_in_second_factor: 'totp' } } })
       const queue = async status => (await lite.getDocs(lite.query(lite.collection(db, 'signupRequests'), lite.where('status', '==', status), lite.limit(50)))).docs.map(d => d.id)
       await send('nova')
       await send('outra')
