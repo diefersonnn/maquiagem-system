@@ -82,7 +82,7 @@ export default function TemplateEditor({
         <p className="text-[13px] text-muted mb-1">Prévia</p>
         <p className="text-[15px] whitespace-pre-line">{fillTemplate(text.trim() || fallback, { ...SAMPLE, servico: texts.examples.service })}</p>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button
           type="button"
           className="btn-ghost px-3"

@@ -167,7 +167,7 @@ function Purchases({ month, onOpen, onNew }: { month: Date; onOpen: (item: Inven
   return (
     <div className="space-y-3">
       {all && <Stock items={all} />}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Segmented<'mes' | 'todas'>
           label="Quais compras"
           value={scope}
@@ -333,7 +333,7 @@ function Caixa() {
             <button type="button" className="icon-btn" onClick={() => go({ tab, month: addMonths(month, -1) })} aria-label="Mês anterior">
               <ChevronLeft size={22} />
             </button>
-            <span className="font-semibold text-[17px]">{monthName}</span>
+            <span className="min-w-0 text-center font-semibold text-[17px]">{monthName}</span>
             <button type="button" className="icon-btn" onClick={() => go({ tab, month: addMonths(month, 1) })} aria-label="Próximo mês">
               <ChevronRight size={22} />
             </button>

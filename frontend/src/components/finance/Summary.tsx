@@ -408,15 +408,15 @@ export default function Summary({
               {formatCurrency(data.received)}
             </p>
             <dl className="mt-4 border-t border-line divide-y divide-line text-[15px]">
-              <div className="flex items-baseline justify-between gap-3 py-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-2.5">
                 <dt className="text-muted">A receber</dt>
                 <dd className="font-semibold num text-goldink">{formatCurrency(data.toReceive)}</dd>
               </div>
-              <div className="flex items-baseline justify-between gap-3 py-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-2.5">
                 <dt className="text-muted">Saídas</dt>
                 <dd className="font-semibold num">{formatCurrency(data.spent)}</dd>
               </div>
-              <div className="flex items-baseline justify-between gap-3 pt-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 pt-2.5">
                 <dt className="text-muted">Saldo</dt>
                 <dd className={cn('font-semibold num', data.balance < 0 && 'text-red-700 dark:text-red-300')}>{formatCurrency(data.balance)}</dd>
               </div>

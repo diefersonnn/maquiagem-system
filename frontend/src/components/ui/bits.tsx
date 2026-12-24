@@ -46,7 +46,7 @@ export function Segmented<T extends string>({
   }, [value, options.length])
 
   return (
-    <div ref={wrap} role="tablist" aria-label={label} className={cn('relative isolate flex gap-1 p-1 rounded-full bg-ink/[.06]', className)}>
+    <div ref={wrap} role="tablist" aria-label={label} className={cn('relative isolate flex gap-1 p-1 rounded-full bg-ink/[.06] overflow-x-auto [scrollbar-width:none]', className)}>
       {pill && (
         <span
           aria-hidden
@@ -63,7 +63,8 @@ export function Segmented<T extends string>({
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'flex-1 min-h-12 rounded-full text-[15px] font-semibold transition whitespace-nowrap',
+            // shrink-0: com a letra aumentada, as abas rolam de lado em vez de alargar a tela
+            'flex-1 shrink-0 min-h-12 rounded-full text-[15px] font-semibold transition whitespace-nowrap',
             dense ? 'px-1.5' : 'px-3',
             value === o.value ? cn('text-ink', !pill && 'bg-card shadow-card') : 'text-ink/70 hover:text-ink',
           )}
