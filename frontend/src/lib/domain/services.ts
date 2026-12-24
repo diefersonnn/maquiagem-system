@@ -38,7 +38,19 @@ export function toggleService(ids: string[], id: string): string[] {
 
 /** Serviço com o mesmo nome (sem diferença de acento, maiúscula ou espaços), para não cadastrar duas vezes. */
 export function findSameName<T extends { id: string; name: string }>(services: T[], name: string, exceptId?: string): T | null {
-  const key = normalizeText(name).replace(/\s+/g, ' ').trim()
+  const key = nameKey(name)
   if (!key) return null
-  return services.find(s => s.id !== exceptId && normalizeText(s.name).replace(/\s+/g, ' ').trim() === key) ?? null
+  return services.find(s => s.id !== exceptId && nameKey(s.name) === key) ?? null
+}
+
+const nameKey = (name: string) => normalizeText(name).replace(/\s+/g, ' ').trim()
+
+/**
+ * Sugestões que ainda não estão cadastradas (nem desativadas), só enquanto ela tem menos de 3 serviços:
+ * depois disso, a lista já é dela.
+ */
+export function pendingSuggestions<T extends { name: string }>(suggestions: T[], services: { name: string }[]): T[] {
+  if (services.length >= 3) return []
+  const taken = new Set(services.map(s => nameKey(s.name)))
+  return suggestions.filter(s => !taken.has(nameKey(s.name)))
 }

@@ -9,12 +9,17 @@ import { useWrite } from '@/lib/useWrite'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
 import { cleanDuration, formatDuration } from '@/lib/domain/slots'
 
-export function ServiceSheet({ service, onClose }: { service?: Service; onClose: () => void }) {
+export function ServiceSheet({ service, initial, onClose }: {
+  service?: Service
+  /** Serviço novo a partir de uma sugestão: nome e duração já preenchidos, o preço é ela que põe */
+  initial?: { name: string; duration: number }
+  onClose: () => void
+}) {
   const { texts } = useRefData()
   const { busy, run } = useWrite()
-  const [name, setName] = useState(service?.name ?? '')
+  const [name, setName] = useState(service?.name ?? initial?.name ?? '')
   const [price, setPrice] = useState(service ? moneyInput(service.price) : '')
-  const [duration, setDuration] = useState(service?.duration ? String(service.duration) : '')
+  const [duration, setDuration] = useState(service?.duration ? String(service.duration) : initial ? String(initial.duration) : '')
   const [error, setError] = useState('')
   const dirty = useChanged([name, price, duration])
 

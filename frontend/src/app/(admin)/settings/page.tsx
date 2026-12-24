@@ -33,6 +33,7 @@ import type { ThemeChoice } from '@/lib/theme'
 import { useWrite } from '@/lib/useWrite'
 import { cn, formatCurrency } from '@/lib/utils'
 import { formatDuration } from '@/lib/domain/slots'
+import { pendingSuggestions } from '@/lib/domain/services'
 import { SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
 type SectionId = 'importar' | 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'google' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia'
@@ -85,11 +86,27 @@ function ListRow({ title, subtitle, right, onClick, muted }: { title: string; su
 
 function ServicesSection() {
   const ref = useRefData()
-  const [editing, setEditing] = useState<Service | 'new' | null>(null)
+  const [editing, setEditing] = useState<Service | 'new' | { name: string; duration: number } | null>(null)
   const list = [...ref.activeServices, ...ref.services.filter(s => !s.active)]
+  const suggestions = pendingSuggestions(ref.texts.serviceSuggestions, ref.services)
   return (
     <>
       <button type="button" className="btn-soft w-full mb-4" onClick={() => setEditing('new')}><Plus size={20} /> Novo serviço</button>
+      {suggestions.length > 0 && (
+        <section className="card p-4 sm:p-5 mb-4" aria-labelledby="service-suggestions">
+          <h2 id="service-suggestions" className="font-semibold">Comece pelos mais comuns</h2>
+          <p className="text-[15px] text-muted mt-0.5">Toque, confira o nome e ponha o seu preço.</p>
+          <ul className="flex flex-wrap gap-2 mt-3">
+            {suggestions.map(s => (
+              <li key={s.name}>
+                <button type="button" className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full border border-line bg-card text-[15px] font-semibold hover:bg-soft" onClick={() => setEditing(s)}>
+                  <Plus size={16} className="text-brand" aria-hidden /> {s.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {list.length === 0 ? (
         <p className="card p-5 text-muted">Nenhum serviço ainda.</p>
       ) : (
@@ -106,7 +123,13 @@ function ServicesSection() {
           ))}
         </div>
       )}
-      {editing && <ServiceSheet service={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <ServiceSheet
+          service={editing !== 'new' && 'id' in editing ? editing : undefined}
+          initial={editing !== 'new' && !('id' in editing) ? editing : undefined}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </>
   )
 }

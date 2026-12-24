@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { combineServices, findSameName, toggleService } from './services'
+import { combineServices, findSameName, pendingSuggestions, toggleService } from './services'
 
 const make = { id: 'm', name: 'Maquiagem', price: 180, duration: 60 }
 const hair = { id: 'p', name: 'Penteado', price: 120.5, duration: 45 }
@@ -43,5 +43,18 @@ describe('findSameName', () => {
     expect(findSameName([make], 'Maquiagem social')).toBeNull()
     expect(findSameName([make], '   ')).toBeNull()
     expect(findSameName([make], 'Maquiagem', 'm')).toBeNull()
+  })
+})
+
+describe('pendingSuggestions', () => {
+  const sugestoes = [{ name: 'Maquiagem social' }, { name: 'Penteado' }, { name: 'Babyliss' }]
+  it('lista vazia: todas', () => {
+    expect(pendingSuggestions(sugestoes, [])).toHaveLength(3)
+  })
+  it('tira as já cadastradas, sem olhar acento e maiúscula', () => {
+    expect(pendingSuggestions(sugestoes, [{ name: 'penteado ' }]).map(s => s.name)).toEqual(['Maquiagem social', 'Babyliss'])
+  })
+  it('com 3 serviços ou mais, nenhuma', () => {
+    expect(pendingSuggestions(sugestoes, [{ name: 'A' }, { name: 'B' }, { name: 'C' }])).toEqual([])
   })
 })

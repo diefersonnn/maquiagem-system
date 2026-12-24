@@ -41,5 +41,18 @@ test('conta nova já tem formas de pagamento e mostra por onde começar', async 
   await page.goto('/dashboard')
   await expect(page.getByRole('main').getByText(NOVA.tenantName)).toBeVisible()
   await expect(page.getByRole('link', { name: /Comece pelos seus serviços/ })).toBeHidden()
+  
+  // Sugestões dos serviços mais comuns: toque, preço e pronto
+  await page.goto('/settings?tab=servicos')
+  const sugestoes = page.getByRole('region', { name: 'Comece pelos mais comuns' })
+  await expect(sugestoes).toBeVisible()
+  await semProblemasGraves(page)
+  await sugestoes.getByRole('button', { name: 'Penteado', exact: true }).click()
+  const servico = page.getByRole('dialog')
+  await expect(servico.getByLabel('Nome')).toHaveValue('Penteado')
+  await servico.getByLabel(/Preço/).fill('90')
+  await servico.getByRole('button', { name: /^Salvar/ }).click()
+  await expect(servico).toBeHidden()
+  await expect(sugestoes.getByRole('button', { name: 'Penteado', exact: true })).toHaveCount(0)
   conferir()
 })
