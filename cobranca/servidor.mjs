@@ -8,6 +8,7 @@
  *   DELETE /assinatura  cancela; o acesso vale até o vencimento
  *   POST   /asaas       avisos do Asaas
  *   POST   /cadastro    e-mail para o dono quando chega um pedido de cadastro (cadastro.mjs)
+ *   GET    /saude       responde { ok: true } se as variáveis estão certas, para o monitor (.github/workflows/monitor.yml)
  */
 import { PLATFORM_NAME } from '../frontend/src/lib/brand.ts'
 import { cleanDocument, firstDueDay, MIN_PRICE, paidUntilAfter, PLANS, planPrice } from '../frontend/src/lib/domain/subscription.ts'
@@ -135,6 +136,8 @@ async function paymentNotice(env, request) {
 
 async function route(env, request) {
   const path = `${request.method} ${new URL(request.url).pathname}`
+  // As variáveis já foram conferidas antes de chegar aqui: com erro, responde 500
+  if (path === 'GET /saude') return { ok: true }
   if (path === 'POST /asaas') return paymentNotice(env, request)
   if (path === 'POST /erro') return appError(env, request)
   if (path === 'POST /cadastro') return signupNotice(env, request)

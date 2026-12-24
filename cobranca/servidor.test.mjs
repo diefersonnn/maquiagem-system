@@ -52,6 +52,18 @@ test('configuração errada responde 500, sem dizer o motivo', async () => {
   assert.doesNotMatch(await response.text(), /ASAAS/)
 })
 
+test('saúde: ok com as variáveis certas, sem consultar nada, e 500 sem elas', async () => {
+  noNetwork()
+  const ok = await call('/saude')
+  assert.equal(ok.status, 200)
+  assert.deepEqual(await ok.json(), { ok: true })
+  const log = console.error; console.error = () => {}
+  const wrong = await call('/saude', {}, { ASAAS_KEY: '' })
+  console.error = log
+  assert.equal(wrong.status, 500)
+  assert.doesNotMatch(await wrong.text(), /ASAAS/)
+})
+
 test('só o app pode chamar pelo navegador', async () => {
   noNetwork()
   const response = await call('/assinatura', { method: 'OPTIONS', headers: { Origin: 'https://outro.exemplo.com' } })
