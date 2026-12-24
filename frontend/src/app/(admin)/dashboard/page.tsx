@@ -10,6 +10,7 @@ import { EmptyState, ListSkeleton, SectionTitle } from '@/components/ui/bits'
 import AppointmentRow from '@/components/appointments/AppointmentRow'
 import { useAgendaActions } from '@/components/appointments/AgendaActions'
 import MessageButton from '@/components/clients/MessageButton'
+import RemindTomorrow from '@/components/appointments/RemindTomorrow'
 import BackupReminder from '@/components/settings/BackupReminder'
 import LowStockNotice from '@/components/finance/LowStockNotice'
 import StarterNotice from '@/components/layout/StarterNotice'
@@ -230,6 +231,8 @@ export default function TodayPage() {
           </div>
         </>
       )}
+
+      {open && <RemindTomorrow open={open} now={now} />}
 
       <SectionTitle action={<Link href="/schedule" className="text-brand font-semibold min-h-12 inline-flex items-center">Agenda</Link>}>
         Próximos dias
