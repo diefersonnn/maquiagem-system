@@ -12,6 +12,7 @@ import { useTenantAccess } from '@/lib/useTenantAccess'
 import { AgendaActionsProvider } from '@/components/appointments/AgendaActions'
 import SignupStatus from '@/components/signup/SignupStatus'
 import AccessNotice from '@/components/layout/AccessNotice'
+import OfflineNotice from '@/components/layout/OfflineNotice'
 import Sidebar from '@/components/layout/Sidebar'
 import BottomNav from '@/components/layout/BottomNav'
 import NoTenant from '@/components/layout/NoTenant'
@@ -69,6 +70,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <div className="lg:pl-64">
           {access.support && <SupportBanner uid={user.uid} />}
           <main id="conteudo" tabIndex={-1} className="outline-none max-w-3xl mx-auto px-4 sm:px-6 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-12">
+            <OfflineNotice />
             <Suspense fallback={null}><AccessNotice subscription={access.subscription} email={user.email} /></Suspense>
             <RefDataError />
             {children}

@@ -264,18 +264,38 @@ export function isReadOnly(): boolean {
  */
 export function commit(write: () => Promise<unknown>, ms = 6000): Promise<'saved' | 'queued'> {
   if (isReadOnly()) return Promise.reject(new Error(READ_ONLY_MESSAGE))
+  // Sem rede, não adianta esperar o servidor: responde já (depois dos erros de validação, que vêm antes)
+  const wait = typeof navigator !== 'undefined' && navigator.onLine === false ? 0 : ms
   return new Promise((resolve, reject) => {
     let timedOut = false
-    const timer = setTimeout(() => { timedOut = true; resolve('queued') }, ms)
+    const timer = setTimeout(() => { timedOut = true; resolve('queued') }, wait)
+    changePending(1)
     write().then(
-      () => { clearTimeout(timer); if (!timedOut) resolve('saved') },
+      () => { clearTimeout(timer); changePending(-1); if (!timedOut) resolve('saved') },
       err => {
         clearTimeout(timer)
+        changePending(-1)
         if (timedOut) lateErrorListeners.forEach(fn => fn(err))
         else reject(err)
       },
     )
   })
+}
+
+/** Gravações começadas nesta abertura do app e ainda sem confirmação do servidor. */
+let pendingWrites = 0
+const pendingListeners = new Set<(count: number) => void>()
+
+function changePending(delta: number) {
+  pendingWrites = Math.max(0, pendingWrites + delta)
+  pendingListeners.forEach(fn => fn(pendingWrites))
+}
+
+/** Avisa quantas alterações esperam a internet (chama já com o número atual). */
+export function onPendingWrites(fn: (count: number) => void): () => void {
+  pendingListeners.add(fn)
+  fn(pendingWrites)
+  return () => { pendingListeners.delete(fn) }
 }
 
 export function errorMessage(err: unknown, fallback = 'Não foi possível salvar. Tente de novo.'): string {
