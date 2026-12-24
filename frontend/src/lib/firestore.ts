@@ -39,6 +39,7 @@ import { STARTER_PAYMENT_METHODS } from './domain/starter'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
 import { visitStats, type VisitStats } from './domain/clients'
 import { encodeVisit, encodeVisits, touchesVisits, VISITS_DOC } from './domain/visits'
+import { DELETED_DOC } from './domain/deltaSync'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
 
@@ -290,6 +291,7 @@ export function errorMessage(err: unknown, fallback = 'Não foi possível salvar
 }
 
 // ─── Clientes ────────────────────────────────────────────────────────────────
+// Toda gravação aqui põe updatedAt: os aparelhos pedem ao banco só os cadastros mais novos (syncedClients.ts).
 
 export interface ClientInput {
   firstName: string
@@ -419,7 +421,11 @@ export function deleteClientNote(client: Client, noteId: string) {
 export async function deleteClient(id: string) {
   const apts = await readQuery(query(col('appointments'), where('clientId', '==', id), limit(1)))
   if (!apts.empty) throw new Error('Este cadastro tem atendimentos no histórico e por isso não pode ser excluído.')
-  return commit(() => deleteDoc(tenantDoc('clients', id)))
+  // Anota a exclusão: os outros aparelhos só pedem ao banco o que mudou (ver syncedClients.ts)
+  const batch = writeBatch(db)
+  batch.delete(tenantDoc('clients', id))
+  batch.set(tenantDoc('settings', DELETED_DOC), { v: { [id]: serverTimestamp() } }, { merge: true })
+  return commit(() => batch.commit())
 }
 
 // ─── Serviços e formas de pagamento ──────────────────────────────────────────

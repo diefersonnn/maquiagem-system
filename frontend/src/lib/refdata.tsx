@@ -9,9 +9,11 @@ import { createContext, useContext, useMemo } from 'react'
 import type { FirestoreError } from 'firebase/firestore'
 import type { Appointment, AppointmentView, AppSettings, Client, PaymentMethod, Service } from '@/types'
 import {
-  queries, settingsFrom, toClient, toDate, toPaymentMethod, toService, toSettingEntry,
+  queries, settingsFrom, toDate, toPaymentMethod, toService, toSettingEntry,
 } from './firestore'
 import { useLiveQuery, useTenantInfo } from './live'
+import { useSyncedClients } from './syncedClients'
+import { decodeDeleted, DELETED_DOC } from './domain/deltaSync'
 import { toTenantInfo, type TenantInfo } from './domain/tenant'
 import { TENANT_TEXTS, type TenantTexts } from './domain/tenantType'
 import { compareClients, fullName } from './domain/clients'
@@ -46,11 +48,15 @@ export interface RefData {
 
 const RefDataContext = createContext<RefData | null>(null)
 
-type SettingRow = { id: string; value: string; visits?: VisitCount | null }
+type SettingRow = { id: string; value: string; visits?: VisitCount | null; deleted?: Set<string> }
 
-/** A contagem de visitas vem no mesmo pacote das configurações, sem leitura a mais. */
+/** Documentos de settings que não são configurações */
+const NOT_SETTINGS = new Set([VISITS_DOC, DELETED_DOC])
+
+/** A contagem de visitas e os excluídos vêm no mesmo pacote das configurações, sem leitura a mais. */
 function toSettingRow(snap: Parameters<typeof toSettingEntry>[0]): SettingRow | null {
   if (snap.id === VISITS_DOC) return { id: snap.id, value: '', visits: decodeVisits(snap.data(), toDate) }
+  if (snap.id === DELETED_DOC) return { id: snap.id, value: '', deleted: decodeDeleted(snap.data()) }
   return toSettingEntry(snap)
 }
 
@@ -58,13 +64,14 @@ const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(
 
 export function RefDataProvider({ support, subscription, children }: { support: boolean; subscription: Subscription; children: React.ReactNode }) {
   const tenantInfo = useTenantInfo()
-  const clients = useLiveQuery('ref:clients', queries.clients, toClient)
+  const clients = useSyncedClients()
   const services = useLiveQuery('ref:services', queries.services, toService)
   const pms = useLiveQuery('ref:paymentMethods', queries.paymentMethods, toPaymentMethod)
   const settings = useLiveQuery('ref:settings', queries.settings, toSettingRow)
 
   const value = useMemo<RefData>(() => {
-    const clientList = [...(clients.data ?? [])].sort(compareClients)
+    const deleted = settings.data?.find(e => e.id === DELETED_DOC)?.deleted
+    const clientList = (clients.data ?? []).filter(c => !deleted?.has(c.id)).sort(compareClients)
     const serviceList = [...(services.data ?? [])].sort(byName)
     const pmList = [...(pms.data ?? [])].sort(byName)
     const pmById = new Map(pmList.map(p => [p.id, p]))
@@ -84,7 +91,7 @@ export function RefDataProvider({ support, subscription, children }: { support: 
       paymentMethods: pmList,
       activePaymentMethods: pmList.filter(p => p.active),
       pmById,
-      settings: settingsFrom((settings.data ?? []).filter(e => e.id !== VISITS_DOC), texts.templates),
+      settings: settingsFrom((settings.data ?? []).filter(e => !NOT_SETTINGS.has(e.id)), texts.templates),
       visits: settings.data?.find(e => e.id === VISITS_DOC)?.visits ?? null,
       ready: clients.data !== undefined && services.data !== undefined && pms.data !== undefined && settings.data !== undefined,
       error: tenantInfo.error ?? clients.error ?? services.error ?? pms.error ?? settings.error,
