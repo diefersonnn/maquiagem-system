@@ -11,6 +11,7 @@ import { PLATFORM_NAME } from '@/lib/brand'
 import { maskPhone } from '@/lib/contact'
 import { auth } from '@/lib/firebase'
 import { errorMessage } from '@/lib/firestore'
+import { TRIAL_DAYS } from '@/lib/domain/subscription'
 import { cleanSignup, signupErrors, type SignupData, type SignupForm, type SignupRequest } from '@/lib/domain/signup'
 import { savedSignupDraft, sendSignupRequest, useSignupRequest } from '@/lib/signup'
 import SignupFields, { focusFirstError } from './SignupFields'
@@ -152,6 +153,11 @@ function RequestResult({ request, email }: { request: SignupRequest; email: stri
       text={`Recebemos o cadastro de ${request.negocio}. Quando for aprovado, o seu espaço abre aqui sozinho.`}
       email={email}
     >
+      <ul className="text-left text-[15px] space-y-2 rounded-2xl bg-soft/60 p-4">
+        <li><strong>Quem confere é uma pessoa</strong>, em horário comercial. Não precisa deixar esta tela aberta: é só entrar de novo mais tarde.</li>
+        <li><strong>Os {TRIAL_DAYS} dias grátis</strong> começam a contar na aprovação, não agora.</li>
+        <li>Com pressa? Avise pelo WhatsApp e a análise sai antes.</li>
+      </ul>
       <SupportWhatsApp label="Avisar pelo WhatsApp" message={`Oi! Fiz meu cadastro no ${PLATFORM_NAME}: ${who}. Pode analisar, por favor?`} />
     </AccountGate>
   ) : (
