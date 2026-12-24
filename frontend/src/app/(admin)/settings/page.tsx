@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
-  CalendarCheck, ArrowLeft, BadgeCheck, FileUp, ChevronRight, Clock, CreditCard, DatabaseBackup, Globe, LifeBuoy, LogOut, MessageCircle, Moon, Plus, Smartphone, Sparkles, UserRound,
+  CalendarCheck, ArrowLeft, BadgeCheck, FileUp, ChevronRight, Clock, CreditCard, DatabaseBackup, Globe, LifeBuoy, LogOut, MessageCircle, Moon, Plus, QrCode, Smartphone, Sparkles, UserRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { PaymentMethod, Service } from '@/types'
@@ -12,6 +12,7 @@ import PageHeader from '@/components/layout/PageHeader'
 import { Loading } from '@/components/ui/bits'
 import BackupPanel from '@/components/settings/BackupPanel'
 import ImportPanel from '@/components/settings/ImportPanel'
+import PixPanel from '@/components/settings/PixPanel'
 import { PaymentMethodSheet, ServiceSheet } from '@/components/settings/CatalogSheets'
 import ProfileForm from '@/components/settings/ProfileForm'
 import PublicPagePanel from '@/components/settings/PublicPagePanel'
@@ -37,7 +38,7 @@ import { formatDuration } from '@/lib/domain/slots'
 import { pendingSuggestions } from '@/lib/domain/services'
 import { SETTING_KEYS, TEMPLATE_FIELDS } from '@/lib/domain/messages'
 
-type SectionId = 'importar' | 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'google' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia' | 'instalar'
+type SectionId = 'pix' | 'importar' | 'servicos' | 'pagamentos' | 'agenda' | 'mensagens' | 'pagina' | 'google' | 'perfil' | 'assinatura' | 'suporte' | 'backup' | 'aparencia' | 'instalar'
 
 /** O id fica no endereço (?tab=) e não muda com o nome. As descrições cabem numa linha em 360 px. */
 const GROUPS: { title: string; sections: { id: SectionId; label: string; hint: string; icon: LucideIcon }[] }[] = [
@@ -47,6 +48,7 @@ const GROUPS: { title: string; sections: { id: SectionId; label: string; hint: s
       { id: 'servicos', label: 'Serviços', hint: 'Nomes, preços e duração', icon: Sparkles },
       { id: 'agenda', label: 'Horário de trabalho', hint: 'Expediente e intervalo', icon: Clock },
       { id: 'pagamentos', label: 'Formas de pagamento', hint: 'Pix, cartão, dinheiro…', icon: CreditCard },
+      { id: 'pix', label: 'Pix para o sinal', hint: 'Sua chave para pedir sinal', icon: QrCode },
       { id: 'google', label: 'Google Agenda', hint: 'Seus horários no Google', icon: CalendarCheck },
     ],
   },
@@ -282,6 +284,7 @@ function SectionContent({ id }: { id: SectionId }) {
     case 'servicos': return <ServicesSection />
     case 'pagamentos': return <PaymentsSection />
     case 'importar': return <ImportPanel />
+    case 'pix': return <PixPanel />
     case 'agenda': return <div className="space-y-4"><WorkingHoursEditor /><AgendaSection /></div>
     case 'mensagens': return <MessagesSection />
     case 'pagina': return <PublicPagePanel />

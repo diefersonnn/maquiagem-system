@@ -1,13 +1,14 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Ban, CalendarClock, Check, CheckCheck, ChevronRight, RotateCcw, UserX } from 'lucide-react'
+import { Ban, CalendarClock, Check, CheckCheck, ChevronRight, QrCode, RotateCcw, UserX } from 'lucide-react'
 import type { AppointmentStatus, AppointmentView } from '@/types'
 import Sheet from '@/components/ui/Sheet'
 import { Loading } from '@/components/ui/bits'
 import ClientContact from '@/components/clients/ClientContact'
 import MessageButton from '@/components/clients/MessageButton'
+import PixDepositSheet from './PixDepositSheet'
 import { useAppointment } from '@/lib/live'
 import { syncFromView, toView, useRefData } from '@/lib/refdata'
 import { deleteAppointment, setAppointmentPayment } from '@/lib/firestore'
@@ -47,6 +48,7 @@ export default function AppointmentSheet({
   const now = useNow()
   const { busy, run, setStatus } = useStatusWrite()
   const { data, loading } = useAppointment(id)
+  const [askDeposit, setAskDeposit] = useState(false)
   const view = data ? toView(data, ref) : null
 
   // Excluído (aqui ou em outro aparelho): fecha
@@ -164,6 +166,11 @@ export default function AppointmentSheet({
             {!passed && (
               <MessageButton client={view.client} message={reminder} label={`Lembrar no ${contactLabel}`} />
             )}
+            {ref.settings.pix && view.deposit === 0 && view.value > 0 && !passed && (
+              <button type="button" className="btn-soft" onClick={() => setAskDeposit(true)}>
+                <QrCode size={20} /> Pedir sinal por Pix
+              </button>
+            )}
             {view.status === 'SCHEDULED' && !passed && (
               <button type="button" className="btn-soft" disabled={!!busy} onClick={() => changeStatus('CONFIRMED', 'Confirmado')}>
                 <CheckCheck size={20} /> Ela confirmou
@@ -189,6 +196,7 @@ export default function AppointmentSheet({
           </button>
         )}
       </div>
+      {askDeposit && <PixDepositSheet apt={view} now={now} onClose={() => setAskDeposit(false)} />}
     </Sheet>
   )
 }

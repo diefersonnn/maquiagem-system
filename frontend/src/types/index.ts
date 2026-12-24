@@ -1,5 +1,6 @@
 import type { ClientNote } from '@/lib/domain/notes'
 import type { WorkingHours } from '@/lib/domain/workingHours'
+import type { PixSettings } from '@/lib/domain/pix'
 export type ContactType = 'whatsapp' | 'instagram' | 'facebook'
 
 export interface Client {
@@ -118,4 +119,6 @@ export interface AppSettings {
   publicTimes: boolean
   /** O horário de trabalho já foi salvo (sem ele, vale o padrão de todo dia das 6h às 21h) */
   hasWorkingHours: boolean
+  /** Chave Pix para pedir o sinal (Ajustes › Pix para o sinal); null enquanto não foi cadastrada */
+  pix: PixSettings | null
 }
