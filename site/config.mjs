@@ -9,6 +9,9 @@ export const APP_URL = 'https://app.meubrush.com.br'
 /** Endereço desta página, sem barra no fim. Sem ele, a imagem não aparece ao compartilhar o link. */
 export const SITE_URL = 'https://meubrush.com.br'
 
+/** Servidor das páginas das profissionais, sem barra no fim. O robots.txt aponta para o mapa delas lá. */
+export const PAGES_URL = 'https://pagina.meubrush.com.br'
+
 /** Com o cadastro aberto, os botões levam a ele. Fechado, levam ao direct. Muda na variável de build da Cloudflare. */
 export const SIGNUP_OPEN = process.env.CADASTRO_ABERTO === 'sim'
 
