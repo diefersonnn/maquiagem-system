@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { addDays, endOfDay, startOfDay } from 'date-fns'
+import { addDays, endOfDay } from 'date-fns'
+import { useToday } from '@/lib/hooks'
 import { CalendarCheck, RefreshCw } from 'lucide-react'
 import { useToast } from '@/app/providers'
 import { ErrorState, Loading, Segmented } from '@/components/ui/bits'
@@ -26,7 +27,7 @@ function Connected({ state, onChange }: { state: GoogleState; onChange: (s: Goog
   const [calendars, setCalendars] = useState<GoogleCalendarOption[] | null>(null)
   const [calendarError, setCalendarError] = useState('')
   const [busy, setBusy] = useState<'save' | 'sync' | 'off' | null>(null)
-  const [today] = useState(() => startOfDay(new Date()))
+  const today = useToday()
   const query = useAppointmentsBetween(addDays(today, -SYNC_PAST_DAYS), endOfDay(addDays(today, SYNC_FUTURE_DAYS)))
   const views = useAppointmentViews(query.data)
 
