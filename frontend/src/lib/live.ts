@@ -13,9 +13,9 @@ import {
 import { tenantDoc, tenantRoot } from './paths'
 import { toTenantInfo, type TenantInfo } from './domain/tenant'
 import {
-  queries, toAppointment, toBlock, toFinancial, toInventoryItem,
+  queries, toAppointment, toBlock, toFinancial, toInventoryItem, toPackage,
 } from './firestore'
-import type { Appointment, Financial, InventoryItem } from '@/types'
+import type { Appointment, Financial, InventoryItem, Package } from '@/types'
 import type { Block } from './domain/workingHours'
 
 export interface LiveResult<T> {
@@ -115,6 +115,10 @@ export function useCompletedAppointments(enabled = true): LiveResult<Appointment
 
 export function useClientAppointments(clientId: string | null): LiveResult<Appointment[]> {
   return useLiveQuery(clientId ? `apts:client:${clientId}` : null, () => queries.clientAppointments(clientId as string), toAppointment)
+}
+
+export function useClientPackages(clientId: string | null): LiveResult<Package[]> {
+  return useLiveQuery(clientId ? `packages:client:${clientId}` : null, () => queries.clientPackages(clientId as string), toPackage)
 }
 
 export function useFinancialsBetween(start: Date | null, end: Date | null): LiveResult<Financial[]> {

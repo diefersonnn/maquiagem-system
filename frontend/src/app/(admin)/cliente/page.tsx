@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, Loading, SectionTitle } from '@/components/ui/b
 import AppointmentRow from '@/components/appointments/AppointmentRow'
 import { useAgendaActions } from '@/components/appointments/AgendaActions'
 import ClientNotes from '@/components/clients/ClientNotes'
+import ClientPackages from '@/components/clients/ClientPackages'
 import ClientContact from '@/components/clients/ClientContact'
 import ClientFormSheet from '@/components/clients/ClientFormSheet'
 import MessageButton from '@/components/clients/MessageButton'
@@ -185,6 +186,8 @@ function ClientProfile() {
           Ficha vazia. Anote pele, alergias, preferências e aniversário em Editar.
         </p>
       )}
+
+      {!client.anonymizedAt && <ClientPackages client={client} appointments={query.data} now={now} />}
 
       {!client.anonymizedAt && <ClientNotes client={client} />}
 

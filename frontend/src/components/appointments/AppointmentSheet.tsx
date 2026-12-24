@@ -8,12 +8,13 @@ import Sheet from '@/components/ui/Sheet'
 import { Loading } from '@/components/ui/bits'
 import ClientContact from '@/components/clients/ClientContact'
 import MessageButton from '@/components/clients/MessageButton'
-import { useAppointment } from '@/lib/live'
+import { useAppointment, useClientAppointments, useClientPackages } from '@/lib/live'
 import { syncFromView, toView, useRefData } from '@/lib/refdata'
 import { deleteAppointment, setAppointmentPayment } from '@/lib/firestore'
 import { useNow } from '@/lib/hooks'
 import { useStatusWrite } from '@/lib/useStatusWrite'
 import { formatCurrency, formatTime } from '@/lib/utils'
+import { packageProgress } from '@/lib/domain/packages'
 import { getClientContact, getContactOption } from '@/lib/contact'
 import { longDay } from '@/lib/domain/dates'
 import { remaining } from '@/lib/domain/finance'
@@ -45,6 +46,16 @@ export default function AppointmentSheet({
   const { busy, run, setStatus } = useStatusWrite()
   const { data, loading } = useAppointment(id)
   const view = data ? toView(data, ref) : null
+  // Sessão de pacote: qual é e quantas faltam
+  const packageClient = data?.packageId ? data.clientId : null
+  const packages = useClientPackages(packageClient)
+  const clientApts = useClientAppointments(packageClient)
+  const pkg = packages.data?.find(p => p.id === data?.packageId) ?? null
+  const progress = pkg && clientApts.data ? packageProgress(pkg, clientApts.data, now) : null
+  const sessionNumber = pkg && clientApts.data && data
+    ? [...clientApts.data].filter(a => a.packageId === pkg.id && a.status !== 'CANCELLED' && a.status !== 'NO_SHOW')
+      .sort((a, b) => a.date.getTime() - b.date.getTime()).findIndex(a => a.id === data.id) + 1
+    : 0
 
   // Excluído (aqui ou em outro aparelho): fecha
   useEffect(() => {
@@ -114,6 +125,14 @@ export default function AppointmentSheet({
         <div className="rounded-2xl border border-line px-4 divide-y divide-line">
           <InfoRow label="Serviço">{view.serviceLabel}</InfoRow>
           <InfoRow label="Valor"><span className="num">{formatCurrency(view.value)}</span></InfoRow>
+          {pkg && progress && (
+            <InfoRow label="Pacote">
+              <span className={progress.ending || progress.finished ? 'text-goldink' : ''}>
+                {sessionNumber > 0 ? `${sessionNumber}ª de ${pkg.total}` : `${pkg.total}x ${pkg.serviceName}`}
+                {progress.finished ? ' · pacote concluído' : ` · ${progress.left === 1 ? 'falta 1' : `faltam ${progress.left}`}`}
+              </span>
+            </InfoRow>
+          )}
           {view.deposit > 0 && (
             <InfoRow label="Sinal">
               <span className="num">{formatCurrency(view.deposit)} pago · falta {formatCurrency(remaining(view))}</span>

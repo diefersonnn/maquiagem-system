@@ -7,7 +7,7 @@
 
 /** Coleções dentro de cada espaço. As regras do Firestore têm a mesma lista. */
 export const TENANT_COLLECTIONS = [
-  'clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings', 'blocks',
+  'clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings', 'blocks', 'packages',
 ] as const
 
 export type TenantCollection = typeof TENANT_COLLECTIONS[number]

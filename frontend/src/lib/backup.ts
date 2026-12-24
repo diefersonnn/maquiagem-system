@@ -26,6 +26,7 @@ export const BACKUP_COLLECTION_LABELS: Record<BackupCollection, string> = {
   paymentMethods: 'Formas de pagamento',
   settings: 'Ajustes',
   blocks: 'Horários bloqueados',
+  packages: 'Pacotes de sessões',
 }
 
 export interface BackupFile {

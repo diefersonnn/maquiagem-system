@@ -20,6 +20,7 @@ import type { TenantTexts } from './domain/tenantType'
 import type {
   Appointment, AppointmentStatus, AppSettings, Client, ContactType, Financial, FinancialType,
   InventoryItem, PaymentMethod, Service,
+  Package,
 } from '@/types'
 import { atNoon, effectiveDay } from './domain/dates'
 import { isValidMoney, round2 } from './domain/money'
@@ -35,6 +36,7 @@ import type { ImportRow } from './domain/importContacts'
 import { addNote, cleanNotes, removeNote, type ClientNote } from './domain/notes'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { STARTER_PAYMENT_METHODS } from './domain/starter'
+import { PACKAGE_MAX_SESSIONS, validSessions } from './domain/packages'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
@@ -128,8 +130,31 @@ export function toAppointment(snap: Snap): Appointment | null {
       : null,
     clientName: textOrNull(d.clientName),
     serviceName: textOrNull(d.serviceName),
+    packageId: idOrNull(d.packageId),
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
+  }
+}
+
+export function toPackage(snap: Snap): Package | null {
+  const d = dataOf(snap)
+  if (!d) return null
+  const total = num(d.total)
+  if (!validSessions(total)) return null
+  return {
+    id: snap.id,
+    clientId: text(d.clientId),
+    clientName: text(d.clientName),
+    serviceId: text(d.serviceId),
+    serviceName: text(d.serviceName) || 'Serviço',
+    total,
+    price: num(d.price),
+    paymentMethodId: idOrNull(d.paymentMethodId),
+    soldAt: toDate(d.soldAt) ?? toDate(d.createdAt) ?? new Date(0),
+    expiresAt: toDate(d.expiresAt),
+    notes: textOrNull(d.notes),
+    financialId: idOrNull(d.financialId),
+    createdAt: toDate(d.createdAt),
   }
 }
 
@@ -221,6 +246,7 @@ export const queries = {
   openAppointments: () => query(col('appointments'), where('status', 'in', ['SCHEDULED', 'CONFIRMED'])),
   completedAppointments: () => query(col('appointments'), where('status', '==', 'COMPLETED')),
   clientAppointments: (clientId: string) => query(col('appointments'), where('clientId', '==', clientId)),
+  clientPackages: (clientId: string) => query(col('packages'), where('clientId', '==', clientId)),
   financialsBetween: (start: Date, end: Date) =>
     query(col('financials'), where('date', '>=', ts(start)), where('date', '<=', ts(end)), orderBy('date', 'desc')),
   inventory: () => query(col('inventory'), orderBy('purchaseDate', 'desc')),
@@ -509,6 +535,8 @@ export interface AppointmentInput {
   services: { id: string; name: string; price: number; duration: number | null }[] | null
   notes: string | null
   status: AppointmentStatus
+  /** Sessão de um pacote (null: atendimento avulso) */
+  packageId?: string | null
 }
 
 export class ConflictError extends Error {
@@ -606,6 +634,7 @@ export async function saveAppointment(
     deposit: round2(input.deposit),
     notes: input.notes?.trim() || null,
     status: input.status,
+    packageId: input.packageId || null,
     updatedAt: serverTimestamp(),
   }
   const batch = writeBatch(db)
@@ -712,6 +741,57 @@ export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
   } else {
     batch.set(finRef, { ...expense, inventoryId: itemRef.id, createdAt: serverTimestamp() })
   }
+  return commit(() => batch.commit())
+}
+
+// ─── Pacotes de sessões ──────────────────────────────────────────────────────
+
+export interface PackageInput {
+  clientId: string
+  clientName: string
+  serviceId: string
+  serviceName: string
+  total: number
+  price: number
+  paymentMethodId: string | null
+  soldAt: Date
+  expiresAt: Date | null
+  notes: string | null
+}
+
+/** Vende o pacote: o valor entra no Caixa no dia da venda; as sessões depois saem com valor 0. */
+export function savePackage(input: PackageInput) {
+  if (!input.clientId) throw new Error('Escolha a cliente')
+  if (!input.serviceId) throw new Error('Escolha o serviço')
+  if (!validSessions(input.total)) throw new Error(`O pacote vai de 1 a ${PACKAGE_MAX_SESSIONS} sessões`)
+  if (!isValidMoney(input.price)) throw new Error('Informe um valor válido')
+  if (Number.isNaN(input.soldAt.getTime())) throw new Error('Data inválida')
+  if (input.expiresAt && input.expiresAt.getTime() < input.soldAt.getTime()) throw new Error('A validade não pode ser antes da venda')
+  const batch = writeBatch(db)
+  const ref = doc(col('packages'))
+  const price = round2(input.price)
+  const finRef = price > 0 ? doc(col('financials')) : null
+  batch.set(ref, {
+    clientId: input.clientId, clientName: input.clientName, serviceId: input.serviceId, serviceName: input.serviceName,
+    total: input.total, price, paymentMethodId: input.paymentMethodId, soldAt: ts(input.soldAt),
+    expiresAt: input.expiresAt ? ts(input.expiresAt) : null, notes: input.notes?.trim() || null,
+    financialId: finRef?.id ?? null, createdAt: serverTimestamp(),
+  })
+  if (finRef) {
+    batch.set(finRef, {
+      type: 'INCOME', kind: null, clientId: input.clientId, appointmentId: null, inventoryId: null, packageId: ref.id,
+      paymentMethodId: input.paymentMethodId, description: `Pacote ${input.total}x ${input.serviceName} - ${input.clientName}`,
+      value: price, date: ts(input.soldAt), category: 'Pacote', createdAt: serverTimestamp(),
+    })
+  }
+  return commit(() => batch.commit())
+}
+
+/** Apaga o pacote e a receita da venda. Só para pacote sem nenhum atendimento ligado (a tela confere). */
+export function deletePackage(pkg: Package) {
+  const batch = writeBatch(db)
+  batch.delete(tenantDoc('packages', pkg.id))
+  if (pkg.financialId) batch.delete(tenantDoc('financials', pkg.financialId))
   return commit(() => batch.commit())
 }
 
