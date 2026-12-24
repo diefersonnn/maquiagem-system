@@ -17,9 +17,9 @@ import PasswordInput from '@/components/ui/PasswordInput'
 
 function loginError(err: unknown): string {
   const code = (err as { code?: string } | null)?.code
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') return 'E-mail ou senha incorretos'
   const second = secondFactorError(code)
   if (second) return second
-  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') return 'E-mail ou senha incorretos'
   return authErrorMessage(err, 'Não foi possível entrar. Tente de novo.')
 }
 
