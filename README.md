@@ -484,7 +484,8 @@ Tudo no plano grátis: arquivos estáticos não têm limite de acessos
 
 **Configuração dos projetos** (Workers e Pages › criar a partir do repositório do GitHub): branch de produção `main`, builds de outras
 branches desligados, diretório raiz igual à pasta e publicação com `npx wrangler deploy`. O comando de build é `npm run build` no
-`blush-app` e no `blush-site`, e vazio nos outros dois. As variáveis de cada servidor estão em "Cobrança (Asaas)" e "Páginas públicas",
+`blush-app` e no `blush-site`, e vazio nos outros dois. O `wrangler` tem versão fixa no `package.json` de cada pasta: o `npx` usa a que veio
+instalada, e não a mais nova do dia. Para atualizar, troque a versão nas quatro pastas no mesmo PR. As variáveis de cada servidor estão em "Cobrança (Asaas)" e "Páginas públicas",
 e as do site, em "Página de apresentação". As do app são de build:
 
 | Nome | Valor |

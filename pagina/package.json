@@ -7,5 +7,8 @@
   },
   "scripts": {
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
   }
 }
