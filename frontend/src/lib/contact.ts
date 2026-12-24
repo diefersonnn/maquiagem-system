@@ -83,13 +83,6 @@ export function getClientContact(client?: ContactSource | null): { type: Contact
   return { type, value: value || '' }
 }
 
-/** Texto curto para lugares sem ícone (listas de seleção, busca). */
-export function formatContactText(client?: ContactSource | null): string {
-  const { type, value } = getClientContact(client)
-  if (!value) return ''
-  return type === 'facebook' ? `Facebook: ${value}` : value
-}
-
 /** Campos a gravar: só o sistema escolhido fica preenchido; os outros ficam vazios. */
 export function contactToFields(type: ContactType, value: string) {
   const v = value.trim()

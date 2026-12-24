@@ -83,11 +83,6 @@ export function longDay(date: Date): string {
   return format(date, "EEEE, d 'de' MMMM", { locale: ptBR })
 }
 
-/** "12/12" */
-export function shortDate(date: Date): string {
-  return format(date, 'dd/MM')
-}
-
 /** "Hoje", "Ontem", "Amanhã" ou "Sex, 11/12" */
 export function relativeDay(date: Date, now: Date): string {
   const diff = differenceInCalendarDays(date, now)
