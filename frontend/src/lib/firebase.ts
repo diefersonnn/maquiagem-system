@@ -5,6 +5,7 @@ import {
   connectFirestoreEmulator, getFirestore, initializeFirestore, memoryLocalCache, persistentLocalCache, persistentMultipleTabManager,
   type Firestore,
 } from 'firebase/firestore'
+import { keepLocalData } from '@/lib/persistStorage'
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? 'placeholder',
@@ -56,6 +57,9 @@ export const auth = getAuth(app)
 /** Idioma dos e-mails de confirmação e de senha, e das páginas que os links abrem */
 auth.languageCode = 'pt-BR'
 export const db = createDb()
+
+// A cópia local acima só vale se o navegador não apagar quando faltar espaço
+if (typeof window !== 'undefined') void keepLocalData()
 
 /**
  * Testes de tela: com NEXT_PUBLIC_FIREBASE_EMULATOR=1 e um projeto demo-, o app usa o emulador deste
