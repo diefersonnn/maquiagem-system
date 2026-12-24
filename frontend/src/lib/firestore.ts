@@ -36,6 +36,7 @@ import { addNote, cleanNotes, removeNote, type ClientNote } from './domain/notes
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { STARTER_PAYMENT_METHODS } from './domain/starter'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
+import { parsePixSettings } from './domain/pix'
 
 // ─── Conversão dos documentos ────────────────────────────────────────────────
 
@@ -201,6 +202,7 @@ export function settingsFrom(entries: { id: string; value: string }[], defaults:
     workingHours: parseWorkingHours(map.get(SETTING_KEYS.workingHours)),
     publicTimes: map.get(SETTING_KEYS.publicTimes) === '1',
     hasWorkingHours: !!map.get(SETTING_KEYS.workingHours)?.trim(),
+    pix: parsePixSettings(map.get(SETTING_KEYS.pix)),
   }
 }
 
@@ -468,6 +470,7 @@ const SETTING_LABELS: Record<string, string> = {
   [SETTING_KEYS.birthday]: 'Mensagem de aniversário (WhatsApp)',
   [SETTING_KEYS.workingHours]: 'Horário de trabalho e almoço',
   [SETTING_KEYS.publicTimes]: 'Minha página mostra os horários livres',
+  [SETTING_KEYS.pix]: 'Chave Pix para pedir o sinal',
 }
 
 export function saveSetting(key: string, value: string) {
@@ -628,6 +631,17 @@ export async function setAppointmentPayment(apt: SyncAppointment, paymentMethodI
   const ops = planAppointmentFinancials({ ...apt, paymentMethodId }, await readLinkedFinancials(apt.id), new Date())
   const batch = writeBatch(db)
   batch.update(tenantDoc('appointments', apt.id), { paymentMethodId, updatedAt: serverTimestamp() })
+  applyFinancialOps(batch, ops)
+  return commit(() => batch.commit())
+}
+
+/** O sinal chegou (pelo Pix, por exemplo): grava o valor e a receita do sinal entra no Caixa. */
+export async function setAppointmentDeposit(apt: SyncAppointment, deposit: number) {
+  if (!isValidMoney(deposit) || deposit <= 0) throw new Error('Informe um sinal válido')
+  if (deposit > apt.value) throw new Error('O sinal não pode ser maior que o valor')
+  const ops = planAppointmentFinancials({ ...apt, deposit }, await readLinkedFinancials(apt.id), new Date())
+  const batch = writeBatch(db)
+  batch.update(tenantDoc('appointments', apt.id), { deposit: round2(deposit), updatedAt: serverTimestamp() })
   applyFinancialOps(batch, ops)
   return commit(() => batch.commit())
 }

@@ -15,6 +15,7 @@ export const SETTING_KEYS = {
   birthday: 'whatsapp_birthday_template',
   workingHours: 'working_hours',
   publicTimes: 'public_page_times',
+  pix: 'pix_sinal',
 } as const
 
 export const DEFAULT_INTERVAL_MINUTES = 45
