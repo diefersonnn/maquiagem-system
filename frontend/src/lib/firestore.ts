@@ -684,9 +684,18 @@ function refreshVisits(clientIds: (string | null | undefined)[]) {
     .catch(err => console.error('Contagem de visitas não atualizada', err))
 }
 
-/** Grava a contagem inteira, refeita do zero com todos os atendimentos feitos. */
-export function saveVisitCount(stats: Map<string, VisitStats>) {
-  return commit(() => setDoc(tenantDoc('settings', VISITS_DOC), { v: encodeVisits(stats), countedAt: serverTimestamp() }))
+/**
+ * Refaz a contagem do zero com todos os atendimentos feitos e grava (menos para o suporte).
+ * Só grava o que veio do servidor: o cache do aparelho pode ter só uma parte dos atendimentos.
+ */
+export async function recountVisits(save: boolean): Promise<Map<string, VisitStats>> {
+  const snap = await readQuery(queries.completedAppointments())
+  const stats = visitStats(snap.docs.map(toAppointment).filter((a): a is Appointment => !!a))
+  if (save && !snap.metadata.fromCache && !isReadOnly()) {
+    commit(() => setDoc(tenantDoc('settings', VISITS_DOC), { v: encodeVisits(stats), countedAt: serverTimestamp() }))
+      .catch(err => console.error('Contagem de visitas não gravada', err))
+  }
+  return stats
 }
 
 // ─── Lançamentos avulsos ─────────────────────────────────────────────────────

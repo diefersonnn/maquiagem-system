@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Cake, ChevronLeft, ChevronRight, Search, Tag, UserPlus, Users, X } from 'lucide-react'
@@ -10,9 +10,9 @@ import { Avatar, EmptyState, ErrorState, Loading } from '@/components/ui/bits'
 import ClientContact from '@/components/clients/ClientContact'
 import ClientFormSheet from '@/components/clients/ClientFormSheet'
 import MessageButton from '@/components/clients/MessageButton'
-import { useCompletedAppointments, useOpenAppointments } from '@/lib/live'
+import { useOpenAppointments } from '@/lib/live'
 import { useRefData } from '@/lib/refdata'
-import { saveVisitCount } from '@/lib/firestore'
+import { recountVisits } from '@/lib/firestore'
 import { needsRecount } from '@/lib/domain/visits'
 import { useDebounced, useNow } from '@/lib/hooks'
 import { clearClientSearch, setClientSearch, useClientSearch } from '@/lib/clientSearch'
@@ -89,16 +89,19 @@ function WinBack({ query, now }: { query: string; now: Date }) {
   // A contagem pronta (settings/visitas) basta. Só lê todos os atendimentos feitos quando ela
   // nunca foi feita ou tem mais de um mês, e grava o resultado para as próximas aberturas.
   const recount = ref.ready && needsRecount(ref.visits, now)
-  const completed = useCompletedAppointments(recount)
   const open = useOpenAppointments()
-  const counted = useMemo(() => (completed.data ? visitStats(completed.data) : null), [completed.data])
-  const saved = useRef(false)
+  const [counted, setCounted] = useState<{ stats: ReturnType<typeof visitStats> | null; failed: boolean }>({ stats: null, failed: false })
+  const support = ref.support
   useEffect(() => {
-    if (!counted || !recount || ref.support || saved.current) return
-    saved.current = true
-    saveVisitCount(counted).catch(err => console.error('Contagem de visitas não gravada', err))
-  }, [counted, recount, ref.support])
-  const stats = !ref.ready ? null : recount ? counted : ref.visits?.stats ?? null
+    if (!recount) return
+    let alive = true
+    recountVisits(!support).then(
+      stats => { if (alive) setCounted({ stats, failed: false }) },
+      err => { console.error('Contagem de visitas falhou', err); if (alive) setCounted({ stats: null, failed: true }) },
+    )
+    return () => { alive = false }
+  }, [recount, support])
+  const stats = !ref.ready ? null : recount ? counted.stats : ref.visits?.stats ?? null
 
   const list = useMemo(() => {
     if (!stats || !open.data) return null
@@ -108,7 +111,7 @@ function WinBack({ query, now }: { query: string; now: Date }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stats, open.data, ref.clients, query, now.toDateString()])
 
-  if (completed.error || open.error) return <ErrorState />
+  if (counted.failed || open.error) return <ErrorState />
   if (!list) return <Loading className="py-10" />
 
   return (
