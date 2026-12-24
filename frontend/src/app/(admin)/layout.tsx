@@ -20,6 +20,7 @@ import SupportPicker from '@/components/layout/SupportPicker'
 import UpdateNotice from '@/components/layout/UpdateNotice'
 import FreeTimesSync from '@/components/layout/FreeTimesSync'
 import GoogleSync from '@/components/layout/GoogleSync'
+import NoticeCounts from '@/components/layout/NoticeCounts'
 import StarterSetup from '@/components/layout/StarterSetup'
 import { Loading } from '@/components/ui/bits'
 
@@ -78,6 +79,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <UpdateNotice />
         <FreeTimesSync />
         <GoogleSync />
+        <NoticeCounts />
         <StarterSetup />
       </AgendaActionsProvider>
     </RefDataProvider>

@@ -3,6 +3,7 @@
  * - Páginas: busca na rede primeiro e guarda uma cópia; sem rede, usa a cópia.
  * - Arquivos do build (/_next/static) e ícones: do cache primeiro (o nome já muda a cada versão).
  * - Dados (Firestore) nunca passam por aqui: o próprio Firebase guarda a cópia no aparelho.
+ * - Avisos no celular: mostra o que o servidor das páginas mandou e, ao tocar, abre a tela do aviso.
  */
 const VERSION = 'blush-v1'
 const PAGES = `${VERSION}-pages`
@@ -81,4 +82,38 @@ self.addEventListener('fetch', event => {
   if (url.pathname.endsWith('.txt')) {
     event.respondWith(networkFirst(request, url.pathname))
   }
+})
+
+self.addEventListener('push', event => {
+  let notice = null
+  try { notice = event.data?.json() } catch { /* aviso sem texto: mostra o genérico */ }
+  const title = notice?.title || 'Blush'
+  const shown = self.registration.showNotification(title, {
+    body: notice?.body ?? '',
+    tag: notice?.tag,
+    renotify: Boolean(notice?.tag),
+    icon: '/icons/icon-192.png',
+    data: { url: notice?.url ?? '/dashboard' },
+  })
+  const badge = typeof notice?.badge === 'number' && self.navigator.setAppBadge
+    ? self.navigator.setAppBadge(notice.badge).catch(() => undefined)
+    : undefined
+  event.waitUntil(Promise.all([shown, badge]))
+})
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close()
+  const path = event.notification.data?.url ?? '/dashboard'
+  // Só telas do próprio app
+  let url = new URL(typeof path === 'string' ? path : '/dashboard', self.location.origin)
+  if (url.origin !== self.location.origin) url = new URL('/dashboard', self.location.origin)
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const tab = open.find(c => new URL(c.url).origin === self.location.origin)
+    if (tab) {
+      await tab.focus()
+      return tab.navigate(url.href).catch(() => undefined)
+    }
+    return self.clients.openWindow(url.href)
+  })())
 })

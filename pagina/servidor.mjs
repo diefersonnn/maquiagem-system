@@ -12,6 +12,7 @@
  *   GET    /api/pedidos         pedidos esperando resposta
  *   DELETE /api/pedidos?id=     apaga um pedido respondido (o app já criou o atendimento ou recusou)
  *   ...    /api/google/...      atendimentos no Google Agenda (ver google.mjs)
+ *   ...    /api/avisos          avisos no celular (ver push.mjs); às 9h, o aviso das clientes de amanhã
  *
  * O suporte usa os mesmos três, com ?espaco=, e só no espaço em que entrou.
  */
@@ -23,6 +24,8 @@ import { renderBookingForm, renderBookingSent, renderMissing, renderPage } from 
 import { acceptsBooking, BOOKING_KEEP_DAYS, BOOKING_MAX_PENDING, BOOKING_PER_HOUR, cleanBooking } from '../frontend/src/lib/domain/booking.ts'
 import { accessState, READ_ONLY_MESSAGE } from '../frontend/src/lib/domain/subscription.ts'
 import { cleanTimes, pageDays, timeParts, upcomingTimes } from '../frontend/src/lib/domain/publicTimes.ts'
+import { requestNotice } from '../frontend/src/lib/domain/notices.ts'
+import { notices, notifySpace, remindTomorrow } from './push.mjs'
 import {
   chooseCalendar, confirmConnect, disconnect, finishConnect, googleReady, returnPage, linkState, listCalendars, startConnect, syncEvents,
 } from './google.mjs'
@@ -67,7 +70,7 @@ async function ipHash(request, slug) {
 }
 
 /** Formulário e envio do pedido de horário. */
-async function book(env, request, url, page, link, headers) {
+async function book(env, request, url, page, link, headers, ctx) {
   const context = { platform: PLATFORM_NAME, platformUrl: env.PAGES_DOMAIN ? `https://${env.PAGES_DOMAIN}` : '', url: link, assets: '' }
   const html = (body, status = 200) => new Response(body, {
     status, headers: { ...headers, 'Content-Security-Policy': BOOKING_CSP, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
@@ -104,10 +107,12 @@ async function book(env, request, url, page, link, headers) {
   if (counts.fromIp >= BOOKING_PER_HOUR) return fail('Muitos pedidos deste aparelho agora. Tente de novo daqui a uma hora ou chame no WhatsApp.', 429)
   if (counts.pending >= BOOKING_MAX_PENDING) return fail('A agenda está com muitos pedidos esperando resposta. Tente de novo mais tarde ou chame no WhatsApp.', 429)
   await saveRequest(env.DB, page.space, { ...clean, id: crypto.randomUUID(), createdAt: now }, ip)
+  // O aviso sai depois da resposta: a cliente não espera por ele
+  ctx?.waitUntil(notifySpace(env, page.space, requestNotice(clean, timeParts(clean.at), counts.pending + 1)).catch(err => console.error(err.message)))
   return Response.redirect(`${link}/marcar/enviado?h=${encodeURIComponent(clean.at)}`, 303)
 }
 
-async function visit(env, request, url) {
+async function visit(env, request, url, ctx) {
   // Os endereços de teste ficam fora das buscas
   const headers = { ...SECURITY, ...(!env.PAGES_DOMAIN && { 'X-Robots-Tag': 'noindex' }) }
   const { slug, path } = target(url, env.PAGES_DOMAIN)
@@ -123,7 +128,7 @@ async function visit(env, request, url) {
   const bookingPath = path === '/marcar' || path === '/marcar/enviado'
   if (known && bookingPath) {
     const found = await publicPage(env.DB, slug)
-    if (found && acceptsBooking(found)) return book(env, request, url, found, linkTo(slug, env, url.origin), headers)
+    if (found && acceptsBooking(found)) return book(env, request, url, found, linkTo(slug, env, url.origin), headers, ctx)
     if (found) return Response.redirect(`${linkTo(slug, env, url.origin)}/`, 303)
   }
   if (request.method === 'POST') throw new UserError(405, 'Pedido não aceito.')
@@ -237,7 +242,7 @@ async function manage(env, request, url) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
     const { slug, path } = target(url, env.PAGES_DOMAIN)
     // O Google volta numa navegação do navegador, não numa chamada do app
@@ -248,7 +253,7 @@ export default {
       })
     }
     const isGoogle = path === '/google' || path.startsWith('/google/')
-    const api = slug === 'api' && (path === '/pagina' || path === '/horarios' || path === '/pedidos' || isGoogle)
+    const api = slug === 'api' && (['/pagina', '/horarios', '/pedidos', '/avisos'].includes(path) || isGoogle)
     const headers = api ? {
       'Access-Control-Allow-Origin': env.APP_ORIGIN ?? '',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
@@ -260,11 +265,12 @@ export default {
     try {
       if (api) {
         if (!env.FIREBASE_PROJECT_ID || !env.APP_ORIGIN) throw new Error('Faltam variáveis: FIREBASE_PROJECT_ID e APP_ORIGIN')
-        const handler = isGoogle ? google(env, request, url, path) : (path === '/horarios' ? updateTimes : path === '/pedidos' ? requests : manage)(env, request, url)
+        const handler = isGoogle ? google(env, request, url, path)
+          : ({ '/horarios': updateTimes, '/pedidos': requests, '/avisos': notices }[path] ?? manage)(env, request, url, ctx)
         return Response.json(await handler, { headers })
       }
       if (!['GET', 'HEAD', 'POST'].includes(request.method)) throw new UserError(405, 'Pedido não aceito.')
-      return await visit(env, request, url)
+      return await visit(env, request, url, ctx)
     } catch (err) {
       const known = err instanceof UserError
       if (!known) console.error(err.message)
@@ -272,5 +278,11 @@ export default {
       const init = { status: known ? err.status : 500, headers }
       return api ? Response.json({ erro: message }, init) : new Response(message, init)
     }
+  },
+
+  /** De 10 em 10 minutos entre 9h e 10h50 (Brasília), um pouco por vez: ver push.mjs. */
+  async scheduled(_event, env) {
+    if (!env.APP_ORIGIN) throw new Error('Falta a variável APP_ORIGIN')
+    console.log(`Avisos das clientes de amanhã: ${await remindTomorrow(env)}`)
   },
 }

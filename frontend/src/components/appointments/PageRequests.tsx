@@ -8,6 +8,7 @@ import MessageButton from '@/components/clients/MessageButton'
 import { useToast } from '@/app/providers'
 import { ConflictError, createClient, errorMessage, saveAppointment } from '@/lib/firestore'
 import { hasPages, loadRequests, removeRequest } from '@/lib/pages'
+import { setBadge } from '@/lib/notices'
 import { useRefData } from '@/lib/refdata'
 import { formatCurrency } from '@/lib/utils'
 import { maskPhone } from '@/lib/contact'
@@ -45,6 +46,9 @@ export default function PageRequests() {
     last.current = Date.now()
     try { setRequests((await loadRequests()).pedidos) } catch { /* sem internet: tenta na próxima vez */ }
   }, [enabled])
+
+  // O número no ícone do app acompanha os pedidos esperando resposta
+  useEffect(() => { if (enabled && last.current > 0) setBadge(requests.length) }, [enabled, requests])
 
   useEffect(() => {
     refresh(true)
