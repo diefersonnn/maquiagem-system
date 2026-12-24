@@ -14,6 +14,8 @@ export interface PageContext {
   url: string
   /** Endereço da foto, ou vazio */
   photo: string
+  /** Imagem da prévia do link (WhatsApp, Instagram) quando não há foto, 1200x630 */
+  shareImage?: string
   /** De onde vêm as fontes: vazio é o próprio endereço */
   assets: string
   /** Horários livres que ainda vão acontecer, por dia, já com a mensagem (ver publicTimes.ts) */
@@ -112,6 +114,18 @@ ${body}
 </html>
 `
 
+/** A foto da profissional, ou a imagem padrão: sem imagem, o link chega no WhatsApp só com texto. */
+function shareImage(photo: string, fallback: string, name: string): string {
+  const image = photo || fallback
+  if (!image) return ''
+  return `
+<meta property="og:image" content="${image}">${photo ? '' : `
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">`}
+<meta property="og:image:alt" content="${photo ? `Foto de ${name}` : 'Serviços e horários para agendar'}">
+<meta name="twitter:card" content="summary_large_image">`
+}
+
 export function renderPage(page: PublicPage, context: PageContext): string {
   const name = escapeHtml(page.name), city = escapeHtml(page.city), photo = escapeHtml(context.photo)
   const title = `${name}${city && ` - ${city}`}`
@@ -122,7 +136,7 @@ export function renderPage(page: PublicPage, context: PageContext): string {
 <meta property="og:locale" content="pt_BR">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${summary}">
-<meta property="og:url" content="${context.url}/">${photo && `\n<meta property="og:image" content="${photo}">`}`
+<meta property="og:url" content="${context.url}/">${shareImage(photo, escapeHtml(context.shareImage ?? ''), name)}`
   const link = (href: string, className: string, text: string) =>
     `<a class="${className}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`
 

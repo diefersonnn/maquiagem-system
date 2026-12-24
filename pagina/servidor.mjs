@@ -64,6 +64,7 @@ async function visit(env, url) {
       platformUrl: env.PAGES_DOMAIN ? `https://${env.PAGES_DOMAIN}` : '',
       url: link,
       photo: page.hasPhoto ? `${link}/foto?v=${page.updatedAt}` : '',
+      shareImage: `${url.origin}/compartilhar.png`,
       assets: '',
       days: page.showTimes ? pageDays(upcomingTimes(await timesOf(env.DB, page.space), Date.now())) : [],
     })

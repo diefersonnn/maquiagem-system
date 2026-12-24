@@ -54,7 +54,10 @@ test('sem foto no pedido, mantém a atual; com null, tira', async () => {
   await api('ana', 'PUT', { ...page, photo: PHOTO })
   assert.equal((await api('ana', 'PUT', { ...page, name: 'Outro nome' })).pagina.photo, PHOTO)
   assert.equal((await api('ana', 'PUT', { ...page, photo: null })).pagina.photo, null)
-  assert.doesNotMatch(await (await visit('/ana')).text(), /<img/)
+  const html = await (await visit('/ana')).text()
+  assert.doesNotMatch(html, /<img/)
+  // Sem foto, a prévia do link usa a imagem padrão (pagina/public/compartilhar.png)
+  assert.match(html, /<meta property="og:image" content="https:\/\/teste\.workers\.dev\/compartilhar\.png">/)
 })
 
 test('um endereço é de um espaço só, e fica reservado mesmo fora do ar', async () => {

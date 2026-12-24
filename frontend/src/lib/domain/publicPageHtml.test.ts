@@ -19,6 +19,17 @@ describe('página pública', () => {
     expect(html).toContain('<meta property="og:image" content="https://ana.exemplo.com.br/foto?v=1">')
   })
 
+  it('sem foto, o link usa a imagem padrão para a prévia não chegar só com texto', () => {
+    const withPhoto = renderPage(page, { ...context, shareImage: 'https://ana.exemplo.com.br/compartilhar.png' })
+    expect(withPhoto).not.toContain('compartilhar.png')
+    expect(withPhoto).toContain('<meta name="twitter:card" content="summary_large_image">')
+    const without = renderPage(page, { ...context, photo: '', shareImage: 'https://ana.exemplo.com.br/compartilhar.png' })
+    expect(without).toContain('<meta property="og:image" content="https://ana.exemplo.com.br/compartilhar.png">')
+    expect(without).toContain('<meta property="og:image:width" content="1200">')
+    // Na prévia do app (sem endereço) nada disso entra
+    expect(renderPage(page, { ...context, url: '', shareImage: 'x.png' })).not.toContain('og:image')
+  })
+
   it('cada serviço abre o WhatsApp com a mensagem pronta', () => {
     const links = [...renderPage(page, context).matchAll(/href="(https:\/\/wa\.me[^"]+)"/g)].map(m => decodeURIComponent(m[1]))
     expect(links[0]).toBe('https://wa.me/5500900000000?text=Oi! Vi a sua página e quero agendar um horário.')
