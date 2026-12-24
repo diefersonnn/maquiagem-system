@@ -30,6 +30,26 @@ describe('página pública', () => {
     expect(renderPage(page, { ...context, url: '', shareImage: 'x.png' })).not.toContain('og:image')
   })
 
+  it('dados para o Google: nome, cidade, contatos e serviços com preço', () => {
+    const json = /<script type="application\/ld\+json">([^<]*)<\/script>/.exec(renderPage(page, context))![1]
+    const data = JSON.parse(json)
+    expect(data).toMatchObject({
+      '@type': 'HealthAndBeautyBusiness', name: 'Ana Exemplo', url: 'https://ana.exemplo.com.br/', areaServed: 'São Paulo',
+      telephone: '+5500900000000', sameAs: ['https://www.instagram.com/ana.exemplo'], image: 'https://ana.exemplo.com.br/foto?v=1',
+    })
+    expect(data.makesOffer).toEqual([
+      { '@type': 'Offer', itemOffered: { '@type': 'Service', name: 'Maquiagem social' }, price: '150.00', priceCurrency: 'BRL' },
+      { '@type': 'Offer', itemOffered: { '@type': 'Service', name: 'Noiva' } },
+      { '@type': 'Offer', itemOffered: { '@type': 'Service', name: 'Curso' }, price: '89.90', priceCurrency: 'BRL' },
+    ])
+    // Só o que existe: sem cidade, telefone, foto nem serviços, esses campos não aparecem
+    const minimal = renderPage(cleanPage({ slug: 'ana', name: 'Ana', instagram: 'ana' }), { ...context, photo: '' })
+    expect(JSON.parse(/ld\+json">([^<]*)</.exec(minimal)![1])).toEqual({
+      '@context': 'https://schema.org', '@type': 'HealthAndBeautyBusiness', name: 'Ana', url: 'https://ana.exemplo.com.br/',
+      sameAs: ['https://www.instagram.com/ana'],
+    })
+  })
+
   it('o rodapé convida outras profissionais; na prévia do app, sem link', () => {
     expect(renderPage(page, context)).toContain('<a href="https://exemplo.com.br">É profissional de beleza? Faça a sua página</a>')
     const preview = renderPage(page, { ...context, platformUrl: '' })
@@ -56,7 +76,10 @@ describe('página pública', () => {
     const evil = `"><script>alert(1)</script>'&`
     const html = renderPage(cleanPage({ ...page, name: evil, city: evil, about: evil, services: [{ id: 's', name: evil, price: 1 }] }), { ...context, photo: evil })
     expect(html).not.toContain(evil)
-    expect(html).not.toContain('<script')
+    // O único <script> é o bloco de dados para o Google, e o texto não consegue fechá-lo
+    expect(html.match(/<script/g)).toEqual(['<script'])
+    expect(html).toContain('<script type="application/ld+json">')
+    expect(html.match(/<\/script>/g)).toHaveLength(1)
     expect(text(html)).toContain('&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&#39;&amp;')
   })
 

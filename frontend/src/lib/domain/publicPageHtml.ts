@@ -115,6 +115,33 @@ ${body}
 `
 
 /**
+ * O que o Google lê para entender a página (JSON-LD): quem é, a cidade e os serviços com preço, o que ajuda na busca
+ * por região ("maquiadora em <cidade>"). O "<" vira \u003c, para nenhum texto fechar a tag <script> antes da hora.
+ * É um bloco de dados, não código: a política de conteúdo da página (sem script-src) não precisa liberar nada.
+ */
+function structuredData(page: PublicPage, url: string, photo: string): string {
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'HealthAndBeautyBusiness',
+    name: page.name,
+    url: `${url}/`,
+    ...(page.about && { description: page.about }),
+    ...(photo && { image: photo }),
+    ...(page.city && { areaServed: page.city }),
+    ...(page.phone && { telephone: `+55${page.phone}` }),
+    ...(page.instagram && { sameAs: [`https://www.instagram.com/${page.instagram}`] }),
+    ...(page.services.length > 0 && {
+      makesOffer: page.services.map(s => ({
+        '@type': 'Offer',
+        itemOffered: { '@type': 'Service', name: s.name },
+        ...(s.price !== null && { price: s.price.toFixed(2), priceCurrency: 'BRL' }),
+      })),
+    }),
+  }
+  return `\n<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`
+}
+
+/**
  * O rodapé é o único caminho das clientes até a plataforma: convida outras profissionais a fazer a página.
  * As visitas que vêm daqui aparecem no Web Analytics do site, em Referers, com o endereço da página.
  */
@@ -144,7 +171,7 @@ export function renderPage(page: PublicPage, context: PageContext): string {
 <meta property="og:locale" content="pt_BR">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${summary}">
-<meta property="og:url" content="${context.url}/">${shareImage(photo, escapeHtml(context.shareImage ?? ''), name)}`
+<meta property="og:url" content="${context.url}/">${shareImage(photo, escapeHtml(context.shareImage ?? ''), name)}${structuredData(page, context.url, context.photo)}`
   const link = (href: string, className: string, text: string) =>
     `<a class="${className}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`
 
