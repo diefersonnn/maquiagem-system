@@ -182,6 +182,34 @@ A conta de suporte não tem espaço. Ao entrar, ela vê **Escolher espaço**, co
 Para retirar o acesso, apague esse documento: a tela do suporte fecha na hora. Para trocar a senha,
 use Authentication › Usuários › menu da conta › Redefinir senha.
 
+#### Segundo fator (app autenticador)
+
+A conta de suporte vê os dados de todos os espaços. Com o app autenticador (Google Authenticator, Microsoft Authenticator,
+1Password...), entrar pede a senha **e** o código de 6 números do celular. Não usa SMS, então não tem custo.
+
+O Firebase só oferece isso com o **Identity Platform**, que é grátis no plano Spark até 3.000 pessoas ativas por dia
+([limites](https://firebase.google.com/docs/auth/limits)). A troca para o Identity Platform **não tem volta**.
+Sua entrada no Firebase Console continua sendo pela sua conta Google e não muda.
+
+**Ordem para ligar sem ficar trancado para fora.** Cada passo só depois de o anterior dar certo:
+
+1. Console › Authentication › Configurações › **Fazer upgrade** para o Identity Platform, sem ativar o faturamento.
+2. Ligue o TOTP no projeto: `node tools/segundo-fator.mjs --projeto blush-producao --chave <chave.json> --ligar`.
+3. Confira que o e-mail da conta de suporte está confirmado (Authentication › Usuários). Sem isso, o app recusa.
+4. No app, entre com a conta de suporte. Embaixo de **Escolher espaço**, toque em **Ligar o app autenticador**. Adicione a chave
+   no celular e, se puder, num segundo aparelho.
+5. Saia e entre de novo: o app pede o código. Entre num espaço para conferir.
+6. Só então publique as regras que **exigem** o código para o suporte (PR "Regras: suporte só com app autenticador").
+   Antes disso, o código protege o login no app, mas as regras ainda aceitam a conta sem ele.
+
+**Voltar atrás:**
+
+- Perdeu o celular: `node tools/segundo-fator.mjs --projeto blush-producao --chave <chave.json> --tirar --email <e-mail do suporte>`.
+  A conta volta a entrar só com a senha. Com as regras do passo 6 publicadas, ela vê a tela, mas não abre espaço nenhum até ligar
+  o app de novo.
+- As regras: Firestore Database › Regras › histórico › a versão anterior › Restaurar.
+- `--ver` mostra se o TOTP está ligado e quais contas têm app autenticador.
+
 ### Assinatura
 
 O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do último dia pago.
@@ -678,6 +706,7 @@ maquiagem-system/
 ├── tools/                     # migração e testes das regras e da cobrança (emulador)
 │   ├── migrar.mjs             # o comando
 │   ├── migracao.mjs           # regras e passos da migração
+│   ├── segundo-fator.mjs      # liga o TOTP no projeto e tira o app autenticador de uma conta
 │   ├── exemplo.mjs            # backup fictício
 │   └── *.test.mjs
 ├── firebase.json              # alternativa: Firebase Hosting (frontend/out)
