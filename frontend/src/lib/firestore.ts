@@ -653,6 +653,8 @@ export async function deleteAppointment(id: string) {
   const batch = writeBatch(db)
   batch.delete(tenantDoc('appointments', id))
   linked.docs.forEach(d => batch.delete(d.ref))
+  // Anota a exclusão: os outros aparelhos só pedem ao banco o que mudou (ver lib/agenda.tsx)
+  batch.set(tenantDoc('settings', DELETED_DOC), { v: { [id]: serverTimestamp() } }, { merge: true })
   const result = await commit(() => batch.commit())
   if (touchesVisits(before, null)) refreshVisits([before?.clientId])
   return result

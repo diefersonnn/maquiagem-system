@@ -41,6 +41,8 @@ export interface RefData {
   settings: AppSettings
   /** Contagem de visitas de cada cliente (settings/visitas); null enquanto nunca foi feita */
   visits: VisitCount | null
+  /** Ids de clientes e atendimentos excluídos (settings/apagados) */
+  deleted: Set<string>
   ready: boolean
   error: FirestoreError | null
   methodName: (id: string | null) => string
@@ -49,6 +51,8 @@ export interface RefData {
 const RefDataContext = createContext<RefData | null>(null)
 
 type SettingRow = { id: string; value: string; visits?: VisitCount | null; deleted?: Set<string> }
+
+const NONE = new Set<string>()
 
 /** Documentos de settings que não são configurações */
 const NOT_SETTINGS = new Set([VISITS_DOC, DELETED_DOC])
@@ -93,6 +97,7 @@ export function RefDataProvider({ support, subscription, children }: { support: 
       pmById,
       settings: settingsFrom((settings.data ?? []).filter(e => !NOT_SETTINGS.has(e.id)), texts.templates),
       visits: settings.data?.find(e => e.id === VISITS_DOC)?.visits ?? null,
+      deleted: deleted ?? NONE,
       ready: clients.data !== undefined && services.data !== undefined && pms.data !== undefined && settings.data !== undefined,
       error: tenantInfo.error ?? clients.error ?? services.error ?? pms.error ?? settings.error,
       methodName: (id: string | null) => (id ? pmById.get(id)?.name ?? 'Forma removida' : 'Sem forma definida'),
