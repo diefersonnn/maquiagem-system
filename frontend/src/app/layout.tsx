@@ -8,7 +8,8 @@ import { themeScript } from '@/lib/theme'
 
 // Fontes baixadas no build e servidas pelo próprio app (sem @import do Google na abertura)
 const ui = Figtree({ subsets: ['latin'], display: 'swap', variable: '--font-ui' })
-const display = Fraunces({ subsets: ['latin'], display: 'swap', variable: '--font-display', axes: ['opsz'] })
+// Títulos: só o peso usado (600), sem o eixo de tamanho óptico. O arquivo variável pesava 67 KB
+const display = Fraunces({ subsets: ['latin'], display: 'swap', variable: '--font-display', weight: '600' })
 
 export const metadata: Metadata = {
   title: `${PLATFORM_NAME} · ${PLATFORM_TAGLINE}`,
