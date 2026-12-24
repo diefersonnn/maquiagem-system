@@ -22,6 +22,8 @@ import FreeTimesSync from '@/components/layout/FreeTimesSync'
 import GoogleSync from '@/components/layout/GoogleSync'
 import StarterSetup from '@/components/layout/StarterSetup'
 import { Loading } from '@/components/ui/bits'
+// Guarda a oferta de instalação do Chrome, que chega logo ao abrir
+import '@/lib/install'
 
 function RefDataError() {
   const { error } = useRefData()
