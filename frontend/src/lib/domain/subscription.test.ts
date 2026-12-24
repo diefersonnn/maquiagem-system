@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  accessLabel, accessNotice, accessState, brazilDay, cleanDocument, dayText, endOfPaidDay, firstDueDay, GRACE_DAYS, MIN_PRICE, paidUntilAfter, PLANS, planPrice, readOnlyFrom, trialEnd,
+  accessLabel, accessNotice, accessState, brazilDay, CANCEL_NOTE_MAX, cleanCancelReason, cleanDocument, dayText, endOfPaidDay, firstDueDay, GRACE_DAYS, MIN_PRICE, paidUntilAfter, PLANS, planPrice, readOnlyFrom, trialEnd,
 } from './subscription'
 
 const paid = endOfPaidDay(new Date(2027, 0, 10))
@@ -107,5 +107,15 @@ describe('planos e cobranças', () => {
 
   it('quem paga depois da tolerância conta a partir do pagamento', () => {
     expect(paidUntilAfter({ dueDay: '2027-01-10', paidDay: '2027-01-16', cycle: 'MONTHLY' }).toISOString()).toBe('2027-02-17T02:59:59.999Z')
+  })
+})
+
+describe('motivo do cancelamento', () => {
+  it('aceita só os motivos da lista, e o comentário numa linha e com tamanho limitado', () => {
+    expect(cleanCancelReason({ motivo: 'preco', comentario: '  caro\n\npara mim  ' })).toEqual({ reason: 'O preço', note: 'caro para mim' })
+    expect(cleanCancelReason({ motivo: 'toString' }).reason).toBeNull()
+    expect(cleanCancelReason({ motivo: 5, comentario: 5 })).toEqual({ reason: null, note: '' })
+    expect(cleanCancelReason(null)).toEqual({ reason: null, note: '' })
+    expect(cleanCancelReason({ comentario: 'x'.repeat(500) }).note).toHaveLength(CANCEL_NOTE_MAX)
   })
 })

@@ -181,7 +181,7 @@ describe('servidor de cobrança', () => {
     await notify(pay(db.payments[0], new Date().toISOString().slice(0, 10)))
     expect((await read(ana.uid)).renovaSozinha).toBe(true)
     const paidUntil = await until(ana.uid)
-    expect((await call(ana, 'DELETE')).status).toBe(200)
+    expect((await call(ana, 'DELETE', { motivo: 'preco', comentario: 'Ficou caro\nneste mês' })).status).toBe(200)
     expect((await call(ana)).body).toEqual({ assinatura: null })
     expect(await read(ana.uid)).toMatchObject({ renovaSozinha: false })
     expect(await until(ana.uid)).toBe(paidUntil)
@@ -189,6 +189,7 @@ describe('servidor de cobrança', () => {
     expect((await call(ana, 'DELETE')).status).toBe(200)
     expect(sent.map(m => [m.to, m.subject])).toEqual([['dono@exemplo.com', 'Assinatura cancelada: Ana Exemplo']])
     expect(sent[0].text).toContain('Ana Exemplo (ana@exemplo.com) cancelou a assinatura')
+    expect(sent[0].text).toContain('Motivo: O preço\nComentário: Ficou caro neste mês')
   })
 
   it('cancelar sem o e-mail configurado, ou com o envio falhando, funciona igual', async () => {
@@ -197,6 +198,14 @@ describe('servidor de cobrança', () => {
     const response = await servidor.fetch(new Request('https://cobranca.exemplo.com.br/assinatura', { method: 'DELETE', headers: { Authorization: `Bearer ${ana.token}` } }), { ...env, EMAIL_AVISO: failing })
     expect(response.status).toBe(200)
     expect(db.subscriptions[0].status).toBe('INACTIVE')
+  })
+
+  it('motivo fora da lista, ou sem corpo, cancela igual e diz que não respondeu', async () => {
+    await call(ana, 'POST', order)
+    expect((await call(ana, 'DELETE', { motivo: 'constructor' })).status).toBe(200)
+    expect(db.subscriptions[0].status).toBe('INACTIVE')
+    expect(sent[0].text).toContain('Motivo: não respondeu')
+    expect(sent[0].text).not.toContain('Comentário')
   })
 
   it('cartão recusado na renovação: desliga a renovação, mostra o aviso e avisa o dono uma vez; pagar religa', async () => {

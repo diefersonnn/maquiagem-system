@@ -5,12 +5,12 @@
  *
  *   GET    /assinatura  situação da assinatura de quem chamou
  *   POST   /assinatura  assina ou troca de plano: { plano, forma, documento } e devolve a página de pagamento
- *   DELETE /assinatura  cancela; o acesso vale até o vencimento, e o dono recebe um e-mail (aviso.mjs)
+ *   DELETE /assinatura  cancela: { motivo, comentario }, opcionais; o acesso vale até o vencimento, e o dono recebe um e-mail (aviso.mjs)
  *   POST   /asaas       avisos do Asaas
  *   POST   /cadastro    e-mail para o dono quando chega um pedido de cadastro (cadastro.mjs)
  */
 import { PLATFORM_NAME } from '../frontend/src/lib/brand.ts'
-import { brazilDay, cleanDocument, dayText, firstDueDay, MIN_PRICE, paidUntilAfter, PLANS, planPrice } from '../frontend/src/lib/domain/subscription.ts'
+import { brazilDay, cleanCancelReason, cleanDocument, dayText, firstDueDay, MIN_PRICE, paidUntilAfter, PLANS, planPrice } from '../frontend/src/lib/domain/subscription.ts'
 import * as asaas from './asaas.mjs'
 import { avisarDono, quem } from './aviso.mjs'
 import { signupNotice } from './cadastro.mjs'
@@ -82,17 +82,22 @@ async function subscribe(env, account, body) {
   return { link: open.invoiceUrl }
 }
 
-async function cancel(env, account) {
+async function cancel(env, account, body) {
   const active = await asaas.activeSubscriptions(env, account.uid)
   for (const sub of active) await asaas.deleteSubscription(env, sub.id)
   if (account.autoRenew) await saveAccess(env, account.uid, { autoRenew: false })
   // Cancelar de novo, sem assinatura, não avisa outra vez
   if (active.length > 0) {
+    const { reason, note } = cleanCancelReason(body)
+    console.log(`Assinatura cancelada (${account.uid}). Motivo: ${reason ?? 'não respondeu'}`)
     await avisarDono(env, {
       assunto: `Assinatura cancelada: ${account.name || account.email}`,
       texto: [
         `${quem(account)} cancelou a assinatura do ${PLATFORM_NAME}.`,
         `O acesso continua até ${dayText(brazilDay(account.paidUntil))}. Depois, a conta fica só para consulta.`,
+        '',
+        `Motivo: ${reason ?? 'não respondeu'}`,
+        ...(note ? [`Comentário: ${note}`] : []),
         '',
         `Para ver a conta, entre com a conta de suporte: ${env.APP_ORIGIN}/dashboard`,
       ].join('\n'),
@@ -220,7 +225,7 @@ async function route(env, request) {
   const account = await callerAccount(env, request.headers.get('Authorization'))
   if (account.role !== 'admin' || !account.paidUntil) throw new UserError(403, 'Esta conta não precisa de assinatura.')
   if (request.method === 'GET') return { assinatura: await currentSubscription(env, account) }
-  if (request.method === 'DELETE') return cancel(env, account)
+  if (request.method === 'DELETE') return cancel(env, account, await request.json().catch(() => null))
   return subscribe(env, account, await request.json().catch(() => null))
 }
 

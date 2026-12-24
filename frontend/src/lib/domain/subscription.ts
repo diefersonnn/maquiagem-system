@@ -168,3 +168,28 @@ export function accessLabel(paidUntil: Date | null, now: Date): string {
   if (state === 'readOnly') return `Só consulta: venceu em ${dateText(paidUntil)}`
   return `${state === 'late' ? 'Venceu em' : 'Acesso até'} ${dateText(paidUntil)}`
 }
+
+// ─── Cancelamento ────────────────────────────────────────────────────────────
+
+/** Motivos que a tela de cancelamento oferece. O servidor só aceita estes, e manda o texto ao dono. */
+export const CANCEL_REASONS = {
+  preco: 'O preço',
+  'pouco-uso': 'Uso pouco',
+  'outro-app': 'Vou usar outro app',
+  falta: 'Falta algo que eu preciso',
+  parei: 'Parei de atender',
+  outro: 'Outro motivo',
+} as const
+
+export type CancelReason = keyof typeof CANCEL_REASONS
+
+/** Tamanho máximo do comentário opcional do cancelamento. */
+export const CANCEL_NOTE_MAX = 300
+
+/** Motivo e comentário do cancelamento, limpos. Os dois são opcionais: cancelar nunca depende deles. */
+export function cleanCancelReason(raw: unknown): { reason: string | null; note: string } {
+  const body = typeof raw === 'object' && raw !== null ? raw as Record<string, unknown> : {}
+  const reason = typeof body.motivo === 'string' && Object.hasOwn(CANCEL_REASONS, body.motivo) ? CANCEL_REASONS[body.motivo as CancelReason] : null
+  const note = typeof body.comentario === 'string' ? body.comentario.replace(/\s+/g, ' ').trim().slice(0, CANCEL_NOTE_MAX) : ''
+  return { reason, note }
+}
