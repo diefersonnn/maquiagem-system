@@ -9,7 +9,7 @@
  * Nada aqui grava sozinho: toda gravação parte de um toque da usuária.
  */
 import {
-  deleteDoc, doc, getDocs, getDocsFromCache, limit, orderBy, query, serverTimestamp,
+  deleteDoc, doc, getDocs, increment, getDocsFromCache, limit, orderBy, query, serverTimestamp,
   setDoc, Timestamp, updateDoc, where, writeBatch,
   type DocumentData, type DocumentSnapshot, type Query, type QueryDocumentSnapshot, type WriteBatch,
 } from 'firebase/firestore'
@@ -30,7 +30,7 @@ import { cleanDuration, findConflict } from './domain/slots'
 import { BLOCK_REASON_MAX, parseWorkingHours, type Block } from './domain/workingHours'
 import { fullName, healthConsent } from './domain/clients'
 import { cleanTags } from './domain/tags'
-import { cleanQuantity } from './domain/stock'
+import { cleanQuantity, storedQuantity } from './domain/stock'
 import type { ImportRow } from './domain/importContacts'
 import { addNote, cleanNotes, removeNote, type ClientNote } from './domain/notes'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
@@ -170,7 +170,7 @@ export function toInventoryItem(snap: Snap): InventoryItem | null {
     category: textOrNull(d.category),
     financialId: idOrNull(d.financialId),
     createdAt: toDate(d.createdAt),
-    quantity: cleanQuantity(d.quantity),
+    quantity: storedQuantity(d.quantity),
     minQuantity: cleanQuantity(d.minQuantity),
   }
 }
@@ -715,10 +715,13 @@ export function savePurchase(input: PurchaseInput, item?: InventoryItem) {
   return commit(() => batch.commit())
 }
 
-/** "Usei 1": baixa uma unidade da compra (nunca abaixo de zero). */
+/**
+ * "Usei 1": baixa uma unidade da compra. Desconta no banco (increment), e não a partir do que o
+ * aparelho viu: duas baixas ao mesmo tempo, ou uma feita sem internet, contam as duas.
+ */
 export function takeOneUnit(item: Pick<InventoryItem, 'id' | 'quantity'>) {
   if (!item.quantity || item.quantity <= 0) return Promise.reject(new Error('Este produto já acabou'))
-  return commit(() => updateDoc(tenantDoc('inventory', item.id), { quantity: item.quantity! - 1, updatedAt: serverTimestamp() }))
+  return commit(() => updateDoc(tenantDoc('inventory', item.id), { quantity: increment(-1), updatedAt: serverTimestamp() }))
 }
 
 export function deletePurchase(item: InventoryItem) {

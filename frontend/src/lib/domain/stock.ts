@@ -27,6 +27,14 @@ export function cleanQuantity(value: unknown): number | null {
   return Number.isInteger(n) && n >= 0 && n <= STOCK_MAX ? n : null
 }
 
+/**
+ * Quantidade lida do banco. Duas baixas ao mesmo tempo podem passar de zero (cada aparelho viu
+ * uma unidade): abaixo de zero conta como acabou, e a compra continua no estoque.
+ */
+export function storedQuantity(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value < 0 ? 0 : cleanQuantity(value)
+}
+
 export function productKey(name: string): string {
   return normalizeText(name).replace(/\s+/g, ' ').trim()
 }
