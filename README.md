@@ -328,16 +328,28 @@ há 11 meses, e avise pelo WhatsApp ou pelo e-mail. Depois de um estorno ou de u
 antes do dia certo: conte os 12 meses a partir do estorno. Cadastros recusados também são apagados em até 12 meses (passos 5 e 6).
 
 **Não dá para desfazer.** Confira se o pedido veio do e-mail da conta, ofereça o backup e anote o UID e o `tenantId` dela em
-`users`. Depois, no projeto Firebase certo:
+`users`. Se ela conectou o Google Agenda, peça que toque **Desconectar** em Ajustes › Google Agenda antes: isso devolve o
+acesso ao Google, o que só a própria conta consegue fazer. Depois, no projeto Firebase certo:
 
 1. No Asaas, remova a assinatura. As cobranças pagas ficam, porque a lei exige.
 2. Firestore › `users/{UID}`: exclua o documento. O acesso da conta fecha na hora.
 3. Firestore › `tenants/{tenantId}`: use **Excluir documento** no menu do documento, que apaga junto as coleções de dentro
    (clientes, agenda, caixa e ajustes). Confira se não sobrou nenhuma.
-4. Na Cloudflare, banco `blush-paginas`: `DELETE FROM pages WHERE space = 'ID_DO_ESPACO';`, com o `tenantId`.
+4. Na Cloudflare, banco `blush-paginas` › Console, com o `tenantId` no lugar de `ID_DO_ESPACO`. Apaga a página, os horários
+   livres e a ligação com o Google Agenda (o e-mail da conta Google e a autorização guardada):
+
+   ```sql
+   DELETE FROM pages WHERE space = 'ID_DO_ESPACO';
+   DELETE FROM free_times WHERE space = 'ID_DO_ESPACO';
+   DELETE FROM google_links WHERE space = 'ID_DO_ESPACO';
+   DELETE FROM google_pending WHERE space = 'ID_DO_ESPACO';
+   ```
+
 5. Firestore › `signupRequests/{UID}`: exclua o documento, se existir.
 6. Authentication › Usuários: exclua a conta.
-7. Apague os backups dessa conta que estiverem nos seus aparelhos, e responda à pessoa que terminou.
+7. Apague os backups dessa conta que estiverem nos seus aparelhos, e responda à pessoa que terminou. Se ela usava o Google
+   Agenda e não desconectou, diga na resposta que o Blush já não guarda nada do Google, mas que ela pode tirar o Blush da
+   lista de apps em https://myaccount.google.com/connections. Os eventos que o Blush criou ficam na agenda dela, que é dela.
 
 ### Páginas públicas
 
