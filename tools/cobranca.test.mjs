@@ -44,9 +44,16 @@ function fakeAsaas() {
       db.payments = db.payments.filter(p => p.subscription !== id || p.status !== 'PENDING')
       return { deleted: true, id }
     },
-    'GET /payments': (q, _body, id) => (id
-      ? db.payments.find(p => p.id === id)
-      : list(db.payments.filter(p => p.externalReference === q.get('externalReference')))),
+    'GET /payments': (q, _body, id) => {
+      if (id) return db.payments.find(p => p.id === id)
+      // Lista de todas as contas, como o lembrete do Pix pede
+      if (q.has('billingType')) {
+        return list(db.payments.filter(p => p.billingType === q.get('billingType') && p.status === q.get('status')
+          && p.dueDate >= q.get('dueDate[ge]') && p.dueDate <= q.get('dueDate[le]')))
+      }
+      return list(db.payments.filter(p => p.externalReference === q.get('externalReference')))
+    },
+    'GET /webhooks': () => list([]),
   }
   db.charge = (sub, dueDate) => {
     const id = `pay_${Math.random().toString(36).slice(2)}`
@@ -73,6 +80,8 @@ function fakeAsaas() {
 describe('servidor de cobrança', () => {
   const { db, server } = fakeAsaas()
   let rules, env, ana, support
+  /** E-mails ao dono */
+  const sent = []
   const quiet = [vi.spyOn(console, 'log').mockImplementation(() => {}), vi.spyOn(console, 'error').mockImplementation(() => {})]
 
   const signUp = async email => {
@@ -128,6 +137,7 @@ describe('servidor de cobrança', () => {
       FIREBASE_PROJECT_ID: 'demo-cobranca', FIREBASE_API_KEY: 'x', APP_ORIGIN: 'https://app.exemplo.com.br',
       ASAAS_KEY: '$aact_hmlg_exemplo', ASAAS_WEBHOOK_TOKEN: SECRET, BILLING_EMAIL: `cobranca-${n}@exemplo.com`, BILLING_PASSWORD: 'senha-local-1',
       FIREBASE_AUTH_URL: AUTH, FIRESTORE_URL: 'http://127.0.0.1:8085', ASAAS_URL: `http://127.0.0.1:${server.address().port}`,
+      AVISO_EMAIL: 'dono@exemplo.com', EMAIL_AVISO: { send: async message => { sent.push(message) } },
     }
     await save(billing.uid, { role: 'cobranca' })
     await save(support.uid, { role: 'suporte', nome: 'Suporte' })
@@ -137,6 +147,7 @@ describe('servidor de cobrança', () => {
   const account = change => save(ana.uid, { role: 'admin', tenantId: ana.uid, nome: 'Ana Exemplo', email: 'ana@exemplo.com', pagoAte: Timestamp.fromDate(DUE_END), ...change })
   beforeEach(async () => {
     Object.assign(db, { customers: [], subscriptions: [], payments: [], calls: [], down: false, failOn: '' })
+    sent.length = 0
     await account()
   })
 
@@ -147,7 +158,7 @@ describe('servidor de cobrança', () => {
     expect([status, body.link]).toEqual([200, payment.invoiceUrl])
     expect(db.customers[0]).toMatchObject({ name: 'Ana Exemplo', cpfCnpj: '24971563792', externalReference: ana.uid, notificationDisabled: true })
     expect(db.subscriptions[0]).toMatchObject({ billingType: 'PIX', cycle: 'MONTHLY', value: 39.9, nextDueDate: DUE })
-    expect((await call(ana)).body.assinatura).toEqual({ plano: 'mensal', forma: 'pix', valor: 39.9, cobranca: { vence: DUE, link: payment.invoiceUrl } })
+    expect((await call(ana)).body.assinatura).toEqual({ plano: 'mensal', forma: 'pix', valor: 39.9, cobranca: { vence: DUE, link: payment.invoiceUrl, recusado: false } })
 
     // Aviso de algo não pago não libera nada
     expect(await notify(payment)).toBe(200)
@@ -177,10 +188,89 @@ describe('servidor de cobrança', () => {
     await notify(pay(db.payments[0], new Date().toISOString().slice(0, 10)))
     expect((await read(ana.uid)).renovaSozinha).toBe(true)
     const paidUntil = await until(ana.uid)
-    expect((await call(ana, 'DELETE')).status).toBe(200)
+    expect((await call(ana, 'DELETE', { motivo: 'preco', comentario: 'Ficou caro\nneste mês' })).status).toBe(200)
     expect((await call(ana)).body).toEqual({ assinatura: null })
     expect(await read(ana.uid)).toMatchObject({ renovaSozinha: false })
     expect(await until(ana.uid)).toBe(paidUntil)
+    // O dono fica sabendo uma vez só, mesmo cancelando de novo
+    expect((await call(ana, 'DELETE')).status).toBe(200)
+    expect(sent.map(m => [m.to, m.subject])).toEqual([['dono@exemplo.com', 'Assinatura cancelada: Ana Exemplo']])
+    expect(sent[0].text).toContain('Ana Exemplo (ana@exemplo.com) cancelou a assinatura')
+    expect(sent[0].text).toContain('Motivo: O preço\nComentário: Ficou caro neste mês')
+  })
+
+  it('cancelar sem o e-mail configurado, ou com o envio falhando, funciona igual', async () => {
+    await call(ana, 'POST', order)
+    const failing = { send: async () => { throw new Error('não verificado') } }
+    const response = await servidor.fetch(new Request('https://cobranca.exemplo.com.br/assinatura', { method: 'DELETE', headers: { Authorization: `Bearer ${ana.token}` } }), { ...env, EMAIL_AVISO: failing })
+    expect(response.status).toBe(200)
+    expect(db.subscriptions[0].status).toBe('INACTIVE')
+  })
+
+  it('motivo fora da lista, ou sem corpo, cancela igual e diz que não respondeu', async () => {
+    await call(ana, 'POST', order)
+    expect((await call(ana, 'DELETE', { motivo: 'constructor' })).status).toBe(200)
+    expect(db.subscriptions[0].status).toBe('INACTIVE')
+    expect(sent[0].text).toContain('Motivo: não respondeu')
+    expect(sent[0].text).not.toContain('Comentário')
+  })
+
+  it('cartão recusado na renovação: desliga a renovação, mostra o aviso e avisa o dono uma vez; pagar religa', async () => {
+    await account({ pagoAte: Timestamp.fromMillis(Date.now() + 5 * DAY) })
+    await subscribeAndPay({ forma: 'cartao' })
+    expect((await read(ana.uid)).renovaSozinha).toBe(true)
+    const renewal = db.charge(db.subscriptions[0], today)
+    expect((await call(ana)).body.assinatura.cobranca).toMatchObject({ vence: today, recusado: false })
+
+    expect(await notify(renewal, SECRET, 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED')).toBe(200)
+    expect((await read(ana.uid)).renovaSozinha).toBe(false)
+    expect((await call(ana)).body.assinatura.cobranca).toEqual({ vence: today, link: renewal.invoiceUrl, recusado: true })
+    renewal.status = 'OVERDUE'
+    expect(await notify(renewal, SECRET, 'PAYMENT_OVERDUE')).toBe(200)
+    expect(sent.map(m => m.subject)).toEqual(['Cartão recusado: Ana Exemplo'])
+    expect(sent[0].text).toContain('Ana Exemplo (ana@exemplo.com)')
+
+    // Pagou com outro cartão na página do Asaas: a renovação volta
+    expect(await notify(pay(renewal, today))).toBe(200)
+    expect((await read(ana.uid)).renovaSozinha).toBe(true)
+  })
+
+  it('Pix vencido, cobrança já paga ou assinatura cancelada não mexem na renovação', async () => {
+    const pix = await subscribeAndPay()
+    const late = Object.assign(db.charge(db.subscriptions[0], yesterday), { status: 'OVERDUE' })
+    expect(await notify(late, SECRET, 'PAYMENT_OVERDUE')).toBe(200)
+    const card = await subscribeAndPay({ forma: 'cartao' })
+    expect(await notify(card, SECRET, 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED')).toBe(200)
+    const before = await read(ana.uid)
+    expect(before.renovaSozinha).toBe(true)
+    const renewal = db.charge(db.subscriptions.at(-1), today)
+    expect((await call(ana, 'DELETE')).status).toBe(200)
+    sent.length = 0
+    db.payments.push(renewal)
+    expect(await notify(renewal, SECRET, 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED')).toBe(200)
+    expect(sent).toEqual([])
+    expect(pix.billingType).toBe('PIX')
+  })
+
+  it('lembrete do Pix: o dono recebe quem vence em 3 dias e quem venceu ontem, e o cartão fica de fora', async () => {
+    const inDays = n => new Date(Date.now() + n * DAY).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+    await call(ana, 'POST', order)
+    db.payments[0].dueDate = inDays(3)
+    await servidor.scheduled({}, env)
+    expect(sent.map(m => m.subject)).toEqual(['Lembrete do Pix: 1 pessoa para avisar'])
+    expect(sent[0].text).toContain(`Oi, Ana! A assinatura do Blush vence em ${inDays(3).split('-').reverse().join('/')}. Para pagar no Pix: ${db.payments[0].invoiceUrl}`)
+
+    // Venceu ontem: entra como vencido. No cartão, ou de outro dia, não entra
+    sent.length = 0
+    Object.assign(db.payments[0], { dueDate: inDays(-1), status: 'OVERDUE' })
+    await servidor.scheduled({}, env)
+    expect(sent[0].text).toContain('venceu em')
+    sent.length = 0
+    Object.assign(db.payments[0], { billingType: 'CREDIT_CARD' })
+    await servidor.scheduled({}, env)
+    Object.assign(db.payments[0], { billingType: 'PIX', dueDate: inDays(4), status: 'PENDING' })
+    await servidor.scheduled({}, env)
+    expect(sent).toEqual([])
   })
 
   it('com um ano pago, dá para assinar de novo e pagar adiantado; com mais que isso, não', async () => {
@@ -252,6 +342,7 @@ describe('servidor de cobrança', () => {
     expect(await refunded(payment)).toBe(200)
     for (const event of ['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED']) expect(await notify(payment, SECRET, event)).toBe(200)
     expect(await until(ana.uid)).toBe(after)
+    expect(sent.map(m => m.subject)).toEqual(['Pagamento devolvido ou contestado: Ana Exemplo'])
   })
 
   it('estorno parcial faz o mesmo, e o aviso de pagamento reenviado não devolve o acesso', async () => {
@@ -344,6 +435,10 @@ describe('servidor de cobrança', () => {
     const far = { ...payment, id: 'longe', dueDate: new Date(Date.now() + 600 * DAY).toISOString().slice(0, 10) }
     db.payments.push(far)
     expect(await notify(far)).toBe(200)
+    // As regras recusaram: o dono fica sabendo, com a cobrança
+    expect(sent.map(m => m.subject)).toEqual(['Aviso do Asaas não processado'])
+    expect(sent[0].text).toContain('Cobrança no Asaas: longe')
+    sent.length = 0
     // Referência que não é de uma conta
     db.payments.push({ ...payment, id: 'outra', externalReference: 'pedido/5' })
     expect(await notify({ id: 'outra' })).toBe(200)
@@ -356,6 +451,8 @@ describe('servidor de cobrança', () => {
     db.failOn = ''
     expect(await refunded(payment)).toBe(200)
     expect([await state(), sub.status]).toEqual(['readOnly', 'INACTIVE'])
+    // O aviso que voltou não manda outro e-mail
+    expect(sent).toHaveLength(1)
   })
 
   it('preço combinado menor que o mínimo do Asaas explica o motivo e não cria assinatura', async () => {

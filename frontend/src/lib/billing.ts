@@ -1,5 +1,5 @@
 /** Conversa com o servidor de cobrança (pasta cobranca/). O pagamento acontece na página do Asaas. */
-import type { PlanId } from './domain/subscription'
+import type { CancelReason, PlanId } from './domain/subscription'
 import { callServer, serverUrl } from './server'
 
 const BILLING_URL = serverUrl(process.env.NEXT_PUBLIC_BILLING_URL)
@@ -14,8 +14,8 @@ export interface BillingPlan {
   plano: PlanId
   forma: PayWith
   valor: number
-  /** Cobrança ainda não paga: dia do vencimento ("2027-01-10") e página de pagamento */
-  cobranca: { vence: string; link: string } | null
+  /** Cobrança ainda não paga: dia do vencimento ("2027-01-10"), página de pagamento e se o cartão salvo foi recusado */
+  cobranca: { vence: string; link: string; recusado?: boolean } | null
 }
 
 const PLAN_URL = `${BILLING_URL}/assinatura`
@@ -25,4 +25,5 @@ export const loadPlan = async () => (await callServer<{ assinatura: BillingPlan 
 /** Assina ou troca de plano. O preço quem decide é o servidor. */
 export const subscribe = (order: { plano: PlanId; forma: PayWith; documento: string }) => callServer<{ link: string }>(PLAN_URL, 'POST', order)
 
-export const cancelPlan = () => callServer<object>(PLAN_URL, 'DELETE')
+/** Cancela. O motivo e o comentário são opcionais e vão para o dono do app. */
+export const cancelPlan = (why: { motivo?: CancelReason; comentario?: string } = {}) => callServer<object>(PLAN_URL, 'DELETE', why)

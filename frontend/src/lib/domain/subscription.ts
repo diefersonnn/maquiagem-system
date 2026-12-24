@@ -12,10 +12,13 @@
 export const GRACE_DAYS = 5
 
 /** Dias antes do vencimento em que o aviso aparece. */
-export const NOTICE_DAYS = 3
+export const NOTICE_DAYS = 5
 
 /** Teste grátis: dias de acesso que a aprovação do cadastro já dá. */
 export const TRIAL_DAYS = 14
+
+/** No teste grátis, o aviso aparece antes: dias antes do fim. */
+export const TRIAL_NOTICE_DAYS = 7
 
 const DAY = 86_400_000
 
@@ -59,14 +62,53 @@ export interface AccessNotice {
   text: string
 }
 
-/** Aviso para quem usa o espaço, ou null se está tudo em dia ou se o cartão vai renovar. Serve também para o teste grátis. */
-export function accessNotice({ paidUntil, autoRenew }: Pick<Subscription, 'paidUntil' | 'autoRenew'>, now: Date): AccessNotice | null {
+/**
+ * Teste grátis: a conta nunca teve o vencimento aumentado depois da aprovação. A aprovação dá 14
+ * dias (com folga de 2 pela hora do aparelho); um pagamento ou o suporte sempre levam para além disso.
+ */
+export function isTrial(paidUntil: Date | null, approvedAt: Date | null): boolean {
+  return !!paidUntil && !!approvedAt && paidUntil.getTime() <= approvedAt.getTime() + (TRIAL_DAYS + 2) * DAY
+}
+
+const whenText = (days: number) => (days <= 0 ? 'hoje' : days === 1 ? 'amanhã' : `em ${days} dias`)
+
+/** Aviso do teste grátis: começa 7 dias antes do fim e diz que os dados ficam guardados. */
+function trialNotice(paidUntil: Date, now: Date): AccessNotice | null {
+  const state = accessState(paidUntil, now)
+  const days = daysLeft(paidUntil, now)
+  if (state === 'active' || state === 'ending') {
+    if (days > TRIAL_NOTICE_DAYS) return null
+    return {
+      state: 'ending',
+      title: `O teste grátis acaba ${whenText(days)}`,
+      text: `Para continuar gravando depois de ${dateText(paidUntil)}, assine. Se já assinou, é só pagar a primeira cobrança até esse dia. Seus dados ficam guardados.`,
+    }
+  }
+  if (state === 'late') {
+    const lastDay = new Date(paidUntil.getTime() + GRACE_DAYS * DAY)
+    return {
+      state,
+      title: 'O teste grátis acabou',
+      text: `Acabou em ${dateText(paidUntil)}. Assine até ${dateText(lastDay)} para continuar gravando sem parar. Seus dados estão guardados.`,
+    }
+  }
+  return {
+    state,
+    title: 'Teste grátis encerrado',
+    text: 'Seus dados continuam guardados: dá para ver tudo e baixar o backup. Assine para voltar a gravar.',
+  }
+}
+
+/** Aviso para quem usa o espaço, ou null se está tudo em dia ou se o cartão vai renovar. No teste grátis, o aviso é outro. */
+export function accessNotice(
+  { paidUntil, autoRenew, trial = false }: Pick<Subscription, 'paidUntil' | 'autoRenew'> & { trial?: boolean },
+  now: Date,
+): AccessNotice | null {
+  if (paidUntil && trial) return trialNotice(paidUntil, now)
   const state = accessState(paidUntil, now)
   if (!paidUntil || state === 'active' || (state === 'ending' && autoRenew)) return null
   if (state === 'ending') {
-    const days = daysLeft(paidUntil, now)
-    const when = days <= 0 ? 'hoje' : days === 1 ? 'amanhã' : `em ${days} dias`
-    return { state, title: `O acesso vence ${when}`, text: `Para continuar gravando, pague a assinatura até ${dateText(paidUntil)}.` }
+    return { state, title: `O acesso vence ${whenText(daysLeft(paidUntil, now))}`, text: `Para continuar gravando, pague a assinatura até ${dateText(paidUntil)}.` }
   }
   if (state === 'late') {
     const lastDay = new Date(paidUntil.getTime() + GRACE_DAYS * DAY)
@@ -162,9 +204,35 @@ export function readOnlyFrom(now: Date): Date {
 }
 
 /** Situação de uma conta na lista do suporte. */
-export function accessLabel(paidUntil: Date | null, now: Date): string {
+export function accessLabel(paidUntil: Date | null, now: Date, trial = false): string {
   if (!paidUntil) return 'Sem vencimento'
   const state = accessState(paidUntil, now)
+  if (trial) return state === 'readOnly' || state === 'late' ? `Teste grátis: acabou em ${dateText(paidUntil)}` : `Teste grátis até ${dateText(paidUntil)}`
   if (state === 'readOnly') return `Só consulta: venceu em ${dateText(paidUntil)}`
   return `${state === 'late' ? 'Venceu em' : 'Acesso até'} ${dateText(paidUntil)}`
+}
+
+// ─── Cancelamento ────────────────────────────────────────────────────────────
+
+/** Motivos que a tela de cancelamento oferece. O servidor só aceita estes, e manda o texto ao dono. */
+export const CANCEL_REASONS = {
+  preco: 'O preço',
+  'pouco-uso': 'Uso pouco',
+  'outro-app': 'Vou usar outro app',
+  falta: 'Falta algo que eu preciso',
+  parei: 'Parei de atender',
+  outro: 'Outro motivo',
+} as const
+
+export type CancelReason = keyof typeof CANCEL_REASONS
+
+/** Tamanho máximo do comentário opcional do cancelamento. */
+export const CANCEL_NOTE_MAX = 300
+
+/** Motivo e comentário do cancelamento, limpos. Os dois são opcionais: cancelar nunca depende deles. */
+export function cleanCancelReason(raw: unknown): { reason: string | null; note: string } {
+  const body = typeof raw === 'object' && raw !== null ? raw as Record<string, unknown> : {}
+  const reason = typeof body.motivo === 'string' && Object.hasOwn(CANCEL_REASONS, body.motivo) ? CANCEL_REASONS[body.motivo as CancelReason] : null
+  const note = typeof body.comentario === 'string' ? body.comentario.replace(/\s+/g, ' ').trim().slice(0, CANCEL_NOTE_MAX) : ''
+  return { reason, note }
 }

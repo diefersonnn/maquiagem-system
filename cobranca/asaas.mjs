@@ -44,6 +44,12 @@ export async function accountPayments(env, uid) {
   return (await call(env, 'GET', `/payments?${byAccount(uid)}&limit=100`)).data
 }
 
+/** Cobranças no Pix de um dia, numa situação ("PENDING" ou "OVERDUE"), de todas as contas. Até 100. */
+export async function pixDueOn(env, day, status) {
+  const query = `billingType=PIX&status=${status}&dueDate%5Bge%5D=${day}&dueDate%5Ble%5D=${day}&limit=100`
+  return (await call(env, 'GET', `/payments?${query}`)).data ?? []
+}
+
 /** A cobrança a pagar que vence primeiro, ou null. */
 export async function openPayment(env, subscriptionId) {
   const list = await call(env, 'GET', `/subscriptions/${subscriptionId}/payments`)
