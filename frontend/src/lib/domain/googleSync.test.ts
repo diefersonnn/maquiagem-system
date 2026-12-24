@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyResult, batches, CONNECT_MINUTES, eventSig, freshConnect, oldEventIds, planSync, SYNC_BATCH, toSyncEvent, type SentMap, type SyncSource } from './googleSync'
+import { applyResult, batches, CONNECT_MINUTES, DELETED, eventSig, freshConnect, markDeleted, oldEventIds, planSync, REMOVED, SYNC_BATCH, toSyncEvent, type SentMap, type SyncSource } from './googleSync'
 
 const now = new Date('2026-12-23T12:00:00Z')
 const apt = (id: string, hoursFromNow: number, extra: Partial<SyncSource> = {}): SyncSource => ({
@@ -16,17 +16,37 @@ describe('planSync', () => {
     expect(plan.send.map(e => e.id)).toEqual(['b', 'c'])
     expect(plan.remove).toEqual([])
   })
-  it('cancelado ou falta já mandado sai do Google; nunca mandado, nada', () => {
-    const a = apt('a', 5), b = apt('b', 6)
-    const plan = planSync([{ ...a, status: 'CANCELLED' }, { ...b, status: 'NO_SHOW' }, apt('c', 7, { status: 'CANCELLED' })], sentOf(a, b), now, 60)
-    expect(plan.remove).toEqual(['a', 'b'])
+  it('cancelado ou falta sai do Google, mesmo mandado por outro aparelho, uma vez só', () => {
+    const a = apt('a', 5), b = apt('b', 6), c = apt('c', 7, { status: 'CANCELLED' })
+    const plan = planSync([{ ...a, status: 'CANCELLED' }, { ...b, status: 'NO_SHOW' }, c], sentOf(a, b), now, 60)
+    expect(plan.remove).toEqual(['a', 'b', 'c'])
     expect(plan.send).toEqual([])
+    const done = applyResult(sentOf(a, b), { eventos: [], apagar: plan.remove }, [], { c: c.date.getTime() })
+    expect(done.c).toEqual({ sig: REMOVED, start: c.date.getTime() })
+    expect(planSync([{ ...a, status: 'CANCELLED' }, { ...b, status: 'NO_SHOW' }, c], done, now, 60).remove).toEqual([])
   })
-  it('apagado da agenda sai se ainda não passou; o que passou só é esquecido', () => {
+  it('depois de "Enviar de novo" (lista zerada), os cancelados saem de novo', () => {
+    expect(planSync([apt('a', 5, { status: 'CANCELLED' })], {}, now, 60).remove).toEqual(['a'])
+  })
+  it('reativado depois de sair do Google volta', () => {
+    const a = apt('a', 5)
+    const sent: SentMap = { a: { sig: REMOVED, start: a.date.getTime() } }
+    expect(planSync([a], sent, now, 60).send.map(e => e.id)).toEqual(['a'])
+  })
+  it('apagado da agenda sai enquanto está na janela; o que passou só é esquecido', () => {
     const futuro = apt('f', 10), ontem = apt('o', -20), antigo = apt('v', -60)
     const plan = planSync([], sentOf(futuro, ontem, antigo), now, 60)
-    expect(plan.remove).toEqual(['f'])
+    expect(plan.remove).toEqual(['f', 'o'])
     expect(plan.forget).toEqual(['v'])
+  })
+  it('apagado neste aparelho sai do Google mesmo sem ter sido mandado daqui, e não repete', () => {
+    const a = apt('a', 10)
+    const sent = markDeleted({}, 'a', a.date)
+    expect(sent.a.sig).toBe(DELETED)
+    const plan = planSync([], sent, now, 60)
+    expect(plan.remove).toEqual(['a'])
+    const done = applyResult(sent, { eventos: [], apagar: ['a'] }, [])
+    expect(planSync([], done, now, 60)).toEqual({ send: [], remove: [], forget: [] })
   })
   it('feito continua no Google', () => {
     const a = apt('a', -2)
@@ -51,7 +71,9 @@ describe('batches e applyResult', () => {
   it('lembra o que deu certo e esquece o que falhou, para tentar de novo', () => {
     const a = toSyncEvent(apt('a', 1), 60), b = toSyncEvent(apt('b', 2), 60)
     const next = applyResult({ x: { sig: '', start: 0 }, y: { sig: '', start: 0 } }, { eventos: [a, b], apagar: ['x', 'y'] }, ['b', 'y'])
-    expect(Object.keys(next).sort()).toEqual(['a', 'y'])
+    expect(Object.keys(next).sort()).toEqual(['a', 'x', 'y'])
+    expect(next.x.sig).toBe(REMOVED)
+    expect(next.y).toEqual({ sig: '', start: 0 })
   })
 })
 
