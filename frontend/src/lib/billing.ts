@@ -14,8 +14,8 @@ export interface BillingPlan {
   plano: PlanId
   forma: PayWith
   valor: number
-  /** Cobrança ainda não paga: dia do vencimento ("2027-01-10") e página de pagamento */
-  cobranca: { vence: string; link: string } | null
+  /** Cobrança ainda não paga: dia do vencimento ("2027-01-10"), página de pagamento e se o cartão salvo foi recusado */
+  cobranca: { vence: string; link: string; recusado?: boolean } | null
 }
 
 const PLAN_URL = `${BILLING_URL}/assinatura`

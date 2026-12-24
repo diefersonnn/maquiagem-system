@@ -144,9 +144,18 @@ function CurrentPlan({ plan, onChange, onCancel }: { plan: BillingPlan; onChange
         <p className="text-[15px]">A próxima cobrança no cartão é em {dayText(cobranca.vence)}. Não precisa fazer nada.</p>
       ) : (
         <div>
-          <p className="text-[15px] mb-3">Cobrança em aberto, com vencimento em <b>{dayText(cobranca.vence)}</b>.</p>
+          {cobranca.recusado ? (
+            <div role="alert" className="mb-3 rounded-2xl bg-goldbg text-goldink px-4 py-3">
+              <p className="font-semibold">O cartão não passou</p>
+              <p className="text-[15px]">
+                A cobrança com vencimento em <b>{dayText(cobranca.vence)}</b> não foi paga. Pague pela página do Asaas, com o mesmo cartão ou com outro.
+              </p>
+            </div>
+          ) : (
+            <p className="text-[15px] mb-3">Cobrança em aberto, com vencimento em <b>{dayText(cobranca.vence)}</b>.</p>
+          )}
           <a href={cobranca.link} target="_blank" rel="noopener noreferrer" className="btn-primary w-full">
-            {plan.forma === 'pix' ? 'Pagar com Pix' : 'Pagar com cartão'} <ExternalLink size={18} aria-hidden />
+            {plan.forma === 'pix' ? 'Pagar com Pix' : cobranca.recusado ? 'Pagar com outro cartão' : 'Pagar com cartão'} <ExternalLink size={18} aria-hidden />
           </a>
           <p className="hint">
             Abre a página do Asaas, a empresa que recebe os pagamentos. Depois de pagar, volte aqui: a data muda sozinha em alguns minutos.

@@ -151,7 +151,7 @@ describe('servidor de cobrança', () => {
     expect([status, body.link]).toEqual([200, payment.invoiceUrl])
     expect(db.customers[0]).toMatchObject({ name: 'Ana Exemplo', cpfCnpj: '24971563792', externalReference: ana.uid, notificationDisabled: true })
     expect(db.subscriptions[0]).toMatchObject({ billingType: 'PIX', cycle: 'MONTHLY', value: 39.9, nextDueDate: DUE })
-    expect((await call(ana)).body.assinatura).toEqual({ plano: 'mensal', forma: 'pix', valor: 39.9, cobranca: { vence: DUE, link: payment.invoiceUrl } })
+    expect((await call(ana)).body.assinatura).toEqual({ plano: 'mensal', forma: 'pix', valor: 39.9, cobranca: { vence: DUE, link: payment.invoiceUrl, recusado: false } })
 
     // Aviso de algo não pago não libera nada
     expect(await notify(payment)).toBe(200)
@@ -197,6 +197,43 @@ describe('servidor de cobrança', () => {
     const response = await servidor.fetch(new Request('https://cobranca.exemplo.com.br/assinatura', { method: 'DELETE', headers: { Authorization: `Bearer ${ana.token}` } }), { ...env, EMAIL_AVISO: failing })
     expect(response.status).toBe(200)
     expect(db.subscriptions[0].status).toBe('INACTIVE')
+  })
+
+  it('cartão recusado na renovação: desliga a renovação, mostra o aviso e avisa o dono uma vez; pagar religa', async () => {
+    await account({ pagoAte: Timestamp.fromMillis(Date.now() + 5 * DAY) })
+    await subscribeAndPay({ forma: 'cartao' })
+    expect((await read(ana.uid)).renovaSozinha).toBe(true)
+    const renewal = db.charge(db.subscriptions[0], today)
+    expect((await call(ana)).body.assinatura.cobranca).toMatchObject({ vence: today, recusado: false })
+
+    expect(await notify(renewal, SECRET, 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED')).toBe(200)
+    expect((await read(ana.uid)).renovaSozinha).toBe(false)
+    expect((await call(ana)).body.assinatura.cobranca).toEqual({ vence: today, link: renewal.invoiceUrl, recusado: true })
+    renewal.status = 'OVERDUE'
+    expect(await notify(renewal, SECRET, 'PAYMENT_OVERDUE')).toBe(200)
+    expect(sent.map(m => m.subject)).toEqual(['Cartão recusado: Ana Exemplo'])
+    expect(sent[0].text).toContain('Ana Exemplo (ana@exemplo.com)')
+
+    // Pagou com outro cartão na página do Asaas: a renovação volta
+    expect(await notify(pay(renewal, today))).toBe(200)
+    expect((await read(ana.uid)).renovaSozinha).toBe(true)
+  })
+
+  it('Pix vencido, cobrança já paga ou assinatura cancelada não mexem na renovação', async () => {
+    const pix = await subscribeAndPay()
+    const late = Object.assign(db.charge(db.subscriptions[0], yesterday), { status: 'OVERDUE' })
+    expect(await notify(late, SECRET, 'PAYMENT_OVERDUE')).toBe(200)
+    const card = await subscribeAndPay({ forma: 'cartao' })
+    expect(await notify(card, SECRET, 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED')).toBe(200)
+    const before = await read(ana.uid)
+    expect(before.renovaSozinha).toBe(true)
+    const renewal = db.charge(db.subscriptions.at(-1), today)
+    expect((await call(ana, 'DELETE')).status).toBe(200)
+    sent.length = 0
+    db.payments.push(renewal)
+    expect(await notify(renewal, SECRET, 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED')).toBe(200)
+    expect(sent).toEqual([])
+    expect(pix.billingType).toBe('PIX')
   })
 
   it('com um ano pago, dá para assinar de novo e pagar adiantado; com mais que isso, não', async () => {

@@ -24,21 +24,31 @@ const BILLING_TYPES = { pix: 'PIX', cartao: 'CREDIT_CARD' }
 const PAID_EVENTS = ['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED']
 /** Estorno pedido (PAYMENT_REFUND_IN_PROGRESS) ou negado (PAYMENT_REFUND_DENIED) não muda nada. */
 const REVERSED_EVENTS = ['PAYMENT_REFUNDED', 'PAYMENT_PARTIALLY_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED']
+/** Cartão recusado na renovação, ou cobrança no cartão que venceu sem pagar */
+const REFUSED_EVENTS = ['PAYMENT_CREDIT_CARD_CAPTURE_REFUSED', 'PAYMENT_OVERDUE']
 /** Com mais que isso pago, não há o que assinar. As regras só aceitam vencimentos até 800 dias à frente. */
 const MAX_PAID_DAYS = 400
 
 const keyOf = (object, test) => Object.keys(object).find(key => test(object[key])) ?? null
 
-async function currentSubscription(env, uid) {
-  const [sub] = await asaas.activeSubscriptions(env, uid)
+async function currentSubscription(env, account) {
+  const [sub] = await asaas.activeSubscriptions(env, account.uid)
   if (!sub) return null
   const open = await asaas.openPayment(env, sub.id)
+  const card = sub.billingType === BILLING_TYPES.cartao
   return {
     plano: keyOf(PLANS, p => p.cycle === sub.cycle),
     forma: keyOf(BILLING_TYPES, t => t === sub.billingType),
     valor: sub.value,
-    /** Cobrança a pagar: dia do vencimento e página do Asaas */
-    cobranca: open && { vence: open.dueDate, link: open.invoiceUrl },
+    /**
+     * Cobrança a pagar: dia do vencimento, página do Asaas e se o cartão salvo foi recusado (a
+     * cobrança venceu, ou o aviso de recusa já desligou a renovação de um cartão que estava salvo)
+     */
+    cobranca: open && {
+      vence: open.dueDate,
+      link: open.invoiceUrl,
+      recusado: card && (open.status === 'OVERDUE' || (Boolean(sub.creditCard) && !account.autoRenew)),
+    },
   }
 }
 
@@ -136,6 +146,32 @@ async function paymentReversed(env, payment) {
 }
 
 /**
+ * O cartão salvo não passou na renovação. A renovação deixa de ser automática: assim o app volta a
+ * mostrar o aviso de vencimento e o botão para pagar na página do Asaas, onde dá para usar outro
+ * cartão. O dono recebe um e-mail uma vez. Quando a cobrança for paga, a renovação volta sozinha.
+ */
+async function paymentRefused(env, payment) {
+  if (payment.billingType !== BILLING_TYPES.cartao) return log(payment, 'venceu, e não é no cartão')
+  if (!['PENDING', 'OVERDUE'].includes(payment.status)) return log(payment, 'não está em aberto')
+  const sub = await asaas.subscription(env, payment.subscription)
+  if (sub?.status !== 'ACTIVE' || sub.deleted) return log(payment, 'a assinatura não está ativa')
+  const uid = payment.externalReference
+  const changed = await saveAccess(env, uid, { autoRenew: false })
+  if (!changed) return log(payment, changed === null ? 'cartão recusado, e a conta não tem vencimento' : 'cartão recusado, e a renovação já estava desligada')
+  const account = await readAccount(env, uid).catch(() => null)
+  await avisarDono(env, {
+    assunto: `Cartão recusado: ${account?.name || uid}`,
+    texto: [
+      `O cartão de ${quem(account)} não passou na cobrança que vence em ${dayText(payment.dueDate)}.`,
+      `O app já mostra o aviso para pagar com outro cartão. ${account?.paidUntil ? `Sem o pagamento, o acesso vence em ${dayText(brazilDay(account.paidUntil))}.` : ''}`.trim(),
+      '',
+      `Para ver a conta, entre com a conta de suporte: ${env.APP_ORIGIN}/dashboard`,
+    ].join('\n'),
+  })
+  return log(payment, 'cartão recusado, a renovação foi desligada')
+}
+
+/**
  * Aviso do Asaas. Do aviso só se aproveitam o nome e o id da cobrança: o resto é perguntado ao
  * Asaas. Receber duas vezes não muda nada. A fila é uma só para todas as contas, e um erro daqui
  * para a fila até dar certo: só responde erro o que pode funcionar na próxima tentativa.
@@ -145,7 +181,10 @@ async function paymentNotice(env, request) {
     throw new UserError(401, 'Aviso recusado.')
   }
   const notice = await request.json().catch(() => null)
-  const handle = PAID_EVENTS.includes(notice?.event) ? paymentMade : REVERSED_EVENTS.includes(notice?.event) ? paymentReversed : null
+  const event = notice?.event
+  const handle = PAID_EVENTS.includes(event) ? paymentMade
+    : REVERSED_EVENTS.includes(event) ? paymentReversed
+      : REFUSED_EVENTS.includes(event) ? paymentRefused : null
   const id = notice?.payment?.id
   if (!handle || typeof id !== 'string') return {}
   try {
@@ -168,7 +207,7 @@ async function route(env, request) {
   if (!/^(GET|POST|DELETE) \/assinatura$/.test(path)) throw new UserError(404, 'Endereço não encontrado.')
   const account = await callerAccount(env, request.headers.get('Authorization'))
   if (account.role !== 'admin' || !account.paidUntil) throw new UserError(403, 'Esta conta não precisa de assinatura.')
-  if (request.method === 'GET') return { assinatura: await currentSubscription(env, account.uid) }
+  if (request.method === 'GET') return { assinatura: await currentSubscription(env, account) }
   if (request.method === 'DELETE') return cancel(env, account)
   return subscribe(env, account, await request.json().catch(() => null))
 }
