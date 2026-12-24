@@ -12,7 +12,7 @@ import { useAppointmentsBetween } from '@/lib/live'
 import { useAppointmentViews, useRefData } from '@/lib/refdata'
 import {
   chooseGoogleCalendar, confirmGoogle, disconnectGoogle, forgetSent, loadGoogle, loadGoogleCalendars, pushToGoogle,
-  saveConnect, savedConnect, startGoogleConnect, type GoogleCalendarOption, type GoogleState, type ShowInEvent,
+  saveConnect, savedConnect, startGoogleConnect, REMINDER_OPTIONS, type GoogleCalendarOption, type GoogleState, type Reminder, type ShowInEvent,
 } from '@/lib/googleCalendar'
 import { CONNECT_MINUTES, SYNC_FUTURE_DAYS, SYNC_PAST_DAYS, type PendingConnect } from '@/lib/domain/googleSync'
 import { plural } from '@/lib/domain/text'
@@ -37,11 +37,12 @@ function Connected({ state, onChange }: { state: GoogleState; onChange: (s: Goog
   }, [])
   useEffect(loadCalendars, [loadCalendars])
 
-  const save = async (agenda: string, mostrar: ShowInEvent) => {
-    const name = calendars?.find(c => c.id === agenda)?.nome ?? ''
+  const reminder = state.lembrete ?? null
+  const save = async (agenda: string, mostrar: ShowInEvent, lembrete: Reminder = reminder) => {
+    const name = calendars?.find(c => c.id === agenda)?.nome ?? state.nomeAgenda
     setBusy('save')
     try {
-      onChange(await chooseGoogleCalendar(agenda, name, mostrar))
+      onChange(await chooseGoogleCalendar(agenda, name, mostrar, lembrete))
       // Agenda nova ou outro título: tudo vai de novo
       forgetSent()
       changed()
@@ -125,6 +126,19 @@ function Connected({ state, onChange }: { state: GoogleState; onChange: (s: Goog
               ? 'Quem vê a agenda vê o nome da cliente. Telefone, valores e anotações nunca vão.'
               : 'Ninguém vê o nome da cliente no Google. Telefone, valores e anotações nunca vão.'}
           </p>
+        </div>
+        <div>
+          <label className="label" htmlFor="google-reminder">Me avisar antes do atendimento</label>
+          <select
+            id="google-reminder"
+            className="select"
+            value={reminder === null ? '' : String(reminder)}
+            disabled={busy !== null}
+            onChange={e => save(state.agenda, state.mostrar, (e.target.value === '' ? null : Number(e.target.value)) as Reminder)}
+          >
+            {REMINDER_OPTIONS.map(o => <option key={String(o.value)} value={o.value === null ? '' : String(o.value)}>{o.label}</option>)}
+          </select>
+          <p className="hint">O aviso chega como notificação do Google Agenda na conta conectada, no celular e no computador. Mudar aqui atualiza os atendimentos já enviados.</p>
         </div>
       </section>
 
