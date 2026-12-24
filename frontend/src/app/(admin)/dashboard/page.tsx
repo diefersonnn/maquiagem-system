@@ -18,7 +18,7 @@ import { useAppointmentsBetween, useOpenAppointments } from '@/lib/live'
 import { useAppointmentViews, useRefData } from '@/lib/refdata'
 import { useNow } from '@/lib/hooks'
 import { useStatusWrite } from '@/lib/useStatusWrite'
-import { formatCurrency, formatTime } from '@/lib/utils'
+import { endTime, formatCurrency, formatTime } from '@/lib/utils'
 import { fullName, isBirthdayToday } from '@/lib/domain/clients'
 import { greetingTitle, longDay, parseDateInput, toDateInput, untilLabel } from '@/lib/domain/dates'
 import { dayCloseSummary, expectedTotal, remaining } from '@/lib/domain/finance'
@@ -145,7 +145,7 @@ export default function TodayPage() {
                 <span className="flex items-baseline gap-2.5 mt-1.5">
                   <span className="font-display text-[34px] font-semibold num leading-none">{formatTime(next.date)}</span>
                   {next.duration ? (
-                    <span className="text-[15px] text-muted num">até {formatTime(new Date(next.date.getTime() + next.duration * 60_000))}</span>
+                    <span className="text-[15px] text-muted num">até {endTime(next)}</span>
                   ) : null}
                 </span>
                 <span className="block text-[19px] font-semibold leading-snug break-words mt-2">{next.clientLabel}</span>
