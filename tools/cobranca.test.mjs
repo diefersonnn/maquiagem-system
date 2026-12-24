@@ -398,6 +398,10 @@ describe('servidor de cobrança', () => {
     const far = { ...payment, id: 'longe', dueDate: new Date(Date.now() + 600 * DAY).toISOString().slice(0, 10) }
     db.payments.push(far)
     expect(await notify(far)).toBe(200)
+    // As regras recusaram: o dono fica sabendo, com a cobrança
+    expect(sent.map(m => m.subject)).toEqual(['Aviso do Asaas não processado'])
+    expect(sent[0].text).toContain('Cobrança no Asaas: longe')
+    sent.length = 0
     // Referência que não é de uma conta
     db.payments.push({ ...payment, id: 'outra', externalReference: 'pedido/5' })
     expect(await notify({ id: 'outra' })).toBe(200)

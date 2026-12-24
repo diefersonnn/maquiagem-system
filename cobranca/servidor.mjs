@@ -195,6 +195,18 @@ async function paymentNotice(env, request) {
   } catch (err) {
     if (!(err instanceof RefusedError || err instanceof UserError)) throw err
     console.error(`Cobrança ${id}: aviso deixado de lado. ${err.message}`)
+    // Tentar de novo não resolve: alguém precisa olhar a cobrança e, se for o caso, ajustar a conta à mão
+    await avisarDono(env, {
+      assunto: 'Aviso do Asaas não processado',
+      texto: [
+        `O servidor de cobrança não conseguiu processar um aviso do Asaas (${event}).`,
+        `Cobrança no Asaas: ${id}`,
+        `Motivo: ${err.message}`,
+        '',
+        'Confira a cobrança no painel do Asaas e, se ela foi paga ou devolvida, ajuste o vencimento da conta pela lista do suporte.',
+        'O registro completo fica em Cloudflare › Workers › blush-cobranca › Logs (3 dias).',
+      ].join('\n'),
+    })
     return {}
   }
 }
@@ -236,6 +248,19 @@ export default {
   async scheduled(_event, env) {
     const problem = configProblem(env)
     if (problem) throw new Error(problem)
-    console.log(`Filas de avisos religadas: ${await asaas.resumeWebhooks(env)}`)
+    const stopped = await asaas.resumeWebhooks(env)
+    console.log(`Filas de avisos religadas: ${stopped}`)
+    if (stopped > 0) {
+      await avisarDono(env, {
+        assunto: 'A fila de avisos do Asaas tinha parado',
+        texto: [
+          'O Asaas parou de mandar os avisos de pagamento porque o servidor de cobrança falhou 15 vezes seguidas.',
+          'A fila foi religada agora, e os avisos guardados (até 14 dias) vão chegar.',
+          '',
+          'Se isso se repetir, veja o motivo em Cloudflare › Workers › blush-cobranca › Logs, e confira se algum pagamento',
+          'feito nesses dias não mudou o vencimento da conta.',
+        ].join('\n'),
+      })
+    }
   },
 }

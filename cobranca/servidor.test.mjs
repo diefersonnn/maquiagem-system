@@ -112,6 +112,23 @@ test('estorno que o Asaas não confirma, ou que ele nem reconhece, responde 200 
   }
 })
 
+test('aviso que não tem conserto avisa o dono, com a cobrança e o motivo', async () => {
+  const sent = []
+  const mail = { AVISO_EMAIL: 'dono@exemplo.com', EMAIL_AVISO: { send: async m => sent.push(m) } }
+  globalThis.fetch = async () => Response.json({ errors: [{ description: 'Cobrança inválida.' }] }, { status: 400 })
+  const { error } = console
+  console.error = () => {}
+  try {
+    const response = await call('/asaas', { method: 'POST', headers: { 'asaas-access-token': env.ASAAS_WEBHOOK_TOKEN }, body: JSON.stringify({ event: 'PAYMENT_RECEIVED', payment: { id: 'pay_9' } }) }, mail)
+    assert.equal(response.status, 200)
+  } finally { console.error = error }
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].subject, 'Aviso do Asaas não processado')
+  assert.match(sent[0].text, /pay_9/)
+  assert.match(sent[0].text, /PAYMENT_RECEIVED/)
+  assert.match(sent[0].text, /Cobrança inválida\./)
+})
+
 test('com o Asaas fora do ar, o aviso volta depois', async () => {
   globalThis.fetch = async () => Response.json({}, { status: 503 })
   assert.equal((await notify({ event: 'PAYMENT_REFUNDED', payment: { id: 'pay_1' } })).status, 500)
@@ -151,10 +168,21 @@ test('religa só a nossa fila de avisos, e só se parou', async () => {
       { id: 'outra', url: 'https://outro.exemplo.com/avisos', interrupted: true },
     ] })
   }
+  const sent = []
   const log = console.log; console.log = () => {}
-  await servidor.scheduled({}, env)
+  await servidor.scheduled({}, { ...env, AVISO_EMAIL: 'dono@exemplo.com', EMAIL_AVISO: { send: async m => sent.push(m) } })
   console.log = log
   assert.deepEqual(calls, ['GET /v3/webhooks', 'PUT /v3/webhooks/parada'])
+  assert.deepEqual(sent.map(m => m.subject), ['A fila de avisos do Asaas tinha parado'])
+})
+
+test('com a fila andando, o dono não recebe nada', async () => {
+  globalThis.fetch = async () => Response.json({ data: [{ id: 'andando', url: 'https://cobranca.exemplo.com.br/asaas', interrupted: false }] })
+  const sent = []
+  const log = console.log; console.log = () => {}
+  await servidor.scheduled({}, { ...env, AVISO_EMAIL: 'dono@exemplo.com', EMAIL_AVISO: { send: async m => sent.push(m) } })
+  console.log = log
+  assert.equal(sent.length, 0)
 })
 
 test('registro de erros: só o formato esperado, só do endereço do app, nada de texto livre', async () => {

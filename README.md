@@ -258,7 +258,7 @@ Quem paga vê na fatura o nome, o CPF ou CNPJ e o e-mail da conta do Asaas.
 | `ASAAS_KEY` | segredo | chave de API do Asaas |
 | `ASAAS_WEBHOOK_TOKEN` | segredo | o token do webhook |
 | `BILLING_EMAIL` e `BILLING_PASSWORD` | segredo | a conta de cobrança no Firebase |
-| `AVISO_EMAIL` | segredo | quem recebe os avisos ao dono: cadastro novo, cancelamento, cartão recusado e devolução. Sem ele, nada sai |
+| `AVISO_EMAIL` | segredo | quem recebe os avisos ao dono: cadastro novo, cancelamento, cartão recusado, devolução e aviso do Asaas não processado. Sem ele, nada sai |
 
 Para o aviso de cadastro sair, a Cloudflare também precisa de: **Email Service › Envio** com o domínio `meubrush.com.br` (ela cria
 registros só em `cf-bounce`, sem mexer no e-mail que o domínio já recebe) e o endereço do `AVISO_EMAIL` verificado em
