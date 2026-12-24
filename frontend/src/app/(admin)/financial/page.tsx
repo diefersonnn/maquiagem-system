@@ -279,7 +279,8 @@ function Caixa() {
 
   const changeTab = (next: Tab) => {
     if (next === tab) return
-    if (next === 'resumo') go({ tab: next, year: month.getFullYear() }) // abre no ano do mês que estava na tela
+    // Abre no mês que estava na tela: lê só aquele mês. "Ano todo" fica a um toque
+    if (next === 'resumo') go({ tab: next, month })
     else if (tab === 'resumo') go({ tab: next, month: detailMonth ?? (summaryYear === now.getFullYear() ? null : new Date(summaryYear, 11, 1)) })
     else go({ tab: next, month })
   }
