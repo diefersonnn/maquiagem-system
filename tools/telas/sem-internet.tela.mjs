@@ -35,8 +35,9 @@ test('Sem internet: faixa fixa, resposta na hora e conta do que espera', async (
   await entrar(page)
   // Abre a ficha com internet: sem ela, o navegador não baixa a tela nova (nos testes não há service worker)
   await page.getByRole('link', { name: 'Clientes' }).click()
-  await page.getByLabel(/Buscar/).fill('Cliente Exemplo Um')
-  await page.getByText('Cliente Exemplo Um').first().click()
+  // A Três não tem alergia: a folha salva sem pedir a autorização, e nenhum outro teste confere as preferências dela
+  await page.getByLabel(/Buscar/).fill('Cliente Exemplo Três')
+  await page.getByText('Cliente Exemplo Três').first().click()
   await page.waitForURL('**/cliente**')
 
   // Só a faixa (o aviso "Sem internet agora: ficou salvo…" fica na tela mais tempo e não conta)
@@ -50,9 +51,6 @@ test('Sem internet: faixa fixa, resposta na hora e conta do que espera', async (
   await page.getByRole('button', { name: 'Editar' }).click()
   const folha = page.getByRole('dialog')
   await folha.getByLabel('Preferências').fill(`Teste sem internet ${Date.now()}`)
-  // A cliente de exemplo tem alergia: sem a autorização marcada, a folha não salva (depende da ordem dos testes)
-  const autorizou = folha.getByLabel('A pessoa autorizou anotar')
-  if (!(await autorizou.isChecked())) await autorizou.check()
   const antes = Date.now()
   await folha.getByRole('button', { name: /Salvar/ }).click()
   await expect(page.getByText(/ficou salvo no aparelho/)).toBeVisible({ timeout: 3000 })
