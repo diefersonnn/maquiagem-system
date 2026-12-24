@@ -118,7 +118,8 @@ export default function TodayPage() {
         )}
       </p>
 
-      <StarterNotice />
+      {/* Com atendimento a seguir, ele vem primeiro e os primeiros passos descem */}
+      {!next && <StarterNotice />}
 
       {!todayQuery.loading && !next && <PendingNotice {...pending} className="mt-4" />}
 
@@ -213,6 +214,8 @@ export default function TodayPage() {
           )}
         </>
       )}
+
+      {next && <StarterNotice />}
 
       {birthdays.length > 0 && (
         <>
