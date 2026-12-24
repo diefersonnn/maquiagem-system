@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Cake, ChevronLeft, ChevronRight, Search, Tag, UserPlus, Users, X } from 'lucide-react'
@@ -21,6 +21,7 @@ import {
 import { fillTemplate } from '@/lib/domain/messages'
 import { normalizeText, onlyDigits, plural } from '@/lib/domain/text'
 import { hasTag, sameTag, tagCounts } from '@/lib/domain/tags'
+import { memo } from 'react'
 
 type Filter = 'todas' | 'voltar' | 'aniversario' | 'etiqueta'
 
@@ -49,18 +50,16 @@ const AllClients = memo(function AllClients({ query, month }: { query: string; m
   const [shown, setShown] = useState(PAGE)
   const visible = useMemo(() => list.slice(0, shown), [list, shown])
   const more = list.length - visible.length
-  const sentinel = useRef<HTMLDivElement>(null)
 
   // Perto do fim da lista, desenha mais (o botão "Mostrar mais" faz o mesmo para quem usa teclado)
-  useEffect(() => {
-    const el = sentinel.current
-    if (!el || more <= 0 || typeof IntersectionObserver === 'undefined') return
+  const watchEnd = (el: HTMLDivElement | null) => {
+    if (!el || typeof IntersectionObserver === 'undefined') return
     const io = new IntersectionObserver(entries => {
       if (entries.some(e => e.isIntersecting)) setShown(n => n + PAGE * 2)
     }, { rootMargin: '600px 0px' })
     io.observe(el)
     return () => io.disconnect()
-  }, [more])
+  }
 
   // Sem busca: em ordem alfabética, com a letra inicial separando os grupos
   const groups = useMemo(() => {
@@ -99,7 +98,7 @@ const AllClients = memo(function AllClients({ query, month }: { query: string; m
         </section>
       ))}
       {more > 0 && (
-        <div ref={sentinel} className="flex justify-center">
+        <div ref={watchEnd} key={shown} className="flex justify-center">
           <button type="button" className="btn-ghost text-brand" onClick={() => setShown(n => n + PAGE * 2)}>
             Mostrar mais ({plural(more, 'cadastro', 'cadastros')})
           </button>
