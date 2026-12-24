@@ -73,6 +73,8 @@ function fakeAsaas() {
 describe('servidor de cobrança', () => {
   const { db, server } = fakeAsaas()
   let rules, env, ana, support
+  /** E-mails ao dono */
+  const sent = []
   const quiet = [vi.spyOn(console, 'log').mockImplementation(() => {}), vi.spyOn(console, 'error').mockImplementation(() => {})]
 
   const signUp = async email => {
@@ -128,6 +130,7 @@ describe('servidor de cobrança', () => {
       FIREBASE_PROJECT_ID: 'demo-cobranca', FIREBASE_API_KEY: 'x', APP_ORIGIN: 'https://app.exemplo.com.br',
       ASAAS_KEY: '$aact_hmlg_exemplo', ASAAS_WEBHOOK_TOKEN: SECRET, BILLING_EMAIL: `cobranca-${n}@exemplo.com`, BILLING_PASSWORD: 'senha-local-1',
       FIREBASE_AUTH_URL: AUTH, FIRESTORE_URL: 'http://127.0.0.1:8085', ASAAS_URL: `http://127.0.0.1:${server.address().port}`,
+      AVISO_EMAIL: 'dono@exemplo.com', EMAIL_AVISO: { send: async message => { sent.push(message) } },
     }
     await save(billing.uid, { role: 'cobranca' })
     await save(support.uid, { role: 'suporte', nome: 'Suporte' })
@@ -137,6 +140,7 @@ describe('servidor de cobrança', () => {
   const account = change => save(ana.uid, { role: 'admin', tenantId: ana.uid, nome: 'Ana Exemplo', email: 'ana@exemplo.com', pagoAte: Timestamp.fromDate(DUE_END), ...change })
   beforeEach(async () => {
     Object.assign(db, { customers: [], subscriptions: [], payments: [], calls: [], down: false, failOn: '' })
+    sent.length = 0
     await account()
   })
 
@@ -181,6 +185,18 @@ describe('servidor de cobrança', () => {
     expect((await call(ana)).body).toEqual({ assinatura: null })
     expect(await read(ana.uid)).toMatchObject({ renovaSozinha: false })
     expect(await until(ana.uid)).toBe(paidUntil)
+    // O dono fica sabendo uma vez só, mesmo cancelando de novo
+    expect((await call(ana, 'DELETE')).status).toBe(200)
+    expect(sent.map(m => [m.to, m.subject])).toEqual([['dono@exemplo.com', 'Assinatura cancelada: Ana Exemplo']])
+    expect(sent[0].text).toContain('Ana Exemplo (ana@exemplo.com) cancelou a assinatura')
+  })
+
+  it('cancelar sem o e-mail configurado, ou com o envio falhando, funciona igual', async () => {
+    await call(ana, 'POST', order)
+    const failing = { send: async () => { throw new Error('não verificado') } }
+    const response = await servidor.fetch(new Request('https://cobranca.exemplo.com.br/assinatura', { method: 'DELETE', headers: { Authorization: `Bearer ${ana.token}` } }), { ...env, EMAIL_AVISO: failing })
+    expect(response.status).toBe(200)
+    expect(db.subscriptions[0].status).toBe('INACTIVE')
   })
 
   it('com um ano pago, dá para assinar de novo e pagar adiantado; com mais que isso, não', async () => {
@@ -252,6 +268,7 @@ describe('servidor de cobrança', () => {
     expect(await refunded(payment)).toBe(200)
     for (const event of ['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED']) expect(await notify(payment, SECRET, event)).toBe(200)
     expect(await until(ana.uid)).toBe(after)
+    expect(sent.map(m => m.subject)).toEqual(['Pagamento devolvido ou contestado: Ana Exemplo'])
   })
 
   it('estorno parcial faz o mesmo, e o aviso de pagamento reenviado não devolve o acesso', async () => {
@@ -356,6 +373,8 @@ describe('servidor de cobrança', () => {
     db.failOn = ''
     expect(await refunded(payment)).toBe(200)
     expect([await state(), sub.status]).toEqual(['readOnly', 'INACTIVE'])
+    // O aviso que voltou não manda outro e-mail
+    expect(sent).toHaveLength(1)
   })
 
   it('preço combinado menor que o mínimo do Asaas explica o motivo e não cria assinatura', async () => {

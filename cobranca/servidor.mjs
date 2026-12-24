@@ -5,17 +5,18 @@
  *
  *   GET    /assinatura  situação da assinatura de quem chamou
  *   POST   /assinatura  assina ou troca de plano: { plano, forma, documento } e devolve a página de pagamento
- *   DELETE /assinatura  cancela; o acesso vale até o vencimento
+ *   DELETE /assinatura  cancela; o acesso vale até o vencimento, e o dono recebe um e-mail (aviso.mjs)
  *   POST   /asaas       avisos do Asaas
  *   POST   /cadastro    e-mail para o dono quando chega um pedido de cadastro (cadastro.mjs)
  */
 import { PLATFORM_NAME } from '../frontend/src/lib/brand.ts'
-import { cleanDocument, firstDueDay, MIN_PRICE, paidUntilAfter, PLANS, planPrice } from '../frontend/src/lib/domain/subscription.ts'
+import { brazilDay, cleanDocument, dayText, firstDueDay, MIN_PRICE, paidUntilAfter, PLANS, planPrice } from '../frontend/src/lib/domain/subscription.ts'
 import * as asaas from './asaas.mjs'
+import { avisarDono, quem } from './aviso.mjs'
 import { signupNotice } from './cadastro.mjs'
 import { configProblem } from './config.mjs'
 import { RefusedError, UserError } from './erro.mjs'
-import { callerAccount, endAccess, saveAccess } from './firebase.mjs'
+import { callerAccount, endAccess, readAccount, saveAccess } from './firebase.mjs'
 import { appError } from './erros.mjs'
 import { endedLater, isPaid, isReversed, paidAgain, paidDay } from './situacao.mjs'
 
@@ -72,8 +73,21 @@ async function subscribe(env, account, body) {
 }
 
 async function cancel(env, account) {
-  for (const sub of await asaas.activeSubscriptions(env, account.uid)) await asaas.deleteSubscription(env, sub.id)
+  const active = await asaas.activeSubscriptions(env, account.uid)
+  for (const sub of active) await asaas.deleteSubscription(env, sub.id)
   if (account.autoRenew) await saveAccess(env, account.uid, { autoRenew: false })
+  // Cancelar de novo, sem assinatura, não avisa outra vez
+  if (active.length > 0) {
+    await avisarDono(env, {
+      assunto: `Assinatura cancelada: ${account.name || account.email}`,
+      texto: [
+        `${quem(account)} cancelou a assinatura do ${PLATFORM_NAME}.`,
+        `O acesso continua até ${dayText(brazilDay(account.paidUntil))}. Depois, a conta fica só para consulta.`,
+        '',
+        `Para ver a conta, entre com a conta de suporte: ${env.APP_ORIGIN}/dashboard`,
+      ].join('\n'),
+    })
+  }
   return {}
 }
 
@@ -103,6 +117,19 @@ async function paymentReversed(env, payment) {
   if (paidAgain(payment, await asaas.accountPayments(env, uid))) return log(payment, 'devolvida, mas há um pagamento novo depois')
   const changed = await endAccess(env, uid, new Date())
   if (changed === null) return log(payment, 'devolvida, e a conta não tem vencimento')
+  // Só na primeira vez: o aviso repetido encontra a conta já só para consulta. Antes de apagar a
+  // assinatura, porque se o Asaas falhar ali o aviso volta, e aí a conta já mudou
+  if (changed) {
+    const account = await readAccount(env, uid).catch(() => null)
+    await avisarDono(env, {
+      assunto: `Pagamento devolvido ou contestado: ${account?.name || uid}`,
+      texto: [
+        `Uma cobrança de ${quem(account)} foi devolvida, ou contestada no cartão.`,
+        `Cobrança no Asaas: ${payment.id}, de R$ ${Number(payment.value ?? 0).toFixed(2).replace('.', ',')}.`,
+        'A assinatura foi encerrada, e a conta ficou só para consulta.',
+      ].join('\n'),
+    })
+  }
   // Sem isto, o cartão seria cobrado de novo. As cobranças não pagas somem junto
   for (const sub of await asaas.activeSubscriptions(env, uid)) await asaas.deleteSubscription(env, sub.id)
   return log(payment, `devolvida ou contestada, ${changed ? 'a conta ficou' : 'a conta já estava'} só para consulta`)

@@ -77,6 +77,14 @@ async function billingToken(env) {
   return idToken
 }
 
+/** Cadastro de uma conta, lido pela conta de cobrança, ou null se não existe. Serve para os avisos ao dono. */
+export async function readAccount(env, uid) {
+  const response = await fetch(userUrl(env, uid), { headers: { Authorization: `Bearer ${await billingToken(env)}` } })
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`Firestore: a leitura para cobrança respondeu ${response.status}`)
+  return toAccount(uid, await response.json())
+}
+
 const timestamp = date => ({ timestampValue: date.toISOString() })
 
 /**
