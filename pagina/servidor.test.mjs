@@ -22,7 +22,7 @@ afterEach(() => { globalThis.fetch = realFetch; console.error = realError })
 const admin = (uid, pagoAte) => ({
   role: { stringValue: 'admin' }, tenantId: { stringValue: `esp-${uid}` }, ...(pagoAte && { pagoAte: { timestampValue: new Date(pagoAte).toISOString() } }),
 })
-const page = { slug: 'ana', name: 'Ana Exemplo', city: '', about: '', phone: '00900000000', instagram: '', services: [{ id: 's', name: 'Noiva', price: 300 }], showTimes: false }
+const page = { slug: 'ana', name: 'Ana Exemplo', city: '', about: '', phone: '00900000000', instagram: '', services: [{ id: 's', name: 'Noiva', price: 300 }], showTimes: false, hideFromSearch: false }
 const PHOTO = `/9j/${'AAAA'.repeat(10)}`
 
 const visit = (url, init) => servidor.fetch(new Request(url.startsWith('/') ? `https://teste.workers.dev${url}` : url, init), env)
@@ -54,7 +54,10 @@ test('sem foto no pedido, mantém a atual; com null, tira', async () => {
   await api('ana', 'PUT', { ...page, photo: PHOTO })
   assert.equal((await api('ana', 'PUT', { ...page, name: 'Outro nome' })).pagina.photo, PHOTO)
   assert.equal((await api('ana', 'PUT', { ...page, photo: null })).pagina.photo, null)
-  assert.doesNotMatch(await (await visit('/ana')).text(), /<img/)
+  const html = await (await visit('/ana')).text()
+  assert.doesNotMatch(html, /<img/)
+  // Sem foto, a prévia do link usa a imagem padrão (pagina/public/compartilhar.png)
+  assert.match(html, /<meta property="og:image" content="https:\/\/teste\.workers\.dev\/compartilhar\.png">/)
 })
 
 test('um endereço é de um espaço só, e fica reservado mesmo fora do ar', async () => {
@@ -87,6 +90,27 @@ test('com o domínio, cada página tem o seu endereço', async () => {
   for (const url of ['https://bia.exemplo.com.br/', 'https://suporte.exemplo.com.br/', 'https://a.ana.exemplo.com.br/', 'https://ana.exemplo.com.br/outra']) {
     assert.equal((await visit(url)).status, 404, url)
   }
+})
+
+test('mapa das páginas: só as que estão no ar e não pediram para ficar fora da busca', async () => {
+  env.PAGES_DOMAIN = 'exemplo.com.br'
+  await api('ana', 'PUT', page)
+  await api('bia', 'PUT', { ...page, slug: 'bia', hideFromSearch: true })
+  users.cris = admin('cris')
+  await api('cris', 'PUT', { ...page, slug: 'cris' })
+  await api('cris', 'DELETE')
+  const response = await visit('https://pagina.exemplo.com.br/sitemap.xml'), xml = await response.text()
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('Content-Type'), /^application\/xml/)
+  assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]), ['https://ana.exemplo.com.br/'])
+  assert.match(xml, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/)
+  // Quem pediu para ficar fora continua abrindo pelo link, com o aviso para o Google não mostrar
+  const hidden = await visit('https://bia.exemplo.com.br/')
+  assert.equal(hidden.status, 200)
+  assert.match(await hidden.text(), /<meta name="robots" content="noindex">/)
+  assert.doesNotMatch(await (await visit('https://ana.exemplo.com.br/')).text(), /name="robots"/)
+  // Só no nome do servidor
+  assert.equal((await visit('https://ana.exemplo.com.br/sitemap.xml')).status, 404)
 })
 
 test('a página não executa nada e fica fora das buscas no endereço de teste', async () => {

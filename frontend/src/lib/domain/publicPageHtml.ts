@@ -14,6 +14,8 @@ export interface PageContext {
   url: string
   /** Endereço da foto, ou vazio */
   photo: string
+  /** Imagem da prévia do link (WhatsApp, Instagram) quando não há foto, 1200x630 */
+  shareImage?: string
   /** De onde vêm as fontes: vazio é o próprio endereço */
   assets: string
   /** Horários livres que ainda vão acontecer, por dia, já com a mensagem (ver publicTimes.ts) */
@@ -75,7 +77,7 @@ a.t:hover{background:var(--soft)}
 .more summary::-webkit-details-marker{display:none}
 .more[open] summary{display:none}
 footer{padding:22px 24px;text-align:center;font-size:15px;color:var(--muted);border-top:1px solid var(--soft)}
-footer a{display:inline-block;padding-block:8px}
+footer a{display:inline-block;padding-block:8px;color:var(--mag);font-weight:700}
 .none{display:grid;place-content:center;gap:14px;padding:56px 24px;text-align:center}
 @media(max-width:819.98px){
 .plain{display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:center;align-content:start;padding-inline:24px}
@@ -112,6 +114,53 @@ ${body}
 </html>
 `
 
+/**
+ * O que o Google lê para entender a página (JSON-LD): quem é, a cidade e os serviços com preço, o que ajuda na busca
+ * por região ("maquiadora em <cidade>"). O "<" vira \u003c, para nenhum texto fechar a tag <script> antes da hora.
+ * É um bloco de dados, não código: a política de conteúdo da página (sem script-src) não precisa liberar nada.
+ */
+function structuredData(page: PublicPage, url: string, photo: string): string {
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'HealthAndBeautyBusiness',
+    name: page.name,
+    url: `${url}/`,
+    ...(page.about && { description: page.about }),
+    ...(photo && { image: photo }),
+    ...(page.city && { areaServed: page.city }),
+    ...(page.phone && { telephone: `+55${page.phone}` }),
+    ...(page.instagram && { sameAs: [`https://www.instagram.com/${page.instagram}`] }),
+    ...(page.services.length > 0 && {
+      makesOffer: page.services.map(s => ({
+        '@type': 'Offer',
+        itemOffered: { '@type': 'Service', name: s.name },
+        ...(s.price !== null && { price: s.price.toFixed(2), priceCurrency: 'BRL' }),
+      })),
+    }),
+  }
+  return `\n<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`
+}
+
+/**
+ * O rodapé é o único caminho das clientes até a plataforma: convida outras profissionais a fazer a página.
+ * As visitas que vêm daqui aparecem no Web Analytics do site, em Referers, com o endereço da página.
+ */
+const footer = (platform: string, url: string) => url
+  ? `Página feita com ${platform}<br><a href="${url}">É profissional de beleza? Faça a sua página</a>`
+  : `Página feita com ${platform}`
+
+/** A foto da profissional, ou a imagem padrão: sem imagem, o link chega no WhatsApp só com texto. */
+function shareImage(photo: string, fallback: string, name: string): string {
+  const image = photo || fallback
+  if (!image) return ''
+  return `
+<meta property="og:image" content="${image}">${photo ? '' : `
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">`}
+<meta property="og:image:alt" content="${photo ? `Foto de ${name}` : 'Serviços e horários para agendar'}">
+<meta name="twitter:card" content="summary_large_image">`
+}
+
 export function renderPage(page: PublicPage, context: PageContext): string {
   const name = escapeHtml(page.name), city = escapeHtml(page.city), photo = escapeHtml(context.photo)
   const title = `${name}${city && ` - ${city}`}`
@@ -122,7 +171,7 @@ export function renderPage(page: PublicPage, context: PageContext): string {
 <meta property="og:locale" content="pt_BR">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${summary}">
-<meta property="og:url" content="${context.url}/">${photo && `\n<meta property="og:image" content="${photo}">`}`
+<meta property="og:url" content="${context.url}/">${shareImage(photo, escapeHtml(context.shareImage ?? ''), name)}${structuredData(page, context.url, context.photo)}`
   const link = (href: string, className: string, text: string) =>
     `<a class="${className}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`
 
@@ -159,7 +208,7 @@ ${services.join('\n')}
 `
 
   return document(`<title>${title}</title>
-<meta name="description" content="${summary}">${share}`, `<main class="page${photo ? '' : ' plain'}">
+<meta name="description" content="${summary}">${page.hideFromSearch ? '\n<meta name="robots" content="noindex">' : ''}${share}`, `<main class="page${photo ? '' : ' plain'}">
 <div class="pic">${photo ? `<img src="${photo}" alt="Foto de ${name}">` : `<span aria-hidden="true">${escapeHtml([...page.name][0].toLocaleUpperCase('pt-BR'))}</span>`}</div>
 <div class="who">
 ${city && `<p class="city">${city}</p>\n`}<h1>${name}</h1>
@@ -171,7 +220,7 @@ ${[
 </div>
 </div>
 ${servicesSection}${timesSection}</main>
-<footer>Página feita com ${context.platformUrl ? `<a href="${context.platformUrl}">${platform}</a>` : platform}</footer>`, context)
+<footer>${footer(platform, context.platformUrl)}</footer>`, context)
 }
 
 /** Endereço sem página, ou página fora do ar. */

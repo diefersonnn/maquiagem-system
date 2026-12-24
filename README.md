@@ -353,6 +353,9 @@ não gastam a cota de leituras do Firebase, e o que é público fica separado do
 - **Tirar do ar** guarda a página e o endereço. Com o acesso vencido, a página continua no ar, mas não muda.
 - A página não tem JavaScript. O que a pessoa escreve vira texto (`escapeHtml`), e o navegador recusa qualquer código.
 - O que pode ser publicado está em `domain/publicPage.ts`, e o visual, em `domain/publicPageHtml.ts`.
+- **Busca**: cada página leva os dados que o Google lê (JSON-LD, com a cidade e os serviços) e entra no mapa
+  `pagina.<domínio>/sitemap.xml`, que o robots.txt do site aponta. Quem desliga **Aparecer no Google** ganha `noindex`
+  e sai do mapa, mas a página continua abrindo pelo link. Sem foto, a prévia do link usa `pagina/public/compartilhar.png`.
 
 **Na Cloudflare:** projeto `blush-pagina`. Antes da primeira publicação, inclua a permissão **Conta › D1 › Editar** no token que a Cloudflare usa para publicar (Meu perfil › Tokens de API):
 ele não vem com ela. A primeira publicação cria o banco `blush-paginas`, e o servidor cria a tabela. Em Configurações › Variáveis e segredos,

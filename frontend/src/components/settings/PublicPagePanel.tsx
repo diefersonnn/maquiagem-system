@@ -53,6 +53,7 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
   const [shown, setShown] = useState(() => new Set((saved?.services ?? activeServices).map(s => s.id)))
   const [prices, setPrices] = useState(saved?.services.some(s => s.price !== null) ?? false)
   const [showTimes, setShowTimes] = useState(saved?.showTimes ?? false)
+  const [inSearch, setInSearch] = useState(!saved?.hideFromSearch)
   const [needHours, setNeedHours] = useState(false)
   const [busy, setBusy] = useState<'publish' | 'offline' | 'photo' | null>(null)
   const [error, setError] = useState('')
@@ -63,7 +64,8 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
     slug: toSlug(slug), name, city, about, phone, instagram,
     services: activeServices.filter(s => shown.has(s.id)).map(s => ({ id: s.id, name: s.name, price: prices ? s.price : null })),
     showTimes,
-  }), [slug, name, city, about, phone, instagram, activeServices, shown, prices, showTimes])
+    hideFromSearch: !inSearch,
+  }), [slug, name, city, about, phone, instagram, activeServices, shown, prices, showTimes, inSearch])
 
   /** Há algo aqui, ou em Ajustes › Serviços, que ainda não está no ar */
   const changed = useMemo(() => {
@@ -214,6 +216,19 @@ function PageForm({ state, onChange }: { state: PageState; onChange: (state: Pag
             Sem ele, a página mostraria todos os dias, das 6h às 21h.
           </p>
         )}
+      </section>
+
+      <section className="card p-4 sm:p-5">
+        <div className="flex items-center gap-3">
+          <label htmlFor="pagina-busca" className="flex-1 cursor-pointer">
+            <span className="block font-semibold text-[17px]">Aparecer no Google</span>
+            <span className="block text-[15px] text-muted">
+              Quem procurar o seu nome ou o seu serviço na sua cidade pode achar a página. Desligado, ela só abre por quem
+              tem o link.
+            </span>
+          </label>
+          <Switch id="pagina-busca" checked={inSearch} onChange={setInSearch} label="Aparecer no Google" />
+        </div>
       </section>
 
       <div className="space-y-2">

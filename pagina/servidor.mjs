@@ -3,6 +3,7 @@
  *
  *   GET    ana.<domínio>/       a página (no endereço de teste, /ana)
  *   GET    ana.<domínio>/foto   a foto
+ *   GET    /sitemap.xml         o mapa das páginas para o Google: só as que estão no ar e não pediram para ficar fora
  *   GET    /api/pagina          a página de quem chamou, no ar ou não
  *   PUT    /api/pagina          grava e põe no ar
  *   DELETE /api/pagina          tira do ar
@@ -22,7 +23,7 @@ import { cleanTimes, pageDays, upcomingTimes } from '../frontend/src/lib/domain/
 import {
   chooseCalendar, confirmConnect, disconnect, finishConnect, googleReady, returnPage, linkState, listCalendars, startConnect, syncEvents,
 } from './google.mjs'
-import { pageOfSpace, publicPage, publicPhoto, publish, saveTimes, takeOffline, timesOf } from './banco.mjs'
+import { pageOfSpace, publicPage, publicPhoto, publish, saveTimes, searchablePages, takeOffline, timesOf } from './banco.mjs'
 
 /** Nome que recebe o app: pagina.<domínio>/api/pagina */
 const SERVER_NAME = 'pagina'
@@ -68,11 +69,23 @@ async function visit(env, url) {
       platformUrl: env.PAGES_DOMAIN ? `https://${env.PAGES_DOMAIN}` : '',
       url: link,
       photo: page.hasPhoto ? `${link}/foto?v=${page.updatedAt}` : '',
+      shareImage: `${url.origin}/compartilhar.png`,
       assets: '',
       days: page.showTimes ? pageDays(upcomingTimes(await timesOf(env.DB, page.space), Date.now())) : [],
     })
     : renderMissing('')
   return new Response(html, { status: page ? 200 : 404, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } })
+}
+
+/** O mapa das páginas (pagina.<domínio>/sitemap.xml). O robots.txt do site aponta para ele. */
+async function sitemap(env, url) {
+  const pages = await searchablePages(env.DB)
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${pages.map(p => `<url><loc>${linkTo(p.slug, env, url.origin)}/</loc><lastmod>${new Date(p.updatedAt).toISOString().slice(0, 10)}</lastmod></url>`).join('\n')}
+</urlset>
+`
+  return new Response(xml, { headers: { ...SECURITY, 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } })
 }
 
 /** O espaço que quem chamou pode mudar. */
@@ -198,6 +211,8 @@ export default {
         return Response.json(await handler, { headers })
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') throw new UserError(405, 'Pedido não aceito.')
+      // "sitemap.xml" não serve de endereço de página (tem ponto), então não esconde nenhuma
+      if (slug === 'sitemap.xml' && path === '/') return await sitemap(env, url)
       return await visit(env, url)
     } catch (err) {
       const known = err instanceof UserError

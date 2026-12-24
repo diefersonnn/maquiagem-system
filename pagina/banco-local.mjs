@@ -7,6 +7,7 @@ export function localDb() {
     bind: (...args) => statement(sql, args),
     first: async () => sqlite.prepare(sql).get(...values) ?? null,
     run: async () => sqlite.prepare(sql).run(...values),
+    all: async () => ({ results: sqlite.prepare(sql).all(...values) }),
   })
   return { prepare: sql => statement(sql) }
 }
