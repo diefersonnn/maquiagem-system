@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { addDays, endOfDay, startOfDay } from 'date-fns'
+import { addDays, endOfDay } from 'date-fns'
+import { useToday } from '@/lib/hooks'
 import { useAppointmentsBetween } from '@/lib/live'
 import { useAppointmentViews, useRefData } from '@/lib/refdata'
 import { hasGoogleServer, loadGoogle, pushToGoogle } from '@/lib/googleCalendar'
@@ -34,7 +35,7 @@ export function useGoogleConnected(): boolean {
  */
 function Sync() {
   const ref = useRefData()
-  const [today] = useState(() => startOfDay(new Date()))
+  const today = useToday()
   const query = useAppointmentsBetween(addDays(today, -SYNC_PAST_DAYS), endOfDay(addDays(today, SYNC_FUTURE_DAYS)))
   const views = useAppointmentViews(query.data)
   const [round, setRound] = useState(0)

@@ -1,16 +1,29 @@
 'use client'
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { startOfDay } from 'date-fns'
 import { deviceKey } from './paths'
 
-/** Hora atual, atualizada a cada minuto ("em 25 min", virada do dia). */
+/**
+ * Hora atual, atualizada a cada minuto ("em 25 min", virada do dia) e quando o app volta à tela
+ * (no celular, o relógio para enquanto o app fica em segundo plano).
+ */
 export function useNow(intervalMs = 60_000): Date {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), intervalMs)
-    return () => clearInterval(id)
+    const tick = () => setNow(new Date())
+    const id = setInterval(tick, intervalMs)
+    const onShow = () => { if (document.visibilityState === 'visible') tick() }
+    document.addEventListener('visibilitychange', onShow)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onShow) }
   }, [intervalMs])
   return now
+}
+
+/** Começo do dia de hoje. Muda só na virada do dia, mesmo com o app aberto de um dia para o outro. */
+export function useToday(): Date {
+  const day = startOfDay(useNow()).getTime()
+  return useMemo(() => new Date(day), [day])
 }
 
 /** true enquanto a tela bate com a consulta, ex.: '(min-width: 1024px)' para o computador. */

@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { addDays, endOfDay, startOfDay } from 'date-fns'
+import { useEffect, useMemo } from 'react'
+import { addDays, endOfDay } from 'date-fns'
+import { useToday } from '@/lib/hooks'
 import { useAppointmentsBetween, useBlocksFrom } from '@/lib/live'
 import { hasPages, sendFreeTimes } from '@/lib/pages'
 import { currentTenant } from '@/lib/paths'
@@ -18,7 +19,7 @@ const sent = new Map<string, string>()
  */
 function Sync() {
   const ref = useRefData()
-  const [today] = useState(() => startOfDay(new Date()))
+  const today = useToday()
   const apts = useAppointmentsBetween(today, endOfDay(addDays(today, TIMES_DAYS)))
   const blocks = useBlocksFrom(today)
   const times = useMemo(() => (apts.data && blocks.data
