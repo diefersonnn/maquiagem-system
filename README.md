@@ -532,6 +532,11 @@ Mudança que afete direitos ou preço precisa de aviso a quem já usa, com 30 di
 Outra alternativa sem custo: o `firebase.json` já deixa o site pronto para o Firebase Hosting
 (`firebase deploy --only hosting --project producao`).
 
+## Incidentes
+
+O que fazer quando o app sai do ar, a cota do banco acaba, o Asaas para, dados somem, uma chave vaza ou há vazamento
+de dados pessoais (prazos da ANPD e modelo de registro): veja [INCIDENTES.md](INCIDENTES.md).
+
 ## Segurança: cabeçalhos e política de conteúdo
 
 - Cada página do app leva uma política de segurança de conteúdo (CSP) numa `<meta>`, gravada pelo `frontend/csp.mjs` logo
