@@ -245,7 +245,8 @@ aviso de vencimento leva ao WhatsApp do suporte. Contas sem vencimento não veem
 
 **No Asaas:** cadastre uma chave Pix (sem ela, a cobrança sai como boleto), crie a chave de API e o webhook para
 `https://cobranca.meubrush.com.br/asaas`, com um token de 32 caracteres ou mais e estes eventos: `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`,
-`PAYMENT_REFUNDED`, `PAYMENT_PARTIALLY_REFUNDED` e `PAYMENT_CHARGEBACK_REQUESTED`.
+`PAYMENT_REFUNDED`, `PAYMENT_PARTIALLY_REFUNDED`, `PAYMENT_CHARGEBACK_REQUESTED`, `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` e
+`PAYMENT_OVERDUE` (os dois últimos avisam o cartão recusado).
 Quem paga vê na fatura o nome, o CPF ou CNPJ e o e-mail da conta do Asaas.
 
 **Na Cloudflare:** no projeto `blush-cobranca`, em Configurações › Variáveis e segredos:
@@ -257,7 +258,7 @@ Quem paga vê na fatura o nome, o CPF ou CNPJ e o e-mail da conta do Asaas.
 | `ASAAS_KEY` | segredo | chave de API do Asaas |
 | `ASAAS_WEBHOOK_TOKEN` | segredo | o token do webhook |
 | `BILLING_EMAIL` e `BILLING_PASSWORD` | segredo | a conta de cobrança no Firebase |
-| `AVISO_EMAIL` | segredo | quem recebe o aviso de cadastro novo. Sem ele, o aviso não sai |
+| `AVISO_EMAIL` | segredo | quem recebe os avisos ao dono: cadastro novo, cancelamento, cartão recusado e devolução. Sem ele, nada sai |
 
 Para o aviso de cadastro sair, a Cloudflare também precisa de: **Email Service › Envio** com o domínio `meubrush.com.br` (ela cria
 registros só em `cf-bounce`, sem mexer no e-mail que o domínio já recebe) e o endereço do `AVISO_EMAIL` verificado em
