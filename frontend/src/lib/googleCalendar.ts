@@ -11,6 +11,17 @@ export const hasGoogleServer = PAGES_URL !== ''
 
 export type ShowInEvent = 'nome' | 'servico'
 
+/** Minutos antes do atendimento em que o Google avisa. null: o padrão da agenda dela. */
+export type Reminder = null | 15 | 30 | 60 | 120 | 1440
+export const REMINDER_OPTIONS: { value: Reminder; label: string }[] = [
+  { value: null, label: 'Como estiver na agenda do Google' },
+  { value: 15, label: '15 minutos antes' },
+  { value: 30, label: '30 minutos antes' },
+  { value: 60, label: '1 hora antes' },
+  { value: 120, label: '2 horas antes' },
+  { value: 1440, label: '1 dia antes' },
+]
+
 export interface GoogleState {
   disponivel: boolean
   conectado: boolean
@@ -18,6 +29,8 @@ export interface GoogleState {
   agenda: string
   nomeAgenda: string
   mostrar: ShowInEvent
+  /** Servidor antigo não manda: vale como null */
+  lembrete?: Reminder
 }
 
 export interface GoogleCalendarOption {
@@ -51,8 +64,8 @@ export function saveConnect(pending: PendingConnect | null) {
   } catch { /* sem espaço: confirma só enquanto a tela estiver aberta */ }
 }
 export const loadGoogleCalendars = () => callServer<{ agendas: GoogleCalendarOption[] }>(url('/google/agendas'), 'GET')
-export const chooseGoogleCalendar = (agenda: string, nomeAgenda: string, mostrar: ShowInEvent) =>
-  callServer<GoogleState>(url('/google'), 'PUT', { agenda, nomeAgenda, mostrar })
+export const chooseGoogleCalendar = (agenda: string, nomeAgenda: string, mostrar: ShowInEvent, lembrete: Reminder) =>
+  callServer<GoogleState>(url('/google'), 'PUT', { agenda, nomeAgenda, mostrar, lembrete })
 export const disconnectGoogle = () => {
   forgetSent()
   return callServer<GoogleState>(url('/google'), 'DELETE')

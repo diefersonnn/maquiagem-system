@@ -39,6 +39,8 @@ const PENDING_MINUTES = 10
 
 /** 'nome': "Ana Souza · Noiva"; 'servico': só "Noiva", para as colegas não verem o nome das clientes. */
 const SHOW = ['nome', 'servico']
+/** Minutos antes do atendimento em que o Google Agenda avisa. null: o padrão da agenda da pessoa. */
+export const REMINDERS = [15, 30, 60, 120, 1440]
 
 const oauthUrl = env => env.GOOGLE_OAUTH_URL ?? 'https://oauth2.googleapis.com'
 const calendarUrl = env => env.GOOGLE_CALENDAR_URL ?? 'https://www.googleapis.com/calendar/v3'
@@ -231,6 +233,7 @@ export async function confirmConnect(env, space, body) {
     calendar: previous?.calendar ?? 'primary',
     calendarName: previous?.calendarName ?? '',
     show: previous?.show ?? 'nome',
+    reminder: previous?.reminder ?? null,
   })
   return linkState(env, space)
 }
@@ -243,6 +246,7 @@ export async function linkState(env, space) {
     agenda: link?.calendar ?? '',
     nomeAgenda: link?.calendarName ?? '',
     mostrar: link?.show ?? 'nome',
+    lembrete: link?.reminder ?? null,
   }
 }
 
@@ -267,7 +271,10 @@ export async function chooseCalendar(env, space, body) {
   const show = SHOW.includes(body?.mostrar) ? body.mostrar : null
   if (!calendar || calendar.length > 300 || !show) throw new UserError(400, 'Escolha a agenda e o que aparece no evento.')
   const name = typeof body.nomeAgenda === 'string' ? body.nomeAgenda.trim().slice(0, 120) : ''
-  await saveGoogleLink(env.DB, space, { ...link, calendar, calendarName: name, show })
+  // Sem o campo (app antigo), o lembrete fica como estava
+  const reminder = body.lembrete === undefined ? link.reminder ?? null : cleanReminder(body.lembrete)
+  if (reminder === undefined) throw new UserError(400, 'Escolha quando o Google deve avisar.')
+  await saveGoogleLink(env.DB, space, { ...link, calendar, calendarName: name, show, reminder })
   return linkState(env, space)
 }
 
@@ -283,8 +290,14 @@ export function cleanEvent(raw) {
   return { id, start, minutes, client: text(raw.cliente, 120), service: text(raw.servico, 120) }
 }
 
+/** null (padrão da agenda), um dos REMINDERS, ou undefined se veio outra coisa. */
+export function cleanReminder(value) {
+  if (value === null) return null
+  return REMINDERS.includes(value) ? value : undefined
+}
+
 /** O evento como vai para o Google. Telefone, valores e anotações nunca vão. */
-export function googleEvent(event, show) {
+export function googleEvent(event, show, reminder = null) {
   const title = show === 'nome' && event.client
     ? `${event.client} · ${event.service || 'Atendimento'}`
     : event.service || 'Atendimento'
@@ -295,6 +308,10 @@ export function googleEvent(event, show) {
     end: { dateTime: new Date(event.start.getTime() + event.minutes * 60_000).toISOString() },
     status: 'confirmed',
     source: { title: 'Blush', url: 'https://meubrush.com.br' },
+    // Aviso no celular pelo próprio Google Agenda (notificação), sem depender da configuração da agenda
+    reminders: reminder === null
+      ? { useDefault: true }
+      : { useDefault: false, overrides: [{ method: 'popup', minutes: reminder }] },
   }
 }
 
@@ -318,7 +335,7 @@ export async function syncEvents(env, space, body) {
 
   for (const event of cleaned) {
     const id = eventId(event.id)
-    const payload = googleEvent(event, link.show)
+    const payload = googleEvent(event, link.show, link.reminder ?? null)
     // Atualizar primeiro: se já existe (até cancelado antes), volta a valer com os dados novos
     let response = await fetch(`${base}/${id}?sendUpdates=none`, { method: 'PUT', headers, body: JSON.stringify(payload) })
     if (response.status === 404) {

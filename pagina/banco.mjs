@@ -41,6 +41,18 @@ const GOOGLE_PENDING_TABLE = `CREATE TABLE IF NOT EXISTS google_pending (
   created_at INTEGER NOT NULL
 )`
 
+/**
+ * Coluna que chegou depois da tabela. Na primeira vez cria; nas outras o banco responde que
+ * já existe, e segue. Assim nenhuma mudança precisa ser feita à mão no D1.
+ */
+async function addColumn(db, table, column) {
+  try {
+    await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column}`).run()
+  } catch (err) {
+    if (!/duplicate column/i.test(String(err?.message ?? err))) throw err
+  }
+}
+
 /** Uma vez a cada vez que o servidor liga. É o que dispensa criar as tabelas à mão. */
 const ready = new WeakMap()
 async function open(db) {
@@ -49,6 +61,7 @@ async function open(db) {
       await db.prepare(TABLE).run()
       await db.prepare(TIMES_TABLE).run()
       await db.prepare(GOOGLE_TABLE).run()
+      await addColumn(db, 'google_links', 'reminder INTEGER')
       await db.prepare(GOOGLE_PENDING_TABLE).run()
     })().catch(err => { ready.delete(db); throw err }))
   }
@@ -123,14 +136,18 @@ export async function takePendingGoogle(db, id, since) {
 
 export async function googleLinkOf(db, space) {
   const row = await (await open(db)).prepare('SELECT * FROM google_links WHERE space = ?').bind(space).first()
-  return row && { email: row.email, refresh: row.refresh, calendar: row.calendar, calendarName: row.calendar_name, show: row.show }
+  return row && {
+    email: row.email, refresh: row.refresh, calendar: row.calendar, calendarName: row.calendar_name, show: row.show,
+    reminder: row.reminder ?? null,
+  }
 }
 
-export async function saveGoogleLink(db, space, { email, refresh, calendar, calendarName, show }) {
-  await (await open(db)).prepare(`INSERT INTO google_links (space, email, refresh, calendar, calendar_name, show, updated_at)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (space) DO UPDATE SET
-    email = ?2, refresh = ?3, calendar = ?4, calendar_name = ?5, show = ?6, updated_at = ?7`)
-    .bind(space, email, refresh, calendar, calendarName, show, Date.now()).run()
+/** reminder: minutos antes do atendimento para o Google avisar; null deixa o padrão da agenda. */
+export async function saveGoogleLink(db, space, { email, refresh, calendar, calendarName, show, reminder = null }) {
+  await (await open(db)).prepare(`INSERT INTO google_links (space, email, refresh, calendar, calendar_name, show, reminder, updated_at)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (space) DO UPDATE SET
+    email = ?2, refresh = ?3, calendar = ?4, calendar_name = ?5, show = ?6, reminder = ?7, updated_at = ?8`)
+    .bind(space, email, refresh, calendar, calendarName, show, reminder, Date.now()).run()
 }
 
 export async function deleteGoogleLink(db, space) {
