@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addNote, cleanNotes, cleanNoteText, NOTES_MAX, removeNote, type ClientNote } from './notes'
+import { addNote, cleanNotes, cleanNoteText, NOTES_MAX, planAddNote, type ClientNote } from './notes'
 
 const day = (d: number) => new Date(2026, 11, d, 10)
 const asDate = (v: unknown) => (v instanceof Date ? v : null)
@@ -23,9 +23,14 @@ describe('anotações', () => {
     expect(next[0].id).toBe('z')
   })
 
-  it('tira uma', () => {
-    const list = addNote(addNote([], 'a', day(1), 'a'), 'b', day(2), 'b')
-    expect(removeNote(list, 'a').map(n => n.id)).toEqual(['b'])
+  it('ao anotar, grava só a nova e as que passaram de 100', () => {
+    const list = addNote([], 'a', day(1), 'a')
+    expect(planAddNote(list, 'b', day(2), 'b')).toEqual({ added: { id: 'b', at: day(2), text: 'b' }, dropped: [] })
+    expect(planAddNote(list, '   ', day(2), 'b')).toEqual({ added: null, dropped: [] })
+    const full: ClientNote[] = Array.from({ length: NOTES_MAX }, (_, i) => ({ id: `n${i}`, at: new Date(2026, 0, 1, 0, i), text: 'x' }))
+    const plan = planAddNote(full, 'nova', day(20), 'nova')
+    expect(plan.added?.id).toBe('nova')
+    expect(plan.dropped.map(n => n.id)).toEqual(['n0'])
   })
 
   it('lê do banco ignorando o que estiver estragado', () => {

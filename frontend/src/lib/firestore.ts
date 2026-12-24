@@ -9,7 +9,7 @@
  * Nada aqui grava sozinho: toda gravação parte de um toque da usuária.
  */
 import {
-  deleteDoc, doc, getDocs, getDocsFromCache, limit, orderBy, query, serverTimestamp,
+  arrayRemove, arrayUnion, deleteDoc, doc, getDocs, getDocsFromCache, limit, orderBy, query, serverTimestamp,
   setDoc, Timestamp, updateDoc, where, writeBatch,
   type DocumentData, type DocumentSnapshot, type Query, type QueryDocumentSnapshot, type WriteBatch,
 } from 'firebase/firestore'
@@ -32,7 +32,7 @@ import { fullName, healthConsent } from './domain/clients'
 import { cleanTags } from './domain/tags'
 import { cleanQuantity } from './domain/stock'
 import type { ImportRow } from './domain/importContacts'
-import { addNote, cleanNotes, removeNote, type ClientNote } from './domain/notes'
+import { cleanNotes, planAddNote, type ClientNote } from './domain/notes'
 import { anonymizedClientFields, planAnonymize } from './domain/anonymize'
 import { STARTER_PAYMENT_METHODS } from './domain/starter'
 import { accessState, READ_ONLY_MESSAGE, type Subscription } from './domain/subscription'
@@ -396,20 +396,27 @@ export async function importClients(rows: ImportRow[], onProgress?: (done: numbe
 
 // ─── Anotações com data ──────────────────────────────────────────────────────
 
-function writeLog(clientId: string, log: ClientNote[]) {
-  return commit(() => updateDoc(tenantDoc('clients', clientId), {
-    log: log.map(n => ({ id: n.id, at: Timestamp.fromDate(n.at), text: n.text })),
-    updatedAt: serverTimestamp(),
-  }))
+// Cada anotação entra e sai sozinha (arrayUnion/arrayRemove), sem regravar a lista: assim uma
+// anotação feita em outro aparelho, ou num aparelho sem internet, nunca apaga a outra.
+const storedNote = (n: ClientNote) => ({ id: n.id, at: Timestamp.fromDate(n.at), text: n.text })
+
+function changeLog(clientId: string, change: ReturnType<typeof arrayUnion>) {
+  return commit(() => updateDoc(tenantDoc('clients', clientId), { log: change, updatedAt: serverTimestamp() }))
 }
 
-/** Anota no topo da lista (a data é a do aparelho, para funcionar sem internet). */
-export function addClientNote(client: Client, text: string) {
-  return writeLog(client.id, addNote(client.log ?? [], text, new Date(), doc(col('clients')).id))
+/** Anota no topo da lista (a data é a do aparelho, para funcionar sem internet). Passando de 100, as mais antigas saem. */
+export async function addClientNote(client: Client, text: string) {
+  const { added, dropped } = planAddNote(client.log ?? [], text, new Date(), doc(col('clients')).id)
+  if (!added) return 'saved' as const
+  const result = await changeLog(client.id, arrayUnion(storedNote(added)))
+  if (dropped.length) changeLog(client.id, arrayRemove(...dropped.map(storedNote))).catch(() => { /* sai na próxima anotação */ })
+  return result
 }
 
 export function deleteClientNote(client: Client, noteId: string) {
-  return writeLog(client.id, removeNote(client.log ?? [], noteId))
+  const note = (client.log ?? []).find(n => n.id === noteId)
+  if (!note) return Promise.resolve('saved' as const)
+  return changeLog(client.id, arrayRemove(storedNote(note)))
 }
 
 /** Só exclui quem não tem atendimento: assim o histórico nunca fica sem dona. */
