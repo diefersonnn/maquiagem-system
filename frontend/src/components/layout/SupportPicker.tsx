@@ -8,12 +8,14 @@ import { Avatar, EmptyState, ErrorState, Loading } from '@/components/ui/bits'
 import { logout } from '@/lib/auth'
 import { errorMessage } from '@/lib/firestore'
 import { enterTenant, loadSupportSpaces } from '@/lib/support'
-import { addSpace, filterSpaces, SUPPORT_HOURS, type SupportSpace } from '@/lib/domain/support'
+import { addSpace, filterSpaces, inSituation, SITUATION_FILTERS, SUPPORT_HOURS, type SituationFilter, type SupportSpace } from '@/lib/domain/support'
 import { lastAccessLabel } from '@/lib/domain/lastAccess'
 import { accessLabel } from '@/lib/domain/subscription'
 import { TENANT_TEXTS } from '@/lib/domain/tenantType'
 import { formatCurrency } from '@/lib/utils'
 import SubscriptionSheet from './SubscriptionSheet'
+
+const FILTER_IDS = Object.keys(SITUATION_FILTERS) as SituationFilter[]
 
 const situation = (s: SupportSpace) =>
   `${accessLabel(s.paidUntil, new Date())}${s.monthlyPrice ? ` · ${formatCurrency(s.monthlyPrice)} por mês` : ''}`
@@ -23,6 +25,7 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
   const [spaces, setSpaces] = useState<SupportSpace[] | null>(null)
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<SituationFilter>('todos')
   const [entering, setEntering] = useState<string | null>(null)
   const [enterError, setEnterError] = useState('')
   const [paying, setPaying] = useState<SupportSpace | null>(null)
@@ -45,7 +48,9 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
     }
   }
 
-  const found = spaces && filterSpaces(spaces, search)
+  const now = new Date()
+  const count = (f: SituationFilter) => spaces?.filter(s => inSituation(s, f, now)).length ?? 0
+  const found = spaces && filterSpaces(spaces, search).filter(s => inSituation(s, filter, now))
 
   return (
     <main className="max-w-md mx-auto min-h-dvh px-5 py-10">
@@ -77,11 +82,19 @@ export default function SupportPicker({ uid, name, email }: { uid: string; name:
             />
           </div>
 
+          <div role="group" aria-label="Filtrar pela situação da assinatura" className="flex flex-wrap gap-2 mt-3">
+            {FILTER_IDS.map(f => (
+              <button key={f} type="button" className="chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                {SITUATION_FILTERS[f]}{f !== 'todos' && <span className="num"> ({count(f)})</span>}
+              </button>
+            ))}
+          </div>
+
           {enterError && <p role="alert" className="mt-3 rounded-2xl bg-goldbg text-goldink px-4 py-3 text-[15px]">{enterError}</p>}
 
           <div className="card overflow-hidden divide-y divide-line mt-4">
             {found.length === 0 ? (
-              <EmptyState icon={DoorClosed} title="Nenhum espaço encontrado" text={search ? 'Confira o nome ou o e-mail.' : undefined} />
+              <EmptyState icon={DoorClosed} title="Nenhum espaço encontrado" text={search ? 'Confira o nome ou o e-mail.' : filter !== 'todos' ? 'Nenhuma conta nesta situação agora.' : undefined} />
             ) : found.map(s => (
               <div key={s.id}>
                 <button
