@@ -22,6 +22,8 @@ import { isOpen } from '@/lib/domain/status'
 import { capitalize } from '@/lib/domain/text'
 import StatusTag from './StatusTag'
 import { HoldButton } from '@/components/ui/HoldButton'
+import { useGoogleConnected } from '@/components/layout/GoogleSync'
+import { rememberDeleted } from '@/lib/googleCalendar'
 
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -41,6 +43,7 @@ export default function AppointmentSheet({
   onEdit: (apt: AppointmentView, focus?: 'date') => void
 }) {
   const ref = useRefData()
+  const google = useGoogleConnected()
   const now = useNow()
   const { busy, run, setStatus } = useStatusWrite()
   const { data, loading } = useAppointment(id)
@@ -82,6 +85,8 @@ export default function AppointmentSheet({
             busy={busy === 'delete'}
             hint="Segure o botão para excluir o atendimento. A receita dele também sai do Caixa."
             onConfirm={async () => {
+              // Sai do Google também, mesmo que outro aparelho tenha mandado o evento
+              if (google) rememberDeleted(view.id, view.date)
               if (await run('delete', () => deleteAppointment(view.id), 'Atendimento excluído')) onClose()
             }}
           >
