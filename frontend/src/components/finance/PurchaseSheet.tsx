@@ -13,6 +13,7 @@ import { useRefData } from '@/lib/refdata'
 import { withCurrent } from './categories'
 import { cleanQuantity } from '@/lib/domain/stock'
 import { HoldButton } from '@/components/ui/HoldButton'
+import { FieldError, useFieldError } from '@/components/ui/FieldError'
 
 function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => void }) {
   const { texts } = useRefData()
@@ -26,19 +27,21 @@ function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => 
   const [quantity, setQuantity] = useState(item?.quantity != null ? String(item.quantity) : '')
   const [minQuantity, setMinQuantity] = useState(item?.minQuantity != null ? String(item.minQuantity) : '')
   const [error, setError] = useState('')
+  const field = useFieldError()
   const dirty = useChanged([name, value, day, category, notes, quantity, minQuantity])
 
   const submit = async () => {
     setError('')
+    field.clear()
     const amount = parseMoney(value)
     const date = parseDateInput(day)
-    if (!name.trim()) return setError('Informe o produto')
-    if (amount === null || amount <= 0) return setError('Informe um valor maior que zero')
-    if (!date) return setError('Informe a data da compra')
+    if (!name.trim()) return field.fail('purchase-name', 'Informe o produto')
+    if (amount === null || amount <= 0) return field.fail('purchase-value', 'Informe um valor maior que zero')
+    if (!date) return field.fail('purchase-day', 'Informe a data da compra')
     const qty = cleanQuantity(quantity), min = cleanQuantity(minQuantity)
-    if (quantity.trim() && qty === null) return setError('Unidades: use um número inteiro de 0 a 9999')
-    if (minQuantity.trim() && min === null) return setError('Aviso: use um número inteiro de 0 a 9999')
-    if (min !== null && qty === null) return setError('Para avisar, informe as unidades')
+    if (quantity.trim() && qty === null) return field.fail('purchase-qty', 'Unidades: use um número inteiro de 0 a 9999')
+    if (minQuantity.trim() && min === null) return field.fail('purchase-min', 'Aviso: use um número inteiro de 0 a 9999')
+    if (min !== null && qty === null) return field.fail('purchase-qty', 'Para avisar, informe as unidades')
     const ok = await run('save', () => savePurchase({ name, value: amount, day: date, category, notes: notes || null, quantity: qty, minQuantity: min }, item),
       item ? 'Compra atualizada' : 'Compra lançada, com a saída no Caixa')
     if (ok) onClose()
@@ -75,33 +78,38 @@ function PurchaseForm({ item, onClose }: { item?: InventoryItem; onClose: () => 
         </div>
       }
     >
-      <div className="space-y-5 pt-1">
+      <div className="space-y-5 pt-1" onChange={field.onEdit}>
         <div>
           <label className="label" htmlFor="purchase-name">Produto</label>
-          <input id="purchase-name" className="input" value={name} onChange={e => setName(e.target.value)} placeholder={`Ex.: ${texts.examples.purchase}`} />
+          <input id="purchase-name" {...field.props('purchase-name')} className="input" value={name} onChange={e => setName(e.target.value)} placeholder={`Ex.: ${texts.examples.purchase}`} />
+          <FieldError id="purchase-name">{field.of('purchase-name')}</FieldError>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="label" htmlFor="purchase-value">Valor</label>
             <div className="relative">
               <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted">R$</span>
-              <input id="purchase-value" className="input pl-11 num" inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder="0" />
+              <input id="purchase-value" {...field.props('purchase-value')} className="input pl-11 num" inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder="0" />
             </div>
+            <FieldError id="purchase-value">{field.of('purchase-value')}</FieldError>
           </div>
           <div>
             <label className="label" htmlFor="purchase-day">Data</label>
-            <input id="purchase-day" type="date" className="input" value={day} onChange={e => setDay(e.target.value)} />
+            <input id="purchase-day" {...field.props('purchase-day')} type="date" className="input" value={day} onChange={e => setDay(e.target.value)} />
+            <FieldError id="purchase-day">{field.of('purchase-day')}</FieldError>
           </div>
         </div>
         <div>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="label" htmlFor="purchase-qty">{item ? 'Unidades que restam' : 'Unidades'}</label>
-              <input id="purchase-qty" className="input num" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)} placeholder="Opcional" />
+              <input id="purchase-qty" {...field.props('purchase-qty')} className="input num" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)} placeholder="Opcional" />
+              <FieldError id="purchase-qty">{field.of('purchase-qty')}</FieldError>
             </div>
             <div>
               <label className="label" htmlFor="purchase-min">Avisar com</label>
-              <input id="purchase-min" className="input num" inputMode="numeric" value={minQuantity} onChange={e => setMinQuantity(e.target.value)} placeholder="Ex.: 1" />
+              <input id="purchase-min" {...field.props('purchase-min')} className="input num" inputMode="numeric" value={minQuantity} onChange={e => setMinQuantity(e.target.value)} placeholder="Ex.: 1" />
+              <FieldError id="purchase-min">{field.of('purchase-min')}</FieldError>
             </div>
           </div>
           <p className="hint">Com unidades, o produto entra no estoque e o botão “Usei 1” vai baixando. A tela Hoje avisa quando chegar no número de aviso.</p>

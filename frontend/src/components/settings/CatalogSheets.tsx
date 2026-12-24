@@ -8,6 +8,7 @@ import { useRefData } from '@/lib/refdata'
 import { useWrite } from '@/lib/useWrite'
 import { moneyInput, parseMoney } from '@/lib/domain/money'
 import { cleanDuration, formatDuration } from '@/lib/domain/slots'
+import { FieldError, useFieldError } from '@/components/ui/FieldError'
 
 export function ServiceSheet({ service, initial, onClose }: {
   service?: Service
@@ -21,15 +22,17 @@ export function ServiceSheet({ service, initial, onClose }: {
   const [price, setPrice] = useState(service ? moneyInput(service.price) : '')
   const [duration, setDuration] = useState(service?.duration ? String(service.duration) : initial ? String(initial.duration) : '')
   const [error, setError] = useState('')
+  const field = useFieldError()
   const dirty = useChanged([name, price, duration])
 
   const submit = async () => {
     setError('')
+    field.clear()
     const value = parseMoney(price)
-    if (!name.trim()) return setError('Informe o nome do serviço')
-    if (value === null) return setError('Informe o preço (pode ser 0)')
+    if (!name.trim()) return field.fail('service-name', 'Informe o nome do serviço')
+    if (value === null) return field.fail('service-price', 'Informe o preço (pode ser 0)')
     const minutes = duration.trim() ? cleanDuration(Number(duration)) : null
-    if (duration.trim() && minutes === null) return setError('A duração vai de 5 a 720 minutos')
+    if (duration.trim() && minutes === null) return field.fail('service-duration', 'A duração vai de 5 a 720 minutos')
     if (await run('save', () => saveService({ name, price: value, duration: minutes }, service?.id), service ? 'Serviço atualizado' : 'Serviço criado')) onClose()
   }
 
@@ -61,24 +64,26 @@ export function ServiceSheet({ service, initial, onClose }: {
         </div>
       }
     >
-      <div className="space-y-5 pt-1">
+      <div className="space-y-5 pt-1" onChange={field.onEdit}>
         <div>
           <label className="label" htmlFor="service-name">Nome</label>
-          <input id="service-name" className="input" value={name} onChange={e => setName(e.target.value)} placeholder={`Ex.: ${texts.examples.service}`} />
+          <input id="service-name" {...field.props('service-name')} className="input" value={name} onChange={e => setName(e.target.value)} placeholder={`Ex.: ${texts.examples.service}`} />
+          <FieldError id="service-name">{field.of('service-name')}</FieldError>
         </div>
         <div>
           <label className="label" htmlFor="service-price">Preço</label>
           <div className="relative w-44">
             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted">R$</span>
-            <input id="service-price" className="input pl-11 num" inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} placeholder="0" />
+            <input id="service-price" {...field.props('service-price')} className="input pl-11 num" inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} placeholder="0" />
           </div>
+          <FieldError id="service-price">{field.of('service-price')}</FieldError>
           <p className="hint">Sugerido no agendamento; dá para mudar o valor em cada atendimento.</p>
         </div>
         <div>
           <label className="label" htmlFor="service-duration">Duração</label>
           <div className="flex items-center gap-3">
             <input
-              id="service-duration"
+              id="service-duration" {...field.props('service-duration')}
               className="input w-28 num"
               inputMode="numeric"
               value={duration}
@@ -87,6 +92,7 @@ export function ServiceSheet({ service, initial, onClose }: {
             />
             <span className="text-[15px] text-muted">min{cleanDuration(Number(duration)) ? ` · ${formatDuration(Number(duration))}` : ''}</span>
           </div>
+          <FieldError id="service-duration">{field.of('service-duration')}</FieldError>
           <p className="hint">Quanto tempo ocupa na agenda. Em branco, vale o intervalo entre atendimentos.</p>
         </div>
         {service && !service.active && (
@@ -103,11 +109,13 @@ export function PaymentMethodSheet({ method, onClose }: { method?: PaymentMethod
   const { busy, run } = useWrite()
   const [name, setName] = useState(method?.name ?? '')
   const [error, setError] = useState('')
+  const field = useFieldError()
   const dirty = useChanged(name)
 
   const submit = async () => {
     setError('')
-    if (!name.trim()) return setError('Informe o nome')
+    field.clear()
+    if (!name.trim()) return field.fail('pm-name', 'Informe o nome')
     if (await run('save', () => savePaymentMethod(name, method?.id), method ? 'Forma de pagamento atualizada' : 'Forma de pagamento criada')) onClose()
   }
 
@@ -139,10 +147,11 @@ export function PaymentMethodSheet({ method, onClose }: { method?: PaymentMethod
         </div>
       }
     >
-      <div className="space-y-4 pt-1">
+      <div className="space-y-4 pt-1" onChange={field.onEdit}>
         <div>
           <label className="label" htmlFor="pm-name">Nome</label>
-          <input id="pm-name" className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Ex.: Pix" />
+          <input id="pm-name" {...field.props('pm-name')} className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Ex.: Pix" />
+          <FieldError id="pm-name">{field.of('pm-name')}</FieldError>
         </div>
         <p className="text-[15px] text-muted">
           Desativar tira a forma das opções, mas o histórico continua mostrando o nome.

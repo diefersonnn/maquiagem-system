@@ -13,9 +13,11 @@ import BrandMark from '@/components/ui/BrandMark'
 import { errorProps, FieldError, focusField } from '@/components/ui/FieldError'
 import PasswordInput from '@/components/ui/PasswordInput'
 
+const WRONG_CREDENTIALS = 'E-mail ou senha incorretos'
+
 function loginError(err: unknown): string {
   const code = (err as { code?: string } | null)?.code
-  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') return 'E-mail ou senha incorretos'
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') return WRONG_CREDENTIALS
   return authErrorMessage(err, 'Não foi possível entrar. Tente de novo.')
 }
 
@@ -43,6 +45,8 @@ export default function LoginPage() {
     return first !== null
   }
 
+  const wrongCredentials = error === WRONG_CREDENTIALS && !missing.password
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
@@ -56,8 +60,11 @@ export default function LoginPage() {
       await login(email.trim(), password)
       router.replace('/dashboard')
     } catch (err) {
-      setError(loginError(err))
       setLoading(false)
+      // E-mail ou senha errados: a senha fica marcada, ligada ao aviso, e com o foco para digitar de novo
+      const message = loginError(err)
+      flushSync(() => setError(message))
+      if (message === WRONG_CREDENTIALS) focusField(document.getElementById('login-password'))
     }
   }
 
@@ -105,10 +112,10 @@ export default function LoginPage() {
           </div>
           <div>
             <label className="label" htmlFor="login-password">Senha</label>
-            <PasswordInput id="login-password" value={password} onChange={v => { setPassword(v); setMissing(m => ({ ...m, password: undefined })) }} autoComplete="current-password" error={missing.password} />
+            <PasswordInput id="login-password" value={password} onChange={v => { setPassword(v); setMissing(m => ({ ...m, password: undefined })) }} autoComplete="current-password" error={missing.password ?? (wrongCredentials ? error : undefined)} />
             <FieldError id="login-password">{missing.password}</FieldError>
           </div>
-          {error && <p className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
+          {error && <p id={wrongCredentials ? 'login-password-erro' : undefined} className="text-[15px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
           <button type="submit" aria-busy={loading} className="btn-primary w-full" disabled={loading}>
             {loading ? 'Um instante…' : 'Entrar'}
           </button>
