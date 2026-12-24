@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Cake, ChevronLeft, ChevronRight, Search, Tag, UserPlus, Users, X } from 'lucide-react'
@@ -12,6 +12,8 @@ import ClientFormSheet from '@/components/clients/ClientFormSheet'
 import MessageButton from '@/components/clients/MessageButton'
 import { useCompletedAppointments, useOpenAppointments } from '@/lib/live'
 import { useRefData } from '@/lib/refdata'
+import { saveVisitCount } from '@/lib/firestore'
+import { needsRecount } from '@/lib/domain/visits'
 import { useDebounced, useNow } from '@/lib/hooks'
 import { clearClientSearch, setClientSearch, useClientSearch } from '@/lib/clientSearch'
 import { cn } from '@/lib/utils'
@@ -84,16 +86,27 @@ function AllClients({ query, month }: { query: string; month: number }) {
 
 function WinBack({ query, now }: { query: string; now: Date }) {
   const ref = useRefData()
-  const completed = useCompletedAppointments()
+  // A contagem pronta (settings/visitas) basta. Só lê todos os atendimentos feitos quando ela
+  // nunca foi feita ou tem mais de um mês, e grava o resultado para as próximas aberturas.
+  const recount = ref.ready && needsRecount(ref.visits, now)
+  const completed = useCompletedAppointments(recount)
   const open = useOpenAppointments()
+  const counted = useMemo(() => (completed.data ? visitStats(completed.data) : null), [completed.data])
+  const saved = useRef(false)
+  useEffect(() => {
+    if (!counted || !recount || ref.support || saved.current) return
+    saved.current = true
+    saveVisitCount(counted).catch(err => console.error('Contagem de visitas não gravada', err))
+  }, [counted, recount, ref.support])
+  const stats = !ref.ready ? null : recount ? counted : ref.visits?.stats ?? null
 
   const list = useMemo(() => {
-    if (!completed.data || !open.data) return null
+    if (!stats || !open.data) return null
     const scheduled = new Set(open.data.filter(a => a.date.getTime() >= now.getTime()).map(a => a.clientId))
-    return winBackList(ref.clients, visitStats(completed.data), now, { exclude: scheduled })
+    return winBackList(ref.clients, stats, now, { exclude: scheduled })
       .filter(x => matchesClient(x.client, query))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [completed.data, open.data, ref.clients, query, now.toDateString()])
+  }, [stats, open.data, ref.clients, query, now.toDateString()])
 
   if (completed.error || open.error) return <ErrorState />
   if (!list) return <Loading className="py-10" />
