@@ -24,6 +24,8 @@ export const metadata: Metadata = {
     apple: '/icons/apple-touch-icon.png',
   },
   formatDetection: { telephone: false },
+  // O app é a tela de entrar: quem procura o Blush no Google deve cair no site (meubrush.com.br)
+  robots: { index: false, follow: false },
 }
 
 // Zoom liberado: sem maximumScale nem userScalable (os campos têm 16 px, então o iPhone não amplia sozinho)
