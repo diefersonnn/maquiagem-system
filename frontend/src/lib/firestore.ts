@@ -282,6 +282,8 @@ export function errorMessage(err: unknown, fallback = 'Não foi possível salvar
   const code = (err as { code?: unknown } | null)?.code
   if (code === 'permission-denied') return 'O banco recusou o pedido (permissão). Confira as regras do Firestore.'
   if (code === 'unavailable') return 'Sem conexão com o Firebase. Verifique a internet.'
+  // Cota diária do plano grátis (50 mil leituras, 20 mil gravações). Volta à meia-noite do Pacífico
+  if (code === 'resource-exhausted') return 'O limite diário do banco acabou. Volta sozinho de madrugada, entre 4h e 5h. O que você já salvou está guardado.'
   if (err instanceof Error && err.message && typeof code !== 'string') return err.message
   return fallback
 }
