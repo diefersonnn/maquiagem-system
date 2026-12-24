@@ -139,6 +139,14 @@ service cloud.firestore {
         && mudaSo(['ultimoAcesso'])
         && request.resource.data.ultimoAcesso == request.time;
 
+      // A profissional confirma que leu a versão nova dos termos. Só a versão (uma data) e a hora do servidor.
+      allow update: if request.auth != null && request.auth.uid == uid
+        && resource.data.role == 'admin'
+        && mudaSo(['termos', 'termosEm'])
+        && request.resource.data.termos is string
+        && request.resource.data.termos.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.termosEm == request.time;
+
       // O suporte muda o vencimento da assinatura e o preço combinado. Sem pagoAte, o acesso não vence.
       // O Asaas não cobra menos que R$ 10,00.
       allow update: if ehSuporte()
@@ -203,8 +211,46 @@ service cloud.firestore {
         function daLista() {
           return colecao in ['clients', 'appointments', 'financials', 'inventory', 'services', 'paymentMethods', 'settings', 'blocks'];
         }
+        // Tipos e tamanhos dos campos principais. Campo ausente ou nulo passa (cadastros antigos e
+        // campos opcionais), e campo novo também: só o que existe com tipo errado é recusado.
+        function dados() {
+          return request.resource.data;
+        }
+        function texto(campo, maximo) {
+          return dados().get(campo, null) == null || (dados()[campo] is string && dados()[campo].size() <= maximo);
+        }
+        function numero(campo) {
+          return dados().get(campo, null) == null || dados()[campo] is number;
+        }
+        function data(campo) {
+          return dados().get(campo, null) == null || dados()[campo] is timestamp;
+        }
+        function lista(campo, maximo) {
+          return dados().get(campo, null) == null || (dados()[campo] is list && dados()[campo].size() <= maximo);
+        }
+        function atendimentoValido() {
+          return data('date') && texto('status', 20) && numero('value') && numero('deposit') && numero('duration')
+            && texto('clientId', 200) && texto('serviceId', 200) && texto('paymentMethodId', 200)
+            && texto('clientName', 200) && texto('serviceName', 2000) && texto('notes', 5000) && lista('services', 30);
+        }
+        function lancamentoValido() {
+          return data('date') && texto('type', 20) && numero('value') && texto('description', 1000) && texto('category', 200)
+            && texto('clientId', 200) && texto('appointmentId', 200) && texto('inventoryId', 200) && texto('paymentMethodId', 200);
+        }
+        function clienteValido() {
+          return texto('firstName', 200) && texto('lastName', 200) && texto('phone', 40) && texto('instagram', 200)
+            && texto('facebook', 200) && texto('birthday', 10) && texto('skinType', 200) && texto('allergies', 5000)
+            && texto('preferences', 5000) && texto('notes', 5000) && lista('tags', 50) && lista('log', 100);
+        }
+        function conteudoValido() {
+          return (colecao != 'appointments' || atendimentoValido())
+            && (colecao != 'financials' || lancamentoValido())
+            && (colecao != 'clients' || clienteValido());
+        }
+
         allow read: if daLista() && podeLer(tenantId);
-        allow write: if daLista() && podeGravar(tenantId);
+        allow create, update: if daLista() && podeGravar(tenantId) && conteudoValido();
+        allow delete: if daLista() && podeGravar(tenantId);
       }
     }
 
