@@ -54,8 +54,35 @@ function ownerValues(owner) {
   }
 }
 
+/**
+ * O que o Google lê para entender a página (JSON-LD): o nome do site e o app com os preços dos planos.
+ * O "<" vira \u003c, para nenhum texto fechar a tag <script> antes da hora.
+ */
+export function structuredData({ SITE_URL }) {
+  const offer = (plan, name) => ({ '@type': 'Offer', name, price: plan.price.toFixed(2), priceCurrency: 'BRL' })
+  const data = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'WebSite', name: PLATFORM_NAME, url: `${SITE_URL}/`, inLanguage: 'pt-BR' },
+      {
+        '@type': 'SoftwareApplication',
+        name: PLATFORM_NAME,
+        url: `${SITE_URL}/`,
+        image: `${SITE_URL}/compartilhar.png`,
+        description: 'Agenda, ficha de clientes e caixa para maquiadoras e esteticistas, no celular e no computador.',
+        applicationCategory: 'BusinessApplication',
+        operatingSystem: 'Android, iOS, Windows, macOS',
+        inLanguage: 'pt-BR',
+        offers: [offer(PLANS.mensal, 'Plano mensal'), offer(PLANS.anual, 'Plano anual')],
+      },
+    ],
+  }
+  return JSON.stringify(data).replace(/</g, '\\u003c')
+}
+
 export function pageValues({ INSTAGRAM, APP_URL, SITE_URL, OWNER }) {
   return {
+    DADOS: structuredData({ SITE_URL }),
     NOME: PLATFORM_NAME,
     FRASE: PLATFORM_TAGLINE,
     LETRA: PLATFORM_NAME[0],

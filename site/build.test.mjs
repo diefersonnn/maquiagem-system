@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { configProblems, DOCUMENTS, fill, pages, pageValues } from './build.mjs'
+import { configProblems, DOCUMENTS, fill, pages, pageValues, structuredData } from './build.mjs'
 
 const OWNER = {
   RESPONSAVEL_NOME: 'Pessoa de Exemplo',
@@ -77,4 +77,13 @@ test('o nome da plataforma vem só do brand.ts, e o texto não tem travessão', 
 
 test('cada texto tem a sua página, com as fontes e os ícones', () => {
   for (const [, path] of sources[1].matchAll(/(?:url\(|href=")\/([\w/.-]+\.\w+)/g)) assert.ok(existsSync(new URL(`public/${path}`, import.meta.url)), path)
+})
+
+test('os dados para o Google têm os mesmos preços do app e não fecham o <script>', () => {
+  const html = pages(ok)['index.html']
+  const json = /<script type="application\/ld\+json">([^<]*)<\/script>/.exec(html)[1]
+  const app = JSON.parse(json)['@graph'].find(item => item['@type'] === 'SoftwareApplication')
+  assert.deepEqual(app.offers.map(offer => offer.price), ['39.90', '418.80'])
+  assert.equal(app.url, 'https://exemplo.com.br/')
+  assert.doesNotMatch(structuredData({ SITE_URL: 'https://exemplo.com.br/</script>' }), /</)
 })
