@@ -18,6 +18,8 @@ import {
 import type { Appointment, Financial, InventoryItem } from '@/types'
 import type { Block } from './domain/workingHours'
 import { useAgenda } from './agenda'
+import { useRefData } from './refdata'
+import { useSyncedCollection } from './syncedCollection'
 import { isOpen } from './domain/status'
 
 export interface LiveResult<T> {
@@ -143,8 +145,18 @@ export function useFinancialsBetween(start: Date | null, end: Date | null): Live
   return useLiveQuery(key, () => queries.financialsBetween(start as Date, end as Date), toFinancial)
 }
 
+const INVENTORY_SYNC = { name: 'estoque', collection: 'inventory' as const, full: () => [queries.inventory()], checkCount: true }
+
+/** Compras do estoque, da mais nova para a mais antiga, lidas "só o que mudou" (ver syncedCollection.ts). */
 export function useInventory(enabled = true): LiveResult<InventoryItem[]> {
-  return useLiveQuery(enabled ? 'inventory' : null, queries.inventory, toInventoryItem)
+  const { deleted } = useRefData()
+  const { docs, error } = useSyncedCollection(enabled, INVENTORY_SYNC)
+  const data = useMemo(() => docs
+    ?.map(toInventoryItem)
+    .filter((i): i is InventoryItem => !!i && !deleted.has(i.id))
+    .sort((a, b) => b.purchaseDate.getTime() - a.purchaseDate.getTime()), [docs, deleted])
+  if (!enabled) return { data: undefined, error: null, loading: false }
+  return { data, error, loading: data === undefined && !error }
 }
 
 export function useAppointment(id: string | null): LiveResult<Appointment | null> {

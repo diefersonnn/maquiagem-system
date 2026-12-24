@@ -790,5 +790,7 @@ export function deletePurchase(item: InventoryItem) {
   const batch = writeBatch(db)
   batch.delete(tenantDoc('inventory', item.id))
   if (item.financialId) batch.delete(tenantDoc('financials', item.financialId))
+  // Anota a exclusão: os outros aparelhos só pedem ao banco o que mudou (ver lib/live.ts, useInventory)
+  batch.set(tenantDoc('settings', DELETED_DOC), { v: { [item.id]: serverTimestamp() } }, { merge: true })
   return commit(() => batch.commit())
 }
