@@ -18,11 +18,12 @@ const read = path => readFileSync(here(path), 'utf8')
 export const DOCUMENTS = { termos: 'Termos de uso', privacidade: 'Política de privacidade' }
 
 /** O que falta para o site ir ao ar. Não mostra os valores: eles são dados pessoais, e isto vai para o registro do build. */
-export function configProblems({ INSTAGRAM, APP_URL, SITE_URL, OWNER }) {
+export function configProblems({ INSTAGRAM, APP_URL, SITE_URL, PAGES_URL, OWNER }) {
   const problems = []
   if (!/^[a-z0-9._]{1,30}$/i.test(INSTAGRAM)) problems.push('INSTAGRAM: usuário do Instagram, sem @.')
   if (!/^https:\/\/[^/]+$/.test(APP_URL)) problems.push('APP_URL: endereço do app, com https:// e sem barra no fim.')
   if (!/^https:\/\/[^/]+$/.test(SITE_URL)) problems.push('SITE_URL: endereço desta página, com https:// e sem barra no fim.')
+  if (!/^https:\/\/[^/]+$/.test(PAGES_URL)) problems.push('PAGES_URL: endereço do servidor das páginas, com https:// e sem barra no fim.')
   if (!OWNER.RESPONSAVEL_NOME.trim()) problems.push('RESPONSAVEL_NOME (variável): nome completo ou razão social.')
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(OWNER.RESPONSAVEL_EMAIL.trim())) problems.push('RESPONSAVEL_EMAIL (variável): e-mail de contato.')
   return problems
@@ -111,6 +112,27 @@ export function pages(config) {
   }
 }
 
+/**
+ * Arquivos para os buscadores: o mapa do site e o robots.txt, que aponta para ele e para o mapa das páginas das
+ * profissionais (gerado pelo servidor das páginas, só com quem está no ar e não pediu para ficar fora da busca).
+ */
+export function searchFiles({ SITE_URL, PAGES_URL }) {
+  const urls = ['/', ...Object.keys(DOCUMENTS).map(name => `/${name}`)]
+  return {
+    'sitemap.xml': `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map(path => `<url><loc>${SITE_URL}${path}</loc></url>`).join('\n')}
+</urlset>
+`,
+    'robots.txt': `User-agent: *
+Allow: /
+
+Sitemap: ${SITE_URL}/sitemap.xml
+Sitemap: ${PAGES_URL}/sitemap.xml
+`,
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const problems = configProblems(config)
   if (problems.length > 0 && !process.argv.includes('--previa')) {
@@ -120,6 +142,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   rmSync(here('out'), { recursive: true, force: true })
   mkdirSync(here('out'))
   cpSync(here('public'), here('out'), { recursive: true })
-  for (const [name, html] of Object.entries(pages(config))) writeFileSync(here(`out/${name}`), html)
+  for (const [name, text] of Object.entries({ ...pages(config), ...searchFiles(config) })) writeFileSync(here(`out/${name}`), text)
   console.log(`Site gerado em site/out${problems.length > 0 ? ' (prévia, não publique)' : ''}`)
 }

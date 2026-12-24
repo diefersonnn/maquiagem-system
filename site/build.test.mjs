@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { configProblems, DOCUMENTS, fill, pages, pageValues, structuredData } from './build.mjs'
+import { configProblems, DOCUMENTS, fill, pages, pageValues, searchFiles, structuredData } from './build.mjs'
 
 const OWNER = {
   RESPONSAVEL_NOME: 'Pessoa de Exemplo',
   RESPONSAVEL_EMAIL: 'contato@exemplo.com.br',
 }
-const ok = { INSTAGRAM: 'conta.exemplo', APP_URL: 'https://app.exemplo.com.br', SITE_URL: 'https://exemplo.com.br', OWNER }
+const ok = { INSTAGRAM: 'conta.exemplo', APP_URL: 'https://app.exemplo.com.br', SITE_URL: 'https://exemplo.com.br', PAGES_URL: 'https://pagina.exemplo.com.br', OWNER }
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 const sources = ['index.html', 'documento.html', ...Object.keys(DOCUMENTS).map(name => `textos/${name}.html`)].map(read)
 
 test('o site só vai ao ar com tudo preenchido', () => {
   const empty = Object.fromEntries(Object.keys(OWNER).map(key => [key, '']))
   assert.deepEqual(configProblems(ok), [])
-  assert.equal(configProblems({ INSTAGRAM: '', APP_URL: '', SITE_URL: '', OWNER: empty }).length, 5)
+  assert.equal(configProblems({ INSTAGRAM: '', APP_URL: '', SITE_URL: '', PAGES_URL: '', OWNER: empty }).length, 6)
   assert.equal(configProblems({ ...ok, INSTAGRAM: '@conta' }).length, 1)
   assert.equal(configProblems({ ...ok, SITE_URL: 'https://exemplo.com.br/' }).length, 1)
   assert.equal(configProblems({ ...ok, OWNER: { ...OWNER, RESPONSAVEL_EMAIL: 'sem arroba' } }).length, 1)
@@ -86,4 +86,13 @@ test('os dados para o Google têm os mesmos preços do app e não fecham o <scri
   assert.deepEqual(app.offers.map(offer => offer.price), ['39.90', '418.80'])
   assert.equal(app.url, 'https://exemplo.com.br/')
   assert.doesNotMatch(structuredData({ SITE_URL: 'https://exemplo.com.br/</script>' }), /</)
+})
+
+test('o mapa do site tem todas as páginas, e o robots.txt aponta para os dois mapas', () => {
+  const files = searchFiles(ok)
+  const locs = [...files['sitemap.xml'].matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1])
+  assert.deepEqual(locs, ['https://exemplo.com.br/', 'https://exemplo.com.br/termos', 'https://exemplo.com.br/privacidade'])
+  assert.match(files['robots.txt'], /^Sitemap: https:\/\/exemplo\.com\.br\/sitemap\.xml$/m)
+  assert.match(files['robots.txt'], /^Sitemap: https:\/\/pagina\.exemplo\.com\.br\/sitemap\.xml$/m)
+  assert.ok(existsSync(new URL('public/favicon.ico', import.meta.url)))
 })
