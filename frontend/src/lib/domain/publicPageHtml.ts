@@ -245,10 +245,9 @@ ${servicesSection}${timesSection}</main>
 <footer>${footer(platform, context.platformUrl)}</footer>`, context)
 }
 
-const footer = (context: Pick<PageContext, 'platform' | 'platformUrl'>) => {
-  const platform = escapeHtml(context.platform)
-  return `<footer>Página feita com ${context.platformUrl ? `<a href="${context.platformUrl}">${platform}</a>` : platform}</footer>`
-}
+/** Rodapé das telas do pedido de horário: o mesmo convite da página. */
+const bookingFooter = (context: Pick<PageContext, 'platform' | 'platformUrl'>) =>
+  `<footer>${footer(escapeHtml(context.platform), context.platformUrl)}</footer>`
 
 /** Formulário do pedido de horário, sem JavaScript. Os campos voltam preenchidos quando algo falta. */
 export function renderBookingForm(
@@ -282,7 +281,7 @@ ${options.join('\n')}
 <a class="b" href="${escapeHtml(context.url || '.')}/">Voltar</a>
 </form>
 </main>
-${footer(context)}`, context)
+${bookingFooter(context)}`, context)
 }
 
 /** Pedido enviado. */
@@ -294,7 +293,7 @@ export function renderBookingSent(page: PublicPage, context: Omit<PageContext, '
 <p>O horário só fica marcado depois da confirmação.</p>
 <a class="b" href="${escapeHtml(context.url || '.')}/">Voltar para a página</a>
 </main>
-${footer(context)}`, context)
+${bookingFooter(context)}`, context)
 }
 
 const capitalizeFirst = (text: string) => text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
