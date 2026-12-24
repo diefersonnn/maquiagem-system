@@ -162,3 +162,15 @@ test('horários livres: só dia e hora, e só aparecem quando a página mostra',
   await put('bia', { horarios: [] })
   assert.equal((await (await visit('/ana')).text()).match(/class="t"/g)?.length, 1)
 })
+
+test('saúde: responde ok com o banco, e 500 sem dizer o motivo quando falta algo', async () => {
+  console.error = () => {}
+  const ok = await visit('/api/saude')
+  assert.equal(ok.status, 200)
+  assert.deepEqual(await ok.json(), { ok: true })
+  const missing = await servidor.fetch(new Request('https://teste.workers.dev/api/saude'), { ...env, APP_ORIGIN: '' })
+  assert.equal(missing.status, 500)
+  assert.deepEqual(await missing.json(), { ok: false })
+  const broken = await servidor.fetch(new Request('https://teste.workers.dev/api/saude'), { ...env, DB: { prepare: () => ({ first: async () => { throw new Error('D1 fora') } }) } })
+  assert.equal(broken.status, 500)
+})

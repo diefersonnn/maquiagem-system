@@ -8,6 +8,7 @@
  *   DELETE /api/pagina          tira do ar
  *   PUT    /api/horarios        troca os horários livres (só dia e hora) que a página mostra
  *   ...    /api/google/...      atendimentos no Google Agenda (ver google.mjs)
+ *   GET    /api/saude           { ok: true } se as variáveis estão certas e o banco responde, para o monitor
  *
  * O suporte usa os mesmos três, com ?espaco=, e só no espaço em que entrou.
  */
@@ -152,10 +153,24 @@ async function manage(env, request, url) {
   return { pagina: await pageOfSpace(env.DB, space), molde: linkTo('{}', env, url.origin) }
 }
 
+/** Para o monitor (.github/workflows/monitor.yml). Não diz o motivo da falha: ele fica no registro. */
+async function health(env) {
+  const headers = { 'Cache-Control': 'no-store' }
+  try {
+    if (!env.FIREBASE_PROJECT_ID || !env.APP_ORIGIN) throw new Error('Faltam variáveis: FIREBASE_PROJECT_ID e APP_ORIGIN')
+    await env.DB.prepare('SELECT 1').first()
+    return Response.json({ ok: true }, { headers })
+  } catch (err) {
+    console.error(`Saúde: ${err.message}`)
+    return Response.json({ ok: false }, { status: 500, headers })
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     const { slug, path } = target(url, env.PAGES_DOMAIN)
+    if (slug === 'api' && path === '/saude' && request.method === 'GET') return health(env)
     // O Google volta numa navegação do navegador, não numa chamada do app
     if (slug === 'api' && path === '/google/volta' && googleReady(env) && env.APP_ORIGIN) {
       return finishConnect(env, url).catch(err => {

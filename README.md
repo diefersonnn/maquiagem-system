@@ -477,6 +477,9 @@ Cada merge na `main` publica os quatro projetos na Cloudflare, em `meubrush.com.
 - No DNS ficam dois registros `AAAA`, com o proxy ligado e o valor `100::`: `@` e `*`. Esse valor não leva a lugar nenhum:
   quem responde é sempre um dos projetos. O certificado grátis cobre um nível só: `ana.<domínio>`, e não `www.ana.<domínio>`.
 - Se o build falhar, a versão anterior continua no ar. Para voltar uma versão: projeto › Deployments › versão anterior › Rollback.
+- O workflow **Monitor** (`.github/workflows/monitor.yml`) abre o app, o site e a rota de saúde dos servidores a cada 15 minutos,
+  e, depois de cada merge no app, espera o commit novo aparecer em `app.meubrush.com.br/versao.json`. Se falhar, o GitHub manda
+  e-mail. Nada é gravado no repositório.
 - Nunca publique do computador com `wrangler deploy`: o build daqui aponta para o banco de testes.
 
 Tudo no plano grátis: arquivos estáticos não têm limite de acessos
