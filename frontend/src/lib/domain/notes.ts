@@ -25,8 +25,17 @@ export function addNote(list: ClientNote[], text: string, at: Date, id: string):
   return [{ id, at, text: clean }, ...list].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, NOTES_MAX)
 }
 
-export function removeNote(list: ClientNote[], id: string): ClientNote[] {
-  return list.filter(n => n.id !== id)
+/**
+ * O que gravar ao anotar: a anotação nova e as mais antigas que saem por passar de 100.
+ * Cada uma entra e sai sozinha no banco, para não apagar o que outro aparelho anotou.
+ */
+export function planAddNote(list: ClientNote[], text: string, at: Date, id: string): { added: ClientNote | null; dropped: ClientNote[] } {
+  const next = addNote(list, text, at, id)
+  const kept = new Set(next.map(n => n.id))
+  return {
+    added: next.find(n => n.id === id) ?? null,
+    dropped: list.filter(n => !kept.has(n.id)),
+  }
 }
 
 /** Lê a lista do banco (datas já convertidas): descarta o que estiver estragado e ordena. */
