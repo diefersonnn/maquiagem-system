@@ -21,7 +21,7 @@ const PLAN_IDS = Object.keys(PLANS) as PlanId[]
 const CANCEL_REASON_IDS = Object.keys(CANCEL_REASONS) as CancelReason[]
 const PERIOD: Record<PlanId, string> = { mensal: 'por mês', anual: 'por ano' }
 const PAY_WITH: { id: PayWith; label: string; hint: string }[] = [
-  { id: 'pix', label: 'Pix', hint: 'O app avisa quando estiver perto de vencer, e você paga cada cobrança pelo Pix.' },
+  { id: 'pix', label: 'Pix', hint: 'O app avisa 5 dias antes de vencer, e você paga cada cobrança pelo Pix.' },
   { id: 'cartao', label: 'Cartão de crédito', hint: 'Renova sozinho. O número do cartão você digita só na página do Asaas, e não fica no app.' },
 ]
 const RETRY = 'A cobrança não respondeu. Tente de novo daqui a pouco.'

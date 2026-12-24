@@ -44,9 +44,16 @@ function fakeAsaas() {
       db.payments = db.payments.filter(p => p.subscription !== id || p.status !== 'PENDING')
       return { deleted: true, id }
     },
-    'GET /payments': (q, _body, id) => (id
-      ? db.payments.find(p => p.id === id)
-      : list(db.payments.filter(p => p.externalReference === q.get('externalReference')))),
+    'GET /payments': (q, _body, id) => {
+      if (id) return db.payments.find(p => p.id === id)
+      // Lista de todas as contas, como o lembrete do Pix pede
+      if (q.has('billingType')) {
+        return list(db.payments.filter(p => p.billingType === q.get('billingType') && p.status === q.get('status')
+          && p.dueDate >= q.get('dueDate[ge]') && p.dueDate <= q.get('dueDate[le]')))
+      }
+      return list(db.payments.filter(p => p.externalReference === q.get('externalReference')))
+    },
+    'GET /webhooks': () => list([]),
   }
   db.charge = (sub, dueDate) => {
     const id = `pay_${Math.random().toString(36).slice(2)}`
@@ -243,6 +250,27 @@ describe('servidor de cobrança', () => {
     expect(await notify(renewal, SECRET, 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED')).toBe(200)
     expect(sent).toEqual([])
     expect(pix.billingType).toBe('PIX')
+  })
+
+  it('lembrete do Pix: o dono recebe quem vence em 3 dias e quem venceu ontem, e o cartão fica de fora', async () => {
+    const inDays = n => new Date(Date.now() + n * DAY).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+    await call(ana, 'POST', order)
+    db.payments[0].dueDate = inDays(3)
+    await servidor.scheduled({}, env)
+    expect(sent.map(m => m.subject)).toEqual(['Lembrete do Pix: 1 pessoa para avisar'])
+    expect(sent[0].text).toContain(`Oi, Ana! A assinatura do Blush vence em ${inDays(3).split('-').reverse().join('/')}. Para pagar no Pix: ${db.payments[0].invoiceUrl}`)
+
+    // Venceu ontem: entra como vencido. No cartão, ou de outro dia, não entra
+    sent.length = 0
+    Object.assign(db.payments[0], { dueDate: inDays(-1), status: 'OVERDUE' })
+    await servidor.scheduled({}, env)
+    expect(sent[0].text).toContain('venceu em')
+    sent.length = 0
+    Object.assign(db.payments[0], { billingType: 'CREDIT_CARD' })
+    await servidor.scheduled({}, env)
+    Object.assign(db.payments[0], { billingType: 'PIX', dueDate: inDays(4), status: 'PENDING' })
+    await servidor.scheduled({}, env)
+    expect(sent).toEqual([])
   })
 
   it('com um ano pago, dá para assinar de novo e pagar adiantado; com mais que isso, não', async () => {

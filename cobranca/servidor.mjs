@@ -15,6 +15,7 @@ import * as asaas from './asaas.mjs'
 import { avisarDono, quem } from './aviso.mjs'
 import { signupNotice } from './cadastro.mjs'
 import { configProblem } from './config.mjs'
+import { lembretePix } from './lembrete.mjs'
 import { RefusedError, UserError } from './erro.mjs'
 import { callerAccount, endAccess, readAccount, saveAccess } from './firebase.mjs'
 import { appError } from './erros.mjs'
@@ -266,6 +267,12 @@ export default {
           'feito nesses dias não mudou o vencimento da conta.',
         ].join('\n'),
       })
+    }
+    // O lembrete não pode atrapalhar a fila: um erro aqui fica só no registro
+    try {
+      console.log(`Lembrete do Pix: ${await lembretePix(env)} pessoa(s)`)
+    } catch (err) {
+      console.error(`Lembrete do Pix não saiu. ${err.message}`)
     }
   },
 }

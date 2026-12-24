@@ -12,7 +12,7 @@
 export const GRACE_DAYS = 5
 
 /** Dias antes do vencimento em que o aviso aparece. */
-export const NOTICE_DAYS = 3
+export const NOTICE_DAYS = 5
 
 /** Teste grátis: dias de acesso que a aprovação do cadastro já dá. */
 export const TRIAL_DAYS = 14

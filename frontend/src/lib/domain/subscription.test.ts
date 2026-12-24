@@ -21,9 +21,9 @@ describe('acesso por assinatura', () => {
     expect(accessLabel(null, far)).toBe('Sem vencimento')
   })
 
-  it('avisa a partir de 3 dias antes, contando pelo calendário', () => {
-    expect(notice(at(6, 23))).toBeNull()
-    expect(notice(at(7, 0))?.title).toBe('O acesso vence em 3 dias')
+  it('avisa a partir de 5 dias antes, contando pelo calendário', () => {
+    expect(notice(at(4, 23))).toBeNull()
+    expect(notice(at(5, 0))?.title).toBe('O acesso vence em 5 dias')
     expect(notice(at(9, 23))?.title).toBe('O acesso vence amanhã')
     expect(notice(at(10, 1))).toEqual({
       state: 'ending', title: 'O acesso vence hoje', text: 'Para continuar gravando, pague a assinatura até 10/01/2027.',
@@ -152,5 +152,6 @@ describe('teste grátis', () => {
   it('fora do teste, nada muda', () => {
     expect(notice(at(3))).toBeNull()
     expect(notice(at(8))?.title).toBe('O acesso vence em 2 dias')
+    expect(notice(at(5))?.title).toBe('O acesso vence em 5 dias')
   })
 })
