@@ -17,6 +17,7 @@ import { avisarDono, quem } from './aviso.mjs'
 import { signupNotice } from './cadastro.mjs'
 import { configProblem } from './config.mjs'
 import { lembretePix } from './lembrete.mjs'
+import { baixarPrecos } from './precos.mjs'
 import { RefusedError, UserError } from './erro.mjs'
 import { callerAccount, endAccess, readAccount, saveAccess } from './firebase.mjs'
 import { appError } from './erros.mjs'
@@ -271,7 +272,12 @@ export default {
         ].join('\n'),
       })
     }
-    // O lembrete não pode atrapalhar a fila: um erro aqui fica só no registro
+    // O preço e o lembrete não podem atrapalhar a fila: um erro aqui fica só no registro
+    try {
+      console.log(`Preço novo aplicado: ${await baixarPrecos(env)} assinatura(s)`)
+    } catch (err) {
+      console.error(`Preço novo não foi aplicado. ${err.message}`)
+    }
     try {
       console.log(`Lembrete do Pix: ${await lembretePix(env)} pessoa(s)`)
     } catch (err) {

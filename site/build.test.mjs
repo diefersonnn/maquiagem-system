@@ -50,7 +50,7 @@ test('com o cadastro fechado, nada leva a ele; aberto, os botões levam', () => 
 
 test('o preço é o mesmo do app', () => {
   const { MENSAL, ANUAL, ANUAL_POR_MES } = pageValues(ok)
-  assert.deepEqual([MENSAL, ANUAL, ANUAL_POR_MES], ['R$&nbsp;39,90', 'R$&nbsp;418,80', 'R$&nbsp;34,90'])
+  assert.deepEqual([MENSAL, ANUAL, ANUAL_POR_MES], ['R$&nbsp;34,90', 'R$&nbsp;358,80', 'R$&nbsp;29,90'])
 })
 
 test('os dados do responsável entram como texto', () => {
@@ -83,7 +83,7 @@ test('os dados para o Google têm os mesmos preços do app e não fecham o <scri
   const html = pages(ok)['index.html']
   const json = /<script type="application\/ld\+json">([^<]*)<\/script>/.exec(html)[1]
   const app = JSON.parse(json)['@graph'].find(item => item['@type'] === 'SoftwareApplication')
-  assert.deepEqual(app.offers.map(offer => offer.price), ['39.90', '418.80'])
+  assert.deepEqual(app.offers.map(offer => offer.price), ['34.90', '358.80'])
   assert.equal(app.url, 'https://exemplo.com.br/')
   assert.doesNotMatch(structuredData({ SITE_URL: 'https://exemplo.com.br/</script>' }), /</)
 })

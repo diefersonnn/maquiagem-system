@@ -10,7 +10,8 @@
   "preview_urls": false,
   // As variáveis são preenchidas no painel da Cloudflare. Sem isto, cada publicação as apagaria
   "keep_vars": true,
-  // Todo dia, às 6h de Brasília: religa a fila de avisos do Asaas, se ela tiver parado
+  // Todo dia, às 6h de Brasília: religa a fila de avisos do Asaas, se ela tiver parado, e baixa
+  // para o preço atual as assinaturas que pagam mais que ele (precos.mjs)
   "triggers": { "crons": ["0 9 * * *"] },
   // Guarda o registro (avisos do Asaas e erros do app) para ver depois em Workers › blush-cobranca › Logs.
   // Grátis até 200 mil linhas por dia; cada linha fica 3 dias.

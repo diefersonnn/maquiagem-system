@@ -236,10 +236,13 @@ O vencimento fica em `pagoAte`, no cadastro da conta (`users/{uid}`): o fim do �
 
 | Plano | Preço |
 |---|---|
-| Mensal | R$ 39,90 |
-| Anual | R$ 418,80 (R$ 34,90 por mês) |
+| Mensal | R$ 34,90 |
+| Anual | R$ 358,80 (R$ 29,90 por mês) |
 
 Os preços ficam em `PLANS`, no `subscription.ts`, e a apresentação mostra os mesmos. Quem tem `precoMensal` paga esse valor e só usa o mensal.
+Se um preço baixar, quem já assina paga o novo a partir da próxima cobrança: todo dia, o servidor de cobrança baixa as
+assinaturas ativas que estão acima do preço do plano (`cobranca/precos.mjs`) e manda ao dono a lista do que mudou. Preço
+combinado não muda, e nenhum preço sobe sozinho.
 O Asaas não cobra menos que R$ 10,00: o mínimo (`MIN_PRICE`) vale na tela do suporte, no servidor e nas regras.
 
 A pasta `cobranca/` é um servidor pequeno na Cloudflare. O app não consegue fazer isso sozinho:
@@ -307,7 +310,7 @@ As regras estão nos termos de uso (`site/textos/termos.html`). Os pedidos chega
    - até 7 dias depois do primeiro pagamento da assinatura: tudo;
    - mensal, depois disso: nada, e o acesso continua até o vencimento;
    - anual, depois disso: o valor pago menos os meses usados, pelo preço do mensal na data da contratação. Mês começado conta
-     inteiro. Com 4 meses: 418,80 - 4 x 39,90 = R$ 259,20. A partir do 11º mês, não sobra nada.
+     inteiro. Com 4 meses: 358,80 - 4 x 34,90 = R$ 219,20. A partir do 11º mês, não sobra nada.
 3. No Asaas, abra a cobrança e use **Estornar**, com esse valor. O Asaas não devolve as taxas dele: para devolver tudo,
    a conta precisa ter saldo para cobrir a diferença.
 4. Pronto. Quando o estorno termina, a conta fica só para consulta e a assinatura é cancelada, sozinhas. Confira na
