@@ -33,6 +33,20 @@ export async function activeSubscriptions(env, uid) {
   return (await call(env, 'GET', `/subscriptions?${byAccount(uid)}&status=ACTIVE&limit=20`)).data
 }
 
+/** Todas as assinaturas ativas, de todas as contas, de 100 em 100. */
+export async function activeAll(env) {
+  const all = []
+  for (let offset = 0; ; offset += 100) {
+    const page = await call(env, 'GET', `/subscriptions?status=ACTIVE&limit=100&offset=${offset}`)
+    all.push(...(page?.data ?? []))
+    if (!page?.hasMore) return all
+  }
+}
+
+/** Muda o valor das próximas cobranças e das que ainda não foram pagas. */
+export const updateSubscriptionValue = (env, id, value) =>
+  call(env, 'PUT', `/subscriptions/${id}`, { value, updatePendingPayments: true })
+
 export const subscription = (env, id) => call(env, 'GET', `/subscriptions/${id}`)
 export const payment = (env, id) => call(env, 'GET', `/payments/${encodeURIComponent(id)}`)
 export const createSubscription = (env, data) => call(env, 'POST', '/subscriptions', data)

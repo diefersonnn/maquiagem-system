@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { asaasUrl, configProblem, REQUIRED_VARS } from './config.mjs'
 import { mensagemLembrete } from './lembrete.mjs'
+import { acimaDoPreco, baixarPrecos } from './precos.mjs'
 import servidor from './servidor.mjs'
 import { endedLater, isPaid, isReversed, paidAgain, reversalDay } from './situacao.mjs'
 
@@ -186,7 +187,7 @@ test('religa só a nossa fila de avisos, e só se parou', async () => {
   const log = console.log; console.log = () => {}
   await servidor.scheduled({}, { ...env, AVISO_EMAIL: 'dono@exemplo.com', EMAIL_AVISO: { send: async m => sent.push(m) } })
   console.log = log
-  assert.deepEqual(calls, ['GET /v3/webhooks', 'PUT /v3/webhooks/parada', 'GET /v3/payments', 'GET /v3/payments'])
+  assert.deepEqual(calls, ['GET /v3/webhooks', 'PUT /v3/webhooks/parada', 'GET /v3/subscriptions', 'GET /v3/payments', 'GET /v3/payments'])
   assert.deepEqual(sent.map(m => m.subject), ['A fila de avisos do Asaas tinha parado'])
 })
 
@@ -229,4 +230,44 @@ test('lembrete do Pix: só sai com alguém na lista, e traz a mensagem pronta co
   assert.match(texto, /Oi, Ana! A assinatura do Blush vence em 10\/01\/2027\. Para pagar no Pix: https:\/\/asaas\.exemplo\/i\/1/)
   assert.match(texto, /Bia \(bia@exemplo\.com\), R\$ 34,90, venceu em 06\/01\/2027/)
   assert.equal(mensagemLembrete([ana], []).assunto, 'Lembrete do Pix: 1 pessoa para avisar')
+})
+
+test('preço novo: só baixa, só assinatura do app, e respeita o preço combinado', async () => {
+  const sub = (id, cycle, value) => ({ id, cycle, value, externalReference: id })
+  assert.equal(acimaDoPreco(sub('a', 'MONTHLY', 39.9)), true)
+  assert.equal(acimaDoPreco(sub('a', 'YEARLY', 418.8)), true)
+  assert.equal(acimaDoPreco(sub('a', 'MONTHLY', 34.9)), false)
+  assert.equal(acimaDoPreco(sub('a', 'MONTHLY', 25)), false)
+  assert.equal(acimaDoPreco(sub('a', 'WEEKLY', 99)), false)
+  assert.equal(acimaDoPreco({ ...sub('a', 'MONTHLY', 39.9), externalReference: null }), false)
+
+  const doc = (precoMensal) => ({ fields: {
+    role: { stringValue: 'admin' }, nome: { stringValue: 'Ana' }, email: { stringValue: 'ana@exemplo.com' },
+    pagoAte: { timestampValue: '2027-01-10T02:59:59Z' }, ...(precoMensal && { precoMensal: { doubleValue: precoMensal } }),
+  } })
+  const accounts = { mensal: doc(), anual: doc(), combinado: doc(39.9) }
+  const pages = [
+    { data: [sub('mensal', 'MONTHLY', 39.9), sub('combinado', 'MONTHLY', 39.9), sub('novo', 'MONTHLY', 34.9)], hasMore: true },
+    { data: [sub('anual', 'YEARLY', 418.8)], hasMore: false },
+  ]
+  const updates = []
+  globalThis.fetch = async (url, init = {}) => {
+    const { pathname, searchParams } = new URL(url)
+    if (pathname.endsWith('accounts:signInWithPassword')) return Response.json({ idToken: 't', expiresIn: '3600' })
+    if (pathname.includes('/documents/users/')) return Response.json(accounts[pathname.split('/').pop()])
+    if (pathname === '/v3/subscriptions') return Response.json(pages[Number(searchParams.get('offset')) / 100])
+    if (init.method === 'PUT') { updates.push([pathname, JSON.parse(init.body)]); return Response.json({}) }
+    return assert.fail(`não devia chamar ${url}`)
+  }
+  const sent = []
+  const log = console.log; console.log = () => {}
+  const count = await baixarPrecos({ ...env, AVISO_EMAIL: 'dono@exemplo.com', EMAIL_AVISO: { send: async m => sent.push(m) } })
+  console.log = log
+  assert.equal(count, 2)
+  assert.deepEqual(updates, [
+    ['/v3/subscriptions/mensal', { value: 34.9, updatePendingPayments: true }],
+    ['/v3/subscriptions/anual', { value: 358.8, updatePendingPayments: true }],
+  ])
+  assert.match(sent[0].text, /de R\$ 39,90 para R\$ 34,90/)
+  assert.match(sent[0].text, /de R\$ 418,80 para R\$ 358,80/)
 })

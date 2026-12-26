@@ -8,7 +8,7 @@ import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebas
 import { doc, getDoc, setDoc, Timestamp } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import servidor from '../cobranca/servidor.mjs'
-import { accessState } from '../frontend/src/lib/domain/subscription.ts'
+import { accessState, PLANS } from '../frontend/src/lib/domain/subscription.ts'
 
 const DAY = 86_400_000
 /** Dia 10 do mês que vem: até quando a conta dos testes tem acesso */
@@ -32,7 +32,13 @@ function fakeAsaas() {
     'PUT /customers': (_q, body, id) => Object.assign(db.customers.find(c => c.id === id), body),
     'GET /subscriptions': (q, _body, id) => (id
       ? db.subscriptions.find(s => s.id === id)
-      : list(db.subscriptions.filter(s => s.status === 'ACTIVE' && s.externalReference === q.get('externalReference')))),
+      : list(db.subscriptions.filter(s => s.status === 'ACTIVE' && (!q.has('externalReference') || s.externalReference === q.get('externalReference'))))),
+    'PUT /subscriptions': (_q, body, id) => {
+      const { updatePendingPayments, ...change } = body
+      const sub = Object.assign(db.subscriptions.find(s => s.id === id), change)
+      if (updatePendingPayments) for (const p of db.payments) if (p.subscription === id && p.status === 'PENDING') Object.assign(p, change)
+      return sub
+    },
     'POST /subscriptions': (_q, body) => {
       const sub = { id: `sub_${db.subscriptions.length + 1}`, status: 'ACTIVE', deleted: false, ...body }
       db.subscriptions.push(sub)
@@ -157,8 +163,8 @@ describe('servidor de cobrança', () => {
     const [payment] = db.payments
     expect([status, body.link]).toEqual([200, payment.invoiceUrl])
     expect(db.customers[0]).toMatchObject({ name: 'Ana Exemplo', cpfCnpj: '24971563792', externalReference: ana.uid, notificationDisabled: true })
-    expect(db.subscriptions[0]).toMatchObject({ billingType: 'PIX', cycle: 'MONTHLY', value: 39.9, nextDueDate: DUE })
-    expect((await call(ana)).body.assinatura).toEqual({ plano: 'mensal', forma: 'pix', valor: 39.9, cobranca: { vence: DUE, link: payment.invoiceUrl, recusado: false } })
+    expect(db.subscriptions[0]).toMatchObject({ billingType: 'PIX', cycle: 'MONTHLY', value: 34.9, nextDueDate: DUE })
+    expect((await call(ana)).body.assinatura).toEqual({ plano: 'mensal', forma: 'pix', valor: 34.9, cobranca: { vence: DUE, link: payment.invoiceUrl, recusado: false } })
 
     // Aviso de algo não pago não libera nada
     expect(await notify(payment)).toBe(200)
@@ -184,7 +190,7 @@ describe('servidor de cobrança', () => {
   it('cartão: depois do primeiro pagamento, renova sozinho; cancelar para a renovação e mantém o acesso', async () => {
     await account({ pagoAte: Timestamp.fromMillis(Date.now() + 5 * DAY) })
     await call(ana, 'POST', { ...order, plano: 'anual', forma: 'cartao' })
-    expect(db.subscriptions[0]).toMatchObject({ billingType: 'CREDIT_CARD', cycle: 'YEARLY', value: 418.8 })
+    expect(db.subscriptions[0]).toMatchObject({ billingType: 'CREDIT_CARD', cycle: 'YEARLY', value: 358.8 })
     await notify(pay(db.payments[0], new Date().toISOString().slice(0, 10)))
     expect((await read(ana.uid)).renovaSozinha).toBe(true)
     const paidUntil = await until(ana.uid)
@@ -271,6 +277,24 @@ describe('servidor de cobrança', () => {
     Object.assign(db.payments[0], { billingType: 'PIX', dueDate: inDays(4), status: 'PENDING' })
     await servidor.scheduled({}, env)
     expect(sent).toEqual([])
+  })
+
+  it('preço novo: quem assinou pelo preço antigo passa ao atual, e o preço combinado fica', async () => {
+    await call(ana, 'POST', order)
+    const [sub] = db.subscriptions, [open] = db.payments
+    Object.assign(sub, { value: 39.9 }); Object.assign(open, { value: 39.9 })
+    await servidor.scheduled({}, env)
+    expect([sub.value, open.value]).toEqual([PLANS.mensal.price, PLANS.mensal.price])
+    expect(sent.map(m => m.subject)).toContain('Preço novo aplicado em 1 assinatura(s)')
+
+    // No dia seguinte, não há o que mudar. Com preço combinado, nada muda
+    sent.length = 0
+    await servidor.scheduled({}, env)
+    expect(sent.map(m => m.subject)).not.toContain('Preço novo aplicado em 1 assinatura(s)')
+    await save(ana.uid, { ...(await read(ana.uid)), precoMensal: 39.9 })
+    Object.assign(sub, { value: 39.9 })
+    await servidor.scheduled({}, env)
+    expect(sub.value).toBe(39.9)
   })
 
   it('com um ano pago, dá para assinar de novo e pagar adiantado; com mais que isso, não', async () => {
